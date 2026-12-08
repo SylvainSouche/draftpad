@@ -575,6 +575,24 @@
     "status": "recorded",
     "type": "obs"
   },
+  "guide-removal-derived-points": {
+    "active": true,
+    "id": "0f87-6b18-4936-9d7c",
+    "status": "recorded",
+    "type": "obs"
+  },
+  "guide-removal-frees-anchors": {
+    "active": true,
+    "id": "0f87-6b18-4935-db2f",
+    "status": "recorded",
+    "type": "dec"
+  },
+  "guide-removal-frees-points": {
+    "active": true,
+    "id": "0f87-6b18-4936-db61",
+    "status": "proposed",
+    "type": "req"
+  },
   "guide-remove-context-menu": {
     "active": true,
     "id": "0f87-6b18-48a9-db1c",
