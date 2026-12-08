@@ -203,6 +203,18 @@
     "status": "proposed",
     "type": "req"
   },
+  "constraints-predictable": {
+    "active": true,
+    "id": "0f87-6b18-4671-7625",
+    "status": "proposed",
+    "type": "ai"
+  },
+  "construction-non-geometric": {
+    "active": true,
+    "id": "0f87-6b18-4671-01c5",
+    "status": "proposed",
+    "type": "req"
+  },
   "construction-term-overloaded": {
     "active": true,
     "id": "0687-6b16-cc61-028a",
@@ -467,6 +479,12 @@
     "status": "recorded",
     "type": "obs"
   },
+  "freecad-ruled-out": {
+    "active": true,
+    "id": "0f87-6b18-4671-6c69",
+    "status": "recorded",
+    "type": "dec"
+  },
   "full-parametric-model": {
     "active": true,
     "id": "0687-6b16-c77e-cf18",
@@ -526,6 +544,18 @@
     "id": "0687-6b17-c157-2ab9",
     "status": "proposed",
     "type": "req"
+  },
+  "guide-non-primitive": {
+    "active": true,
+    "id": "0f87-6b18-4671-485c",
+    "status": "proposed",
+    "type": "req"
+  },
+  "guide-vs-construction": {
+    "active": true,
+    "id": "0f87-6b18-4671-bb6d",
+    "status": "recorded",
+    "type": "dec"
   },
   "guides-not-convertible": {
     "active": true,
@@ -617,11 +647,23 @@
     "status": "proposed",
     "type": "req"
   },
+  "motivation-captured": {
+    "active": true,
+    "id": "0f87-6b18-4671-5876",
+    "status": "recorded",
+    "type": "dec"
+  },
   "no-sheet-default": {
     "active": true,
     "id": "0687-6b16-cc4a-169d",
     "status": "proposed",
     "type": "req"
+  },
+  "non-geometric-meaning-open": {
+    "active": true,
+    "id": "0f87-6b18-4671-190a",
+    "status": "recorded",
+    "type": "obs"
   },
   "object-multi-role": {
     "active": true,
