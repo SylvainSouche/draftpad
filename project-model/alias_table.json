@@ -59,6 +59,30 @@
     "status": "proposed",
     "type": "req"
   },
+  "anonymous-point-promoted": {
+    "active": true,
+    "id": "0f87-6b18-4a5e-8a3b",
+    "status": "proposed",
+    "type": "req"
+  },
+  "anonymous-point-props-grayed": {
+    "active": true,
+    "id": "0f87-6b18-4a5e-de5f",
+    "status": "proposed",
+    "type": "req"
+  },
+  "anonymous-point-visible": {
+    "active": true,
+    "id": "0f87-6b18-4a5e-ed48",
+    "status": "proposed",
+    "type": "req"
+  },
+  "anonymous-rules-conflict": {
+    "active": true,
+    "id": "0f87-6b18-4a5e-3c77",
+    "status": "recorded",
+    "type": "obs"
+  },
   "autocad-draftsight-mismatch": {
     "active": true,
     "id": "0687-6b16-c7e2-8a20",
@@ -377,6 +401,12 @@
     "status": "proposed",
     "type": "req"
   },
+  "empty-click-anonymous-point": {
+    "active": true,
+    "id": "0f87-6b18-4a5e-5ebf",
+    "status": "proposed",
+    "type": "req"
+  },
   "existing-tools-mismatch": {
     "active": true,
     "id": "0687-6b16-c77e-416a",
@@ -598,6 +628,18 @@
     "id": "0f87-6b18-4936-db61",
     "status": "proposed",
     "type": "req"
+  },
+  "guide-removal-frees-vertex-point": {
+    "active": true,
+    "id": "0f87-6b18-4a5e-db0a",
+    "status": "proposed",
+    "type": "req"
+  },
+  "guide-removal-frees-vertex-points": {
+    "active": true,
+    "id": "0f87-6b18-4a5e-f3bd",
+    "status": "recorded",
+    "type": "dec"
   },
   "guide-removal-vertex-point": {
     "active": true,
