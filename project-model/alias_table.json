@@ -83,6 +83,12 @@
     "status": "proposed",
     "type": "req"
   },
+  "anonymous-reuse-open": {
+    "active": true,
+    "id": "0f87-6b18-81d4-3066",
+    "status": "recorded",
+    "type": "obs"
+  },
   "anonymous-rules-clarified": {
     "active": true,
     "id": "0f87-6b18-4ae2-0a04",
@@ -413,9 +419,21 @@
     "status": "proposed",
     "type": "req"
   },
+  "distance-leader-placement": {
+    "active": true,
+    "id": "0f87-6b18-81d4-8349",
+    "status": "proposed",
+    "type": "req"
+  },
   "empty-click-anonymous-point": {
     "active": true,
     "id": "0f87-6b18-4a5e-5ebf",
+    "status": "proposed",
+    "type": "req"
+  },
+  "escape-ends-command": {
+    "active": true,
+    "id": "0f87-6b18-81d4-309a",
     "status": "proposed",
     "type": "req"
   },
@@ -1001,6 +1019,12 @@
     "status": "proposed",
     "type": "req"
   },
+  "split-at-clicked-locations": {
+    "active": true,
+    "id": "0f87-6b18-81d4-c34a",
+    "status": "proposed",
+    "type": "req"
+  },
   "split-command": {
     "active": true,
     "id": "0687-6b17-cbd2-3630",
@@ -1094,6 +1118,18 @@
   "uc-shift-quantized-line": {
     "active": true,
     "id": "0687-6b17-e584-f249",
+    "status": "proposed",
+    "type": "uc"
+  },
+  "uc-split-distance-clarified": {
+    "active": true,
+    "id": "0f87-6b18-81d4-3ad9",
+    "status": "recorded",
+    "type": "dec"
+  },
+  "uc-split-distance-vertical": {
+    "active": true,
+    "id": "0f87-6b18-81d4-417b",
     "status": "proposed",
     "type": "uc"
   },
