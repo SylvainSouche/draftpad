@@ -42,8 +42,14 @@
     "type": "dec"
   },
   "anonymous-lifetime": {
-    "active": true,
+    "active": false,
     "id": "0687-6b17-c846-666f",
+    "status": "superseded",
+    "type": "req"
+  },
+  "anonymous-lifetime-v2": {
+    "active": true,
+    "id": "0f87-6b18-4ae2-0bd0",
     "status": "proposed",
     "type": "req"
   },
@@ -76,6 +82,12 @@
     "id": "0f87-6b18-4a5e-ed48",
     "status": "proposed",
     "type": "req"
+  },
+  "anonymous-rules-clarified": {
+    "active": true,
+    "id": "0f87-6b18-4ae2-0a04",
+    "status": "recorded",
+    "type": "dec"
   },
   "anonymous-rules-conflict": {
     "active": true,
@@ -438,8 +450,14 @@
     "type": "req"
   },
   "feature-name": {
-    "active": true,
+    "active": false,
     "id": "0687-6b17-c156-5188",
+    "status": "superseded",
+    "type": "req"
+  },
+  "feature-name-v2": {
+    "active": true,
+    "id": "0f87-6b18-4ae2-5e1d",
     "status": "proposed",
     "type": "req"
   },
@@ -630,8 +648,14 @@
     "type": "req"
   },
   "guide-removal-frees-vertex-point": {
-    "active": true,
+    "active": false,
     "id": "0f87-6b18-4a5e-db0a",
+    "status": "superseded",
+    "type": "req"
+  },
+  "guide-removal-frees-vertex-point-v2": {
+    "active": true,
+    "id": "0f87-6b18-4ae2-d40d",
     "status": "proposed",
     "type": "req"
   },
