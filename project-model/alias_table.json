@@ -1,0 +1,992 @@
+{
+  "anchor-concept": {
+    "active": true,
+    "id": "0687-6b17-c4a7-671a",
+    "status": "proposed",
+    "type": "req"
+  },
+  "anchor-engine-equivalent": {
+    "active": true,
+    "id": "0687-6b17-c4a7-87e6",
+    "status": "proposed",
+    "type": "req"
+  },
+  "anchor-not-constraint": {
+    "active": true,
+    "id": "0687-6b17-c4a7-04db",
+    "status": "recorded",
+    "type": "dec"
+  },
+  "anchor-not-feature": {
+    "active": true,
+    "id": "0687-6b17-c4a7-70ce",
+    "status": "proposed",
+    "type": "nreq"
+  },
+  "anon-destroyed-on-edit": {
+    "active": true,
+    "id": "0687-6b17-c9dd-0b7e",
+    "status": "proposed",
+    "type": "req"
+  },
+  "anon-destroyed-with-user": {
+    "active": true,
+    "id": "0687-6b17-c9dd-60c1",
+    "status": "proposed",
+    "type": "req"
+  },
+  "anonymous-dependents-accepted": {
+    "active": true,
+    "id": "0687-6b17-e25e-cc13",
+    "status": "recorded",
+    "type": "dec"
+  },
+  "anonymous-lifetime": {
+    "active": true,
+    "id": "0687-6b17-c846-666f",
+    "status": "proposed",
+    "type": "req"
+  },
+  "anonymous-not-reusable": {
+    "active": true,
+    "id": "0687-6b17-c846-9e35",
+    "status": "proposed",
+    "type": "nreq"
+  },
+  "anonymous-point-feature": {
+    "active": true,
+    "id": "0687-6b17-c846-e487",
+    "status": "proposed",
+    "type": "req"
+  },
+  "autocad-draftsight-mismatch": {
+    "active": true,
+    "id": "0687-6b16-c7e2-8a20",
+    "status": "recorded",
+    "type": "obs"
+  },
+  "c-angle": {
+    "active": true,
+    "id": "0687-6b17-c4a8-c549",
+    "status": "proposed",
+    "type": "req"
+  },
+  "c-coincidence": {
+    "active": true,
+    "id": "0687-6b17-c4a8-ff0e",
+    "status": "proposed",
+    "type": "req"
+  },
+  "c-distance": {
+    "active": true,
+    "id": "0687-6b17-c4a8-6414",
+    "status": "proposed",
+    "type": "req"
+  },
+  "c-horizontal": {
+    "active": true,
+    "id": "0687-6b17-c4a8-07a6",
+    "status": "proposed",
+    "type": "req"
+  },
+  "c-orthogonal": {
+    "active": true,
+    "id": "0687-6b17-c4a8-479e",
+    "status": "proposed",
+    "type": "req"
+  },
+  "c-parallel": {
+    "active": true,
+    "id": "0687-6b17-c4a8-6bc1",
+    "status": "proposed",
+    "type": "req"
+  },
+  "c-tangent": {
+    "active": true,
+    "id": "0687-6b17-c4a8-ea70",
+    "status": "proposed",
+    "type": "req"
+  },
+  "c-vertical": {
+    "active": true,
+    "id": "0687-6b17-c4a8-3da6",
+    "status": "proposed",
+    "type": "req"
+  },
+  "cad-2d-drafting": {
+    "active": true,
+    "id": "0687-6b16-c77e-2642",
+    "status": "proposed",
+    "type": "req"
+  },
+  "candidate-along-curve": {
+    "active": true,
+    "id": "0687-6b17-c847-fee4",
+    "status": "proposed",
+    "type": "req"
+  },
+  "candidate-choice": {
+    "active": true,
+    "id": "0687-6b17-c847-4c7e",
+    "status": "deferred",
+    "type": "req"
+  },
+  "candidate-default-min-dof": {
+    "active": true,
+    "id": "0687-6b17-c847-0fe3",
+    "status": "proposed",
+    "type": "req"
+  },
+  "candidate-intersection-vertex": {
+    "active": true,
+    "id": "0687-6b17-c847-7a91",
+    "status": "proposed",
+    "type": "req"
+  },
+  "candidate-set": {
+    "active": true,
+    "id": "0687-6b17-c846-98d9",
+    "status": "proposed",
+    "type": "req"
+  },
+  "command-consumes-selection": {
+    "active": true,
+    "id": "0687-6b16-cc60-e480",
+    "status": "proposed",
+    "type": "req"
+  },
+  "command-inputs": {
+    "active": true,
+    "id": "0687-6b16-cc60-4a52",
+    "status": "proposed",
+    "type": "req"
+  },
+  "command-modes": {
+    "active": true,
+    "id": "0687-6b16-cc60-a806",
+    "status": "proposed",
+    "type": "req"
+  },
+  "command-persistence": {
+    "active": true,
+    "id": "0687-6b17-c156-e1db",
+    "status": "proposed",
+    "type": "req"
+  },
+  "constraint-as-feature": {
+    "active": true,
+    "id": "0687-6b17-c4a7-2179",
+    "status": "proposed",
+    "type": "req"
+  },
+  "constraint-display": {
+    "active": true,
+    "id": "0687-6b17-e630-9ffb",
+    "status": "proposed",
+    "type": "req"
+  },
+  "constraint-resolver": {
+    "active": true,
+    "id": "0687-6b16-c77e-49f9",
+    "status": "proposed",
+    "type": "req"
+  },
+  "constraint-toolbar": {
+    "active": true,
+    "id": "0687-6b17-c4a7-8aa1",
+    "status": "proposed",
+    "type": "req"
+  },
+  "constraint-types": {
+    "active": true,
+    "id": "0687-6b17-c4a8-c516",
+    "status": "proposed",
+    "type": "req"
+  },
+  "construction-term-overloaded": {
+    "active": true,
+    "id": "0687-6b16-cc61-028a",
+    "status": "recorded",
+    "type": "obs"
+  },
+  "construction-toggle": {
+    "active": true,
+    "id": "0687-6b16-cc60-f79d",
+    "status": "proposed",
+    "type": "req"
+  },
+  "creation-mode-dropdown": {
+    "active": true,
+    "id": "0687-6b17-c156-c522",
+    "status": "proposed",
+    "type": "req"
+  },
+  "cut-anonymous-feature": {
+    "active": true,
+    "id": "0687-6b17-dcca-8d22",
+    "status": "proposed",
+    "type": "req"
+  },
+  "cut-line-by-circle": {
+    "active": true,
+    "id": "0687-6b17-cbd2-0a9c",
+    "status": "proposed",
+    "type": "req"
+  },
+  "cut-line-by-line-or-point": {
+    "active": true,
+    "id": "0687-6b17-cbd2-245b",
+    "status": "proposed",
+    "type": "req"
+  },
+  "cut-naming": {
+    "active": true,
+    "id": "0687-6b17-cbd2-8b78",
+    "status": "proposed",
+    "type": "req"
+  },
+  "cut-parts-follow-inputs": {
+    "active": true,
+    "id": "0687-6b17-dccb-580e",
+    "status": "proposed",
+    "type": "ai"
+  },
+  "cut-result-is-line": {
+    "active": true,
+    "id": "0687-6b17-dccb-2120",
+    "status": "proposed",
+    "type": "req"
+  },
+  "cut-source-inactive": {
+    "active": true,
+    "id": "0687-6b17-cbd2-4f41",
+    "status": "proposed",
+    "type": "req"
+  },
+  "cut-source-still-input": {
+    "active": true,
+    "id": "0687-6b17-cbd2-addf",
+    "status": "proposed",
+    "type": "req"
+  },
+  "delete-anonymous-dependents": {
+    "active": true,
+    "id": "0687-6b17-e25e-2954",
+    "status": "confirmed",
+    "type": "req"
+  },
+  "delete-atomic": {
+    "active": true,
+    "id": "0687-6b17-c9dd-a4dd",
+    "status": "proposed",
+    "type": "req"
+  },
+  "delete-cancel": {
+    "active": true,
+    "id": "0687-6b17-c9dd-7a41",
+    "status": "proposed",
+    "type": "req"
+  },
+  "delete-cascade": {
+    "active": true,
+    "id": "0687-6b17-c9de-9e29",
+    "status": "proposed",
+    "type": "req"
+  },
+  "delete-choices": {
+    "active": true,
+    "id": "0687-6b17-c9dd-6011",
+    "status": "proposed",
+    "type": "req"
+  },
+  "delete-reassign": {
+    "active": true,
+    "id": "0687-6b17-c9dd-6e0d",
+    "status": "proposed",
+    "type": "req"
+  },
+  "delete-reassign-blocking": {
+    "active": true,
+    "id": "0687-6b17-c9dd-7b9f",
+    "status": "proposed",
+    "type": "req"
+  },
+  "delete-reassign-list": {
+    "active": true,
+    "id": "0687-6b17-c9dd-7c0f",
+    "status": "proposed",
+    "type": "req"
+  },
+  "dependents-through-anonymous-points": {
+    "active": true,
+    "id": "0687-6b17-c9de-1e8f",
+    "status": "accepted",
+    "type": "ai"
+  },
+  "desired-gui-unspecified": {
+    "active": true,
+    "id": "0687-6b16-c7e2-dcbe",
+    "status": "recorded",
+    "type": "obs"
+  },
+  "display-constraint-green": {
+    "active": true,
+    "id": "0687-6b17-e631-efa3",
+    "status": "proposed",
+    "type": "req"
+  },
+  "display-fully-constrained-orange": {
+    "active": true,
+    "id": "0687-6b17-e631-34a1",
+    "status": "proposed",
+    "type": "req"
+  },
+  "display-over-constrained": {
+    "active": true,
+    "id": "0687-6b17-e631-4c37",
+    "status": "proposed",
+    "type": "req"
+  },
+  "display-pictograms": {
+    "active": true,
+    "id": "0687-6b17-e631-aa5d",
+    "status": "proposed",
+    "type": "req"
+  },
+  "display-snap-blue": {
+    "active": true,
+    "id": "0687-6b17-e631-6dbb",
+    "status": "proposed",
+    "type": "req"
+  },
+  "existing-tools-mismatch": {
+    "active": true,
+    "id": "0687-6b16-c77e-416a",
+    "status": "recorded",
+    "type": "obs"
+  },
+  "feature-deletion": {
+    "active": true,
+    "id": "0687-6b17-c9dd-7b29",
+    "status": "proposed",
+    "type": "req"
+  },
+  "feature-graph": {
+    "active": true,
+    "id": "0687-6b16-cc60-928b",
+    "status": "proposed",
+    "type": "req"
+  },
+  "feature-inactive-status": {
+    "active": true,
+    "id": "0687-6b17-cbd2-f243",
+    "status": "proposed",
+    "type": "req"
+  },
+  "feature-inputs": {
+    "active": true,
+    "id": "0687-6b17-c4a7-e7f6",
+    "status": "proposed",
+    "type": "req"
+  },
+  "feature-name": {
+    "active": true,
+    "id": "0687-6b17-c156-5188",
+    "status": "proposed",
+    "type": "req"
+  },
+  "feature-rename": {
+    "active": true,
+    "id": "0687-6b17-cbd2-9c4a",
+    "status": "proposed",
+    "type": "req"
+  },
+  "feature-toolbar": {
+    "active": true,
+    "id": "0687-6b17-c156-cd70",
+    "status": "proposed",
+    "type": "req"
+  },
+  "feature-tree": {
+    "active": true,
+    "id": "0687-6b16-cc60-38ca",
+    "status": "proposed",
+    "type": "req"
+  },
+  "feature-uuid": {
+    "active": true,
+    "id": "0687-6b17-c157-0c88",
+    "status": "proposed",
+    "type": "req"
+  },
+  "freebsd-platform-gap": {
+    "active": false,
+    "id": "0687-6b16-c7e2-39b8",
+    "status": "superseded",
+    "type": "obs"
+  },
+  "freebsd-target-freecad-bummer": {
+    "active": true,
+    "id": "0687-6b16-c828-5338",
+    "status": "recorded",
+    "type": "dec"
+  },
+  "freebsd-target-platform": {
+    "active": false,
+    "id": "0687-6b16-c828-299c",
+    "status": "superseded",
+    "type": "req"
+  },
+  "freebsd-was-freecad": {
+    "active": false,
+    "id": "0687-6b16-c80a-7b8e",
+    "status": "superseded",
+    "type": "dec"
+  },
+  "freecad-constraints-surprising": {
+    "active": true,
+    "id": "0687-6b16-c945-bb07",
+    "status": "recorded",
+    "type": "obs"
+  },
+  "freecad-is-a-bummer": {
+    "active": true,
+    "id": "0687-6b16-c80b-ec61",
+    "status": "recorded",
+    "type": "obs"
+  },
+  "freecad-learning-curve": {
+    "active": true,
+    "id": "0687-6b16-c944-7cb7",
+    "status": "recorded",
+    "type": "obs"
+  },
+  "freecad-look-and-feel": {
+    "active": true,
+    "id": "0687-6b16-c944-90bf",
+    "status": "recorded",
+    "type": "obs"
+  },
+  "full-parametric-model": {
+    "active": true,
+    "id": "0687-6b16-c77e-cf18",
+    "status": "proposed",
+    "type": "req"
+  },
+  "geometric-operation-toolbar": {
+    "active": true,
+    "id": "0687-6b17-cbd1-7967",
+    "status": "proposed",
+    "type": "req"
+  },
+  "grid": {
+    "active": true,
+    "id": "0687-6b16-cc4a-5b41",
+    "status": "proposed",
+    "type": "req"
+  },
+  "grid-configurable": {
+    "active": true,
+    "id": "0687-6b16-cc4a-598f",
+    "status": "proposed",
+    "type": "req"
+  },
+  "grid-multilevel-adaptive": {
+    "active": true,
+    "id": "0687-6b16-cc4a-4ebb",
+    "status": "proposed",
+    "type": "req"
+  },
+  "gui-all-platforms-accepted": {
+    "active": true,
+    "id": "0687-6b16-c944-740c",
+    "status": "recorded",
+    "type": "dec"
+  },
+  "gui-cross-platform": {
+    "active": true,
+    "id": "0687-6b16-c944-6b46",
+    "status": "confirmed",
+    "type": "req"
+  },
+  "gui-layer-on-all-platforms": {
+    "active": true,
+    "id": "0687-6b16-c8d5-cbac",
+    "status": "accepted",
+    "type": "ai"
+  },
+  "guide-drives-geometry": {
+    "active": true,
+    "id": "0687-6b17-c157-eb77",
+    "status": "proposed",
+    "type": "req"
+  },
+  "guide-movable": {
+    "active": true,
+    "id": "0687-6b17-c157-2ab9",
+    "status": "proposed",
+    "type": "req"
+  },
+  "guides-not-convertible": {
+    "active": true,
+    "id": "0687-6b16-cc60-c213",
+    "status": "proposed",
+    "type": "nreq"
+  },
+  "hover-decode": {
+    "active": true,
+    "id": "0687-6b16-cc60-1b53",
+    "status": "proposed",
+    "type": "req"
+  },
+  "id-not-editable": {
+    "active": true,
+    "id": "0687-6b17-c157-d926",
+    "status": "proposed",
+    "type": "nreq"
+  },
+  "infinite-line-no-extremities": {
+    "active": true,
+    "id": "0687-6b17-c847-84f2",
+    "status": "proposed",
+    "type": "req"
+  },
+  "input-not-constraint": {
+    "active": true,
+    "id": "0687-6b17-c4a7-59ff",
+    "status": "proposed",
+    "type": "nreq"
+  },
+  "intersection-coincidence": {
+    "active": false,
+    "id": "0687-6b17-c157-6ead",
+    "status": "superseded",
+    "type": "req"
+  },
+  "intersection-points-derive-from-lines": {
+    "active": true,
+    "id": "0687-6b17-c65d-cd5b",
+    "status": "recorded",
+    "type": "dec"
+  },
+  "intersection-relation-unclear": {
+    "active": true,
+    "id": "0687-6b17-c4a9-9c7e",
+    "status": "recorded",
+    "type": "obs"
+  },
+  "lang-cpp": {
+    "active": true,
+    "id": "0687-6b16-c858-076b",
+    "status": "deferred",
+    "type": "cand"
+  },
+  "lang-functional": {
+    "active": true,
+    "id": "0687-6b16-c858-58db",
+    "status": "deferred",
+    "type": "cand"
+  },
+  "lang-preference-and-skill": {
+    "active": true,
+    "id": "0687-6b16-c8aa-3b41",
+    "status": "recorded",
+    "type": "obs"
+  },
+  "lang-pure-c": {
+    "active": true,
+    "id": "0687-6b16-c858-e45e",
+    "status": "deferred",
+    "type": "cand"
+  },
+  "language-choice-deferred": {
+    "active": true,
+    "id": "0687-6b16-c8d4-71a6",
+    "status": "recorded",
+    "type": "dec"
+  },
+  "line-params": {
+    "active": true,
+    "id": "0687-6b17-c156-9c43",
+    "status": "proposed",
+    "type": "req"
+  },
+  "mode-switching": {
+    "active": true,
+    "id": "0687-6b17-c156-3108",
+    "status": "proposed",
+    "type": "req"
+  },
+  "no-sheet-default": {
+    "active": true,
+    "id": "0687-6b16-cc4a-169d",
+    "status": "proposed",
+    "type": "req"
+  },
+  "object-multi-role": {
+    "active": true,
+    "id": "0687-6b16-cc60-c227",
+    "status": "proposed",
+    "type": "req"
+  },
+  "origin-reference": {
+    "active": true,
+    "id": "0687-6b17-c156-b20c",
+    "status": "proposed",
+    "type": "req"
+  },
+  "param-editor": {
+    "active": true,
+    "id": "0687-6b17-c156-d499",
+    "status": "proposed",
+    "type": "req"
+  },
+  "param-editor-fields": {
+    "active": true,
+    "id": "0687-6b17-c156-748d",
+    "status": "proposed",
+    "type": "req"
+  },
+  "param-reference-replace": {
+    "active": true,
+    "id": "0687-6b17-c156-c78b",
+    "status": "proposed",
+    "type": "req"
+  },
+  "point-anchored-to-line": {
+    "active": true,
+    "id": "0687-6b17-c4a7-457d",
+    "status": "proposed",
+    "type": "req"
+  },
+  "point-params": {
+    "active": true,
+    "id": "0687-6b17-c156-2824",
+    "status": "proposed",
+    "type": "req"
+  },
+  "prim-circle-arc": {
+    "active": true,
+    "id": "0687-6b16-cc5f-fb35",
+    "status": "proposed",
+    "type": "req"
+  },
+  "prim-line": {
+    "active": true,
+    "id": "0687-6b16-cc5f-cb24",
+    "status": "proposed",
+    "type": "req"
+  },
+  "prim-point": {
+    "active": true,
+    "id": "0687-6b16-cc5f-0703",
+    "status": "proposed",
+    "type": "req"
+  },
+  "prim-polyline": {
+    "active": true,
+    "id": "0687-6b16-cc5f-afc0",
+    "status": "proposed",
+    "type": "req"
+  },
+  "prim-text-geometry": {
+    "active": true,
+    "id": "0687-6b16-cc5f-ca95",
+    "status": "deferred",
+    "type": "req"
+  },
+  "prim-text-label": {
+    "active": true,
+    "id": "0687-6b16-cc5f-769f",
+    "status": "proposed",
+    "type": "req"
+  },
+  "primitives": {
+    "active": true,
+    "id": "0687-6b16-cc5f-e8b7",
+    "status": "proposed",
+    "type": "req"
+  },
+  "quantization-mode": {
+    "active": true,
+    "id": "0687-6b17-e583-445e",
+    "status": "proposed",
+    "type": "req"
+  },
+  "quantize-angle": {
+    "active": true,
+    "id": "0687-6b17-e584-aa7a",
+    "status": "proposed",
+    "type": "req"
+  },
+  "quantize-construction-constraint": {
+    "active": true,
+    "id": "0687-6b17-e630-c801",
+    "status": "proposed",
+    "type": "req"
+  },
+  "quantize-feature-constraint": {
+    "active": true,
+    "id": "0687-6b17-e630-8e67",
+    "status": "proposed",
+    "type": "req"
+  },
+  "quantize-points": {
+    "active": true,
+    "id": "0687-6b17-e583-7a36",
+    "status": "proposed",
+    "type": "req"
+  },
+  "recurring-need": {
+    "active": true,
+    "id": "0687-6b16-c77e-caae",
+    "status": "recorded",
+    "type": "obs"
+  },
+  "relimit-command": {
+    "active": true,
+    "id": "0687-6b17-cbd2-2fb4",
+    "status": "proposed",
+    "type": "req"
+  },
+  "relimit-same-model": {
+    "active": true,
+    "id": "0687-6b17-dccb-d789",
+    "status": "proposed",
+    "type": "ai"
+  },
+  "resolver-constraint-state": {
+    "active": true,
+    "id": "0687-6b17-e630-e413",
+    "status": "proposed",
+    "type": "req"
+  },
+  "ruler-guides": {
+    "active": true,
+    "id": "0687-6b16-cc4a-727e",
+    "status": "proposed",
+    "type": "req"
+  },
+  "rulers": {
+    "active": true,
+    "id": "0687-6b16-cc4a-bb11",
+    "status": "proposed",
+    "type": "req"
+  },
+  "runs-on-freebsd": {
+    "active": false,
+    "id": "0687-6b16-c7e2-652e",
+    "status": "rejected",
+    "type": "ai"
+  },
+  "scale-display": {
+    "active": true,
+    "id": "0687-6b16-cc4a-ab45",
+    "status": "proposed",
+    "type": "req"
+  },
+  "scale-dropdown": {
+    "active": true,
+    "id": "0687-6b16-cc4a-f203",
+    "status": "proposed",
+    "type": "req"
+  },
+  "scales-adapt-to-unit": {
+    "active": true,
+    "id": "0687-6b16-cc4b-5fdf",
+    "status": "proposed",
+    "type": "req"
+  },
+  "selection-set": {
+    "active": true,
+    "id": "0687-6b16-cc60-59be",
+    "status": "proposed",
+    "type": "req"
+  },
+  "selection-views": {
+    "active": true,
+    "id": "0687-6b16-cc60-a286",
+    "status": "proposed",
+    "type": "req"
+  },
+  "simple-and-free": {
+    "active": true,
+    "id": "0687-6b16-c77e-1ebe",
+    "status": "proposed",
+    "type": "req"
+  },
+  "split-command": {
+    "active": true,
+    "id": "0687-6b17-cbd2-3630",
+    "status": "proposed",
+    "type": "req"
+  },
+  "status-bar": {
+    "active": true,
+    "id": "0687-6b16-cc4a-0233",
+    "status": "proposed",
+    "type": "req"
+  },
+  "sub-features": {
+    "active": true,
+    "id": "0687-6b16-cc60-e34e",
+    "status": "proposed",
+    "type": "req"
+  },
+  "target-platforms": {
+    "active": true,
+    "id": "0687-6b16-c8d4-449a",
+    "status": "proposed",
+    "type": "req"
+  },
+  "target-platforms-stated": {
+    "active": true,
+    "id": "0687-6b16-c8d4-b94e",
+    "status": "recorded",
+    "type": "dec"
+  },
+  "tree-creation-order": {
+    "active": true,
+    "id": "0687-6b17-c157-e43b",
+    "status": "proposed",
+    "type": "req"
+  },
+  "uc-candidate-selection": {
+    "active": true,
+    "id": "0687-6b17-c847-036f",
+    "status": "proposed",
+    "type": "uc"
+  },
+  "uc-constraint-states": {
+    "active": true,
+    "id": "0687-6b17-e631-fda0",
+    "status": "proposed",
+    "type": "uc"
+  },
+  "uc-cut-line": {
+    "active": true,
+    "id": "0687-6b17-cbd3-fdc3",
+    "status": "proposed",
+    "type": "uc"
+  },
+  "uc-delete-cascade": {
+    "active": true,
+    "id": "0687-6b17-c9de-f038",
+    "status": "proposed",
+    "type": "uc"
+  },
+  "uc-delete-cutter": {
+    "active": true,
+    "id": "0687-6b17-e25e-2fb9",
+    "status": "proposed",
+    "type": "uc"
+  },
+  "uc-delete-reassign": {
+    "active": true,
+    "id": "0687-6b17-c9de-e843",
+    "status": "proposed",
+    "type": "uc"
+  },
+  "uc-guides-intersection-follow": {
+    "active": true,
+    "id": "0687-6b17-c15f-68b7",
+    "status": "proposed",
+    "type": "uc"
+  },
+  "uc-shift-quantized-line": {
+    "active": true,
+    "id": "0687-6b17-e584-f249",
+    "status": "proposed",
+    "type": "uc"
+  },
+  "uc-two-points-and-line": {
+    "active": true,
+    "id": "0687-6b17-c15f-1cb5",
+    "status": "proposed",
+    "type": "uc"
+  },
+  "ui-light-graphics": {
+    "active": true,
+    "id": "0687-6b16-c858-2122",
+    "status": "open",
+    "type": "cand"
+  },
+  "ui-pro-toolkit": {
+    "active": true,
+    "id": "0687-6b16-c858-3e47",
+    "status": "open",
+    "type": "cand"
+  },
+  "unit-choice": {
+    "active": true,
+    "id": "0687-6b16-cc4a-3b86",
+    "status": "proposed",
+    "type": "req"
+  },
+  "unit-system-choice": {
+    "active": true,
+    "id": "0687-6b16-cc4a-0521",
+    "status": "proposed",
+    "type": "req"
+  },
+  "units-display": {
+    "active": true,
+    "id": "0687-6b16-cc4a-a0b5",
+    "status": "proposed",
+    "type": "req"
+  },
+  "vertex-concept": {
+    "active": true,
+    "id": "0687-6b17-c65c-dd32",
+    "status": "proposed",
+    "type": "req"
+  },
+  "vertex-natural": {
+    "active": true,
+    "id": "0687-6b17-c65c-75e1",
+    "status": "proposed",
+    "type": "req"
+  },
+  "vertex-to-anonymous-point": {
+    "active": true,
+    "id": "0687-6b17-c65c-5c88",
+    "status": "proposed",
+    "type": "req"
+  },
+  "view-anchor": {
+    "active": true,
+    "id": "0687-6b17-c156-2461",
+    "status": "proposed",
+    "type": "req"
+  },
+  "view-pan": {
+    "active": true,
+    "id": "0687-6b17-c155-b4d7",
+    "status": "proposed",
+    "type": "req"
+  },
+  "view-zoom-drag": {
+    "active": true,
+    "id": "0687-6b17-c156-c4b7",
+    "status": "proposed",
+    "type": "req"
+  },
+  "view-zoom-wheel": {
+    "active": true,
+    "id": "0687-6b17-c156-799a",
+    "status": "proposed",
+    "type": "req"
+  },
+  "viewer-2d": {
+    "active": true,
+    "id": "0687-6b16-cc4a-1dad",
+    "status": "proposed",
+    "type": "req"
+  },
+  "viewer-colors": {
+    "active": true,
+    "id": "0687-6b16-cc4a-a045",
+    "status": "proposed",
+    "type": "req"
+  }
+}
