@@ -534,14 +534,26 @@
     "type": "ai"
   },
   "guide-drives-geometry": {
-    "active": true,
+    "active": false,
     "id": "0687-6b17-c157-eb77",
+    "status": "superseded",
+    "type": "req"
+  },
+  "guide-drives-geometry-v2": {
+    "active": true,
+    "id": "0f87-6b18-4744-c5c5",
     "status": "proposed",
     "type": "req"
   },
   "guide-movable": {
-    "active": true,
+    "active": false,
     "id": "0687-6b17-c157-2ab9",
+    "status": "superseded",
+    "type": "req"
+  },
+  "guide-movable-v2": {
+    "active": true,
+    "id": "0f87-6b18-4744-a43c",
     "status": "proposed",
     "type": "req"
   },
@@ -558,8 +570,14 @@
     "type": "dec"
   },
   "guides-not-convertible": {
-    "active": true,
+    "active": false,
     "id": "0687-6b16-cc60-c213",
+    "status": "superseded",
+    "type": "nreq"
+  },
+  "guides-not-convertible-v2": {
+    "active": true,
+    "id": "0f87-6b18-4744-ce8c",
     "status": "proposed",
     "type": "nreq"
   },
@@ -695,10 +713,16 @@
     "status": "proposed",
     "type": "req"
   },
-  "point-anchored-to-line": {
+  "point-anchored-to-guide": {
     "active": true,
-    "id": "0687-6b17-c4a7-457d",
+    "id": "0f87-6b18-4744-963f",
     "status": "proposed",
+    "type": "req"
+  },
+  "point-anchored-to-line": {
+    "active": false,
+    "id": "0687-6b17-c4a7-457d",
+    "status": "superseded",
     "type": "req"
   },
   "point-params": {
@@ -804,8 +828,14 @@
     "type": "req"
   },
   "ruler-guides": {
-    "active": true,
+    "active": false,
     "id": "0687-6b16-cc4a-727e",
+    "status": "superseded",
+    "type": "req"
+  },
+  "ruler-guides-v2": {
+    "active": true,
+    "id": "0f87-6b18-4744-a766",
     "status": "proposed",
     "type": "req"
   },
