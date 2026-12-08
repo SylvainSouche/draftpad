@@ -551,6 +551,12 @@
     "status": "proposed",
     "type": "req"
   },
+  "guide-intersection-is-vertex": {
+    "active": true,
+    "id": "0f87-6b18-496a-a441",
+    "status": "recorded",
+    "type": "dec"
+  },
   "guide-movable": {
     "active": false,
     "id": "0687-6b17-c157-2ab9",
@@ -576,9 +582,9 @@
     "type": "obs"
   },
   "guide-removal-derived-points": {
-    "active": true,
+    "active": false,
     "id": "0f87-6b18-4936-9d7c",
-    "status": "recorded",
+    "status": "superseded",
     "type": "obs"
   },
   "guide-removal-frees-anchors": {
@@ -592,6 +598,12 @@
     "id": "0f87-6b18-4936-db61",
     "status": "proposed",
     "type": "req"
+  },
+  "guide-removal-vertex-point": {
+    "active": true,
+    "id": "0f87-6b18-496a-b242",
+    "status": "recorded",
+    "type": "obs"
   },
   "guide-remove-context-menu": {
     "active": true,
