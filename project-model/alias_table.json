@@ -678,8 +678,14 @@
     "type": "req"
   },
   "dxf-not-native": {
-    "active": true,
+    "active": false,
     "id": "0f87-6b19-2dc2-ace7",
+    "status": "superseded",
+    "type": "nreq"
+  },
+  "dxf-not-native-v2": {
+    "active": true,
+    "id": "0f87-6b19-2e17-107c",
     "status": "proposed",
     "type": "nreq"
   },
@@ -1055,6 +1061,12 @@
     "status": "proposed",
     "type": "nreq"
   },
+  "import-export-formats": {
+    "active": true,
+    "id": "0f87-6b19-2e17-71a1",
+    "status": "deferred",
+    "type": "req"
+  },
   "infinite-line-no-extremities": {
     "active": true,
     "id": "0687-6b17-c847-84f2",
@@ -1144,6 +1156,12 @@
     "id": "0f87-6b19-1b02-0313",
     "status": "proposed",
     "type": "nreq"
+  },
+  "no-import-export-yet": {
+    "active": true,
+    "id": "0f87-6b19-2e17-c61a",
+    "status": "recorded",
+    "type": "dec"
   },
   "no-sheet-default": {
     "active": true,
