@@ -833,6 +833,12 @@
     "status": "proposed",
     "type": "req"
   },
+  "delete-resolve-api": {
+    "active": true,
+    "id": "0f87-6b19-9bac-1d11",
+    "status": "proposed",
+    "type": "ai"
+  },
   "dependents-through-anonymous-points": {
     "active": true,
     "id": "0687-6b17-c9de-1e8f",
@@ -1625,6 +1631,12 @@
     "status": "verified",
     "type": "impl"
   },
+  "impl-delete-flow": {
+    "active": true,
+    "id": "0f87-6b19-9bac-eb49",
+    "status": "verified",
+    "type": "impl"
+  },
   "impl-document": {
     "active": true,
     "id": "0f87-6b19-659a-e014",
@@ -1646,6 +1658,12 @@
   "impl-duplicate": {
     "active": true,
     "id": "0f87-6b19-72c5-6944",
+    "status": "verified",
+    "type": "impl"
+  },
+  "impl-existing-links": {
+    "active": true,
+    "id": "0f87-6b19-9bad-e2a3",
     "status": "verified",
     "type": "impl"
   },
@@ -2932,6 +2950,12 @@
     "id": "0687-6b16-c8d4-b94e",
     "status": "recorded",
     "type": "dec"
+  },
+  "test-delete-flow": {
+    "active": true,
+    "id": "0f87-6b19-9bac-35ab",
+    "status": "proposed",
+    "type": "test"
   },
   "test-script-full-lease": {
     "active": true,

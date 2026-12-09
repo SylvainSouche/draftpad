@@ -381,6 +381,7 @@ public:
 /// A dimension: a measured value with a leader, constraining when its
 /// "constraint" property is true.
 // @impl 0f87-6b19-659b-6bf6
+// @impl 0f87-6b19-9bad-e2a3
 class Dimension : public FeatureType {
 public:
     Role role(const Feature &f) const override

@@ -780,6 +780,97 @@ ATF_TEST_CASE_BODY(fixed_feature)
                    "bad-feature");
 }
 
+namespace {
+
+std::set<std::string> conflictNames(Fixture &fx, const char *cmd,
+                                    const json &p)
+{
+    std::set<std::string> v;
+    try {
+        fx.run(cmd, p);
+    } catch (const Error &e) {
+        if (e.code() == "has-dependents")
+            for (const json &c : e.data())
+                v.insert(c["name"].get<std::string>());
+    }
+    return v;
+}
+
+} // namespace
+
+// uc-delete-reassign and uc-delete-cascade.
+ATF_TEST_CASE_WITHOUT_HEAD(delete_reassign_and_cascade);
+ATF_TEST_CASE_BODY(delete_reassign_and_cascade)
+{
+    Fixture fx;
+    segment(fx, "L", "A", {0, 0}, "B", {10, 0});
+    fx.create({{"type", "point"}, {"name", "C"}, {"params", {10, 10}}});
+    fx.create({{"type", "line"}, {"name", "M"}, {"refs", {"B", "C"}}});
+    fx.create({{"type", "length"}, {"name", "Len"}, {"refs", {"M"}}});
+    std::size_t before = fx.run("feature.list").size();
+    // Unresolved: postponed, with the dependents to resolve.
+    ATF_REQUIRE((conflictNames(fx, "feature.delete", {{"ids", {"B"}}}) ==
+                 std::set<std::string>{"L", "M"}));
+    // Deleting M brings its own dependent in: all must be resolved, or
+    // nothing happens.
+    json p = {{"ids", {"B"}},
+              {"resolve", {{"L", {{"replace", {{"B", {5, 5}}}}}},
+                           {"M", {{"delete", true}}}}}};
+    ATF_REQUIRE((conflictNames(fx, "feature.delete", p) ==
+                 std::set<std::string>{"Len"}));
+    ATF_REQUIRE_EQ(fx.run("feature.list").size(), before);
+    ATF_REQUIRE(near(fx.at("B").x, 10));
+    p["resolve"]["Len"] = {{"delete", true}};
+    json r = fx.run("feature.delete", p);
+    ATF_REQUIRE_EQ(r["reassigned"].size(), 1u);
+    json l = fx.run("feature.get", {{"id", "L"}});
+    ATF_REQUIRE(near(l["vertices"]["end"][0], 5) &&
+                near(l["vertices"]["end"][1], 5));
+    ATF_REQUIRE_EQ(errorCode(fx, "feature.get", {{"id", "M"}}),
+                   "unknown-feature");
+    // One step to undo.
+    fx.run("edit.undo");
+    ATF_REQUIRE_EQ(fx.run("feature.list").size(), before);
+    ATF_REQUIRE(near(fx.run("feature.get",
+                            {{"id", "L"}})["vertices"]["end"][0],
+                     10));
+    // Full new inputs work too.
+    fx.run("feature.delete",
+           {{"ids", {"C"}},
+            {"resolve", {{"M", {{"refs", {"B", {20, 0}}}}}}}});
+    ATF_REQUIRE(near(fx.run("feature.get",
+                            {{"id", "M"}})["vertices"]["end"][0],
+                     20));
+    // Cascade: everything that depends on it goes.
+    r = fx.run("feature.delete", {{"ids", {"B"}}, {"cascade", true}});
+    for (const char *gone : {"B", "L", "M", "Len"})
+        ATF_REQUIRE_EQ(errorCode(fx, "feature.get", {{"id", gone}}),
+                       "unknown-feature");
+    ATF_REQUIRE(fx.at("A").x == 0); // what it depended on stays
+}
+
+// uc-delete-cutter: the parts depend on the cutter through the cut.
+ATF_TEST_CASE_WITHOUT_HEAD(delete_cutter_reassign);
+ATF_TEST_CASE_BODY(delete_cutter_reassign)
+{
+    Fixture fx;
+    segment(fx, "L", "A", {0, 0}, "B", {10, 0});
+    segment(fx, "C", "C1", {4, -5}, "C2", {4, 5});
+    fx.run("geometry.cut", {{"id", "L"}, {"cutter", "C"}});
+    ATF_REQUIRE((conflictNames(fx, "feature.delete", {{"ids", {"C"}}}) ==
+                 std::set<std::string>{"L.1", "L.2"}));
+    fx.run("feature.delete",
+           {{"ids", {"C"}},
+            {"resolve", {{"L.1", {{"refs", {"A", {4, 0}}}}},
+                         {"L.2", {{"delete", true}}}}}});
+    json part = fx.run("feature.get", {{"id", "L.1"}});
+    ATF_REQUIRE(!part["props"].contains("operation"));
+    ATF_REQUIRE_EQ(part["refs"].size(), 2u);
+    ATF_REQUIRE(near(part["vertices"]["end"][0], 4));
+    ATF_REQUIRE_EQ(errorCode(fx, "feature.get", {{"id", "L.2"}}),
+                   "unknown-feature");
+}
+
 // The use case uc-split-distance-vertical, scripted through the API.
 ATF_TEST_CASE_WITHOUT_HEAD(uc_split_distance_vertical);
 ATF_TEST_CASE_BODY(uc_split_distance_vertical)
@@ -861,5 +952,7 @@ ATF_INIT_TEST_CASES(tcs)
     ATF_ADD_TEST_CASE(tcs, vertex_and_click_inputs);
     ATF_ADD_TEST_CASE(tcs, polyline_segments_and_arcs);
     ATF_ADD_TEST_CASE(tcs, fixed_feature);
+    ATF_ADD_TEST_CASE(tcs, delete_reassign_and_cascade);
+    ATF_ADD_TEST_CASE(tcs, delete_cutter_reassign);
     ATF_ADD_TEST_CASE(tcs, uc_split_distance_vertical);
 }
