@@ -479,6 +479,12 @@
     "status": "recorded",
     "type": "dec"
   },
+  "column-limit-80": {
+    "active": true,
+    "id": "0f87-6b19-420b-d42e",
+    "status": "recorded",
+    "type": "dec"
+  },
   "column-limit-value": {
     "active": true,
     "id": "0f87-6b19-41c4-09d7",
