@@ -1097,6 +1097,12 @@
     "status": "recorded",
     "type": "dec"
   },
+  "gui-commit-policy-open": {
+    "active": true,
+    "id": "0f87-6b19-39ec-20e3",
+    "status": "recorded",
+    "type": "obs"
+  },
   "gui-cross-platform": {
     "active": true,
     "id": "0687-6b16-c944-6b46",
@@ -1403,15 +1409,27 @@
     "status": "proposed",
     "type": "req"
   },
-  "lease-details-open": {
+  "lease-details": {
     "active": true,
-    "id": "0f87-6b19-3903-5f89",
+    "id": "0f87-6b19-39eb-be61",
     "status": "recorded",
+    "type": "dec"
+  },
+  "lease-details-open": {
+    "active": false,
+    "id": "0f87-6b19-3903-5f89",
+    "status": "superseded",
     "type": "obs"
   },
   "lease-extension": {
     "active": true,
     "id": "0f87-6b19-3903-600c",
+    "status": "proposed",
+    "type": "req"
+  },
+  "lease-whole-drawing": {
+    "active": true,
+    "id": "0f87-6b19-39ec-4e4d",
     "status": "proposed",
     "type": "req"
   },
@@ -1865,6 +1883,12 @@
     "status": "deferred",
     "type": "req"
   },
+  "private-working-model": {
+    "active": true,
+    "id": "0f87-6b19-39ec-b871",
+    "status": "proposed",
+    "type": "req"
+  },
   "quantization-mode": {
     "active": true,
     "id": "0687-6b17-e583-445e",
@@ -1892,6 +1916,12 @@
   "quantize-points": {
     "active": true,
     "id": "0687-6b17-e583-7a36",
+    "status": "proposed",
+    "type": "req"
+  },
+  "read-last-commit": {
+    "active": true,
+    "id": "0f87-6b19-39ec-5a47",
     "status": "proposed",
     "type": "req"
   },
@@ -2184,8 +2214,14 @@
     "type": "cand"
   },
   "undo-transactions": {
-    "active": true,
+    "active": false,
     "id": "0f87-6b19-35d3-e25f",
+    "status": "superseded",
+    "type": "req"
+  },
+  "undo-uncommitted": {
+    "active": true,
+    "id": "0f87-6b19-39ec-7503",
     "status": "proposed",
     "type": "req"
   },
