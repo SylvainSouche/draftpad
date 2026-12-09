@@ -8,6 +8,7 @@
 #include <dp/Session.h>
 
 #include <cmath>
+#include <set>
 
 extern "C" const DpPluginInfo *dpPluginEntry(void);
 
@@ -362,6 +363,281 @@ ATF_TEST_CASE_BODY(displacement_ignores_units)
     ATF_REQUIRE(near(xs[0], xs[1]));
 }
 
+namespace {
+
+json guide(Fixture &fx, const std::string &name, const char *o, double at)
+{
+    return fx.create({{"type", "guide"}, {"name", name}, {"params", {at}},
+                      {"props", {{"orientation", o}}}});
+}
+
+/// An anonymous point at the intersection of two curves.
+std::string crossing(Fixture &fx, const std::string &a,
+                     const std::string &b)
+{
+    json p = fx.create({{"type", "point"}, {"anonymous", true},
+                        {"anchors", {a, b}}});
+    return p["id"];
+}
+
+Vec2 atId(Fixture &fx, const std::string &id)
+{
+    json f = fx.run("feature.get", {{"id", id}});
+    return {f["params"][0], f["params"][1]};
+}
+
+std::vector<std::string> names(const json &list)
+{
+    std::vector<std::string> v;
+    for (const json &f : list)
+        v.push_back(f["name"]);
+    return v;
+}
+
+} // namespace
+
+ATF_TEST_CASE_WITHOUT_HEAD(guide_anchor_and_removal);
+ATF_TEST_CASE_BODY(guide_anchor_and_removal)
+{
+    Fixture fx;
+    guide(fx, "H", "horizontal", 10);
+    guide(fx, "V", "vertical", 30);
+    std::string x = crossing(fx, "H", "V");
+    ATF_REQUIRE(near(atId(fx, x).x, 30) && near(atId(fx, x).y, 10));
+    fx.create({{"type", "point"}, {"name", "P"}, {"params", {5, 9}},
+               {"anchors", {"H"}}});
+    ATF_REQUIRE(near(fx.at("P").y, 10) && near(fx.at("P").x, 5));
+    fx.create({{"type", "line"}, {"name", "L"}, {"refs", {x, "P"}}});
+    fx.run("feature.set", {{"id", "H"}, {"params", {20}}});
+    ATF_REQUIRE(near(atId(fx, x).y, 20) && near(fx.at("P").y, 20));
+    ATF_REQUIRE_EQ(fx.state("H"), "full");
+    // Removing a guide frees what was anchored to it, in place.
+    fx.run("feature.delete", {{"ids", {"H"}}});
+    ATF_REQUIRE(near(fx.at("P").y, 20));
+    json p = fx.run("feature.get", {{"id", "P"}});
+    ATF_REQUIRE(!p.contains("anchors"));
+    json freed = fx.run("feature.get", {{"id", x}});
+    ATF_REQUIRE(freed["anonymous"] == true);
+    ATF_REQUIRE_EQ(freed["anchors"].size(), 1u);
+    fx.run("edit.undo");
+    ATF_REQUIRE_EQ(fx.run("feature.get", {{"id", "P"}})["anchors"].size(),
+                   1u);
+}
+
+ATF_TEST_CASE_WITHOUT_HEAD(split_line);
+ATF_TEST_CASE_BODY(split_line)
+{
+    Fixture fx;
+    segment(fx, "Line1", "A", {0, 0}, "B", {30, 0});
+    fx.create({{"type", "horizontal"}, {"name", "Hz"},
+               {"refs", {"Line1"}}});
+    json r = fx.run("geometry.split",
+                    {{"id", "Line1"}, {"at", {{10, 1}, {20, -1}}}});
+    ATF_REQUIRE(names(r["parts"]) ==
+                (std::vector<std::string>{"Line1.1", "Line1.2",
+                                          "Line1.3"}));
+    json l1 = fx.run("feature.get", {{"id", "Line1"}});
+    ATF_REQUIRE(l1["active"] == false);
+    // A feature that used the line still has it as input.
+    ATF_REQUIRE(fx.run("feature.get", {{"id", "Hz"}})["refs"][0] ==
+                l1["id"]);
+    json p1 = fx.run("feature.get", {{"id", "Line1.1"}});
+    json p2 = fx.run("feature.get", {{"id", "Line1.2"}});
+    ATF_REQUIRE(p1["refs"][2] == p2["refs"][1]); // a shared point
+    ATF_REQUIRE(near(p1["vertices"]["end"][0], 10) &&
+                near(p1["vertices"]["end"][1], 0));
+    json shared = fx.run("feature.get", {{"id", p1["refs"][2]}});
+    ATF_REQUIRE(shared["anonymous"] == true);
+    ATF_REQUIRE(shared["anchors"][0] == l1["id"]);
+}
+
+ATF_TEST_CASE_WITHOUT_HEAD(cut_and_relimit);
+ATF_TEST_CASE_BODY(cut_and_relimit)
+{
+    Fixture fx;
+    segment(fx, "L", "A", {0, 0}, "B", {10, 0});
+    segment(fx, "C", "C1", {4, -5}, "C2", {4, 5});
+    json r = fx.run("geometry.cut", {{"id", "L"}, {"cutter", "C"}});
+    ATF_REQUIRE_EQ(r["parts"].size(), 2u);
+    json part = fx.run("feature.get", {{"id", "L.1"}});
+    ATF_REQUIRE(near(part["vertices"]["end"][0], 4));
+    // The crossing follows the cutter.
+    fx.run("feature.set", {{"id", "C1"}, {"params", {6, -5}}});
+    fx.run("feature.set", {{"id", "C2"}, {"params", {6, 5}}});
+    part = fx.run("feature.get", {{"id", "L.1"}});
+    ATF_REQUIRE(near(part["vertices"]["end"][0], 6));
+    // Deleting the cutter: the parts depend on it through the cut.
+    json check = fx.run("feature.deleteCheck", {{"ids", {"C"}}});
+    std::set<std::string> conflicting;
+    for (const json &c : check["conflicts"])
+        conflicting.insert(c["name"].get<std::string>());
+    ATF_REQUIRE(conflicting.count("L.1") && conflicting.count("L.2"));
+
+    // A line cut by a circle: three parts.
+    segment(fx, "M", "M1", {-10, 20}, "M2", {10, 20});
+    fx.create({{"type", "circle"}, {"name", "K"},
+               {"params", {0, 20, 5}}});
+    r = fx.run("geometry.cut", {{"id", "M"}, {"cutter", "K"}});
+    ATF_REQUIRE_EQ(r["parts"].size(), 3u);
+    // Relimit keeps the part nearest to the pick.
+    segment(fx, "N", "N1", {0, 40}, "N2", {10, 40});
+    r = fx.run("geometry.relimit",
+               {{"id", "N"}, {"at", {{3, 40}}}, {"keep", {8, 41}}});
+    ATF_REQUIRE_EQ(r["parts"].size(), 1u);
+    json kept = fx.run("feature.get", {{"id", r["parts"][0]["id"]}});
+    ATF_REQUIRE(near(kept["vertices"]["start"][0], 3) &&
+                near(kept["vertices"]["end"][0], 10));
+    ATF_REQUIRE_EQ(errorCode(fx, "geometry.cut",
+                             {{"id", "N1"}, {"cutter", "K"}}),
+                   "unsupported");
+}
+
+ATF_TEST_CASE_WITHOUT_HEAD(cut_circle_gives_arcs);
+ATF_TEST_CASE_BODY(cut_circle_gives_arcs)
+{
+    Fixture fx;
+    fx.create({{"type", "circle"}, {"name", "K"}, {"params", {0, 0, 5}}});
+    segment(fx, "L", "A", {-10, 0}, "B", {10, 0});
+    json r = fx.run("geometry.cut", {{"id", "K"}, {"cutter", "L"}});
+    ATF_REQUIRE_EQ(r["parts"].size(), 2u);
+    json a1 = fx.run("feature.get", {{"id", "K.1"}});
+    json a2 = fx.run("feature.get", {{"id", "K.2"}});
+    ATF_REQUIRE_EQ(a1["type"], "arc");
+    ATF_REQUIRE(a1["refs"][3] == a2["refs"][2]); // ends are shared
+    ATF_REQUIRE(near(a1["vertices"]["start"][0], 5));
+    ATF_REQUIRE(near(a1["vertices"]["end"][0], -5));
+    ATF_REQUIRE(fx.run("solver.solve")["overConstraints"].empty());
+    // The arcs keep the circle's geometry: resizing it resizes them.
+    // (By the priority rules the circle and one cut point give way, so
+    // its center shifts: see dof-newest-moves.)
+    fx.create({{"type", "length"}, {"refs", {"K"}},
+               {"props", {{"value", 8}}}});
+    json k = fx.run("feature.get", {{"id", "K"}});
+    Vec2 c{k["params"][0], k["params"][1]};
+    ATF_REQUIRE(near(k["params"][2], 8));
+    for (const char *arc : {"K.1", "K.2"}) {
+        json a = fx.run("feature.get", {{"id", arc}});
+        for (const char *v : {"start", "end"}) {
+            Vec2 e{a["vertices"][v][0], a["vertices"][v][1]};
+            ATF_REQUIRE(near((e - c).norm(), 8));
+            ATF_REQUIRE(near(e.y, 0)); // still on the cutter
+        }
+    }
+    ATF_REQUIRE_EQ(errorCode(fx, "geometry.split",
+                             {{"id", "K.1"}, {"at", {{0, 8}}}}),
+                   "unsupported");
+}
+
+ATF_TEST_CASE_WITHOUT_HEAD(symmetry_feature);
+ATF_TEST_CASE_BODY(symmetry_feature)
+{
+    Fixture fx;
+    segment(fx, "L", "A", {1, 1}, "B", {3, 2});
+    fx.create({{"type", "horizontal"}, {"refs", {"L"}}});
+    json once = fx.run("geometry.symmetry",
+                       {{"ids", {"L"}},
+                        {"about", json{{"frame", "y-axis"}}}});
+    ATF_REQUIRE_EQ(once["created"].size(), 3u); // 2 points and a line
+    ATF_REQUIRE(once["constraints"].empty()); // and no constraint copied
+    std::string copy = once["created"][2]["name"];
+    json c = fx.run("feature.get", {{"id", copy}});
+    ATF_REQUIRE(near(c["vertices"]["start"][0], -fx.at("A").x));
+    json kept = fx.run("geometry.symmetry",
+                       {{"ids", {"L"}}, {"about", json{{"frame", "origin"}}},
+                        {"constrained", true}});
+    ATF_REQUIRE_EQ(kept["constraints"].size(), 2u);
+    fx.run("feature.set", {{"id", "B"}, {"params", {7, 2}}});
+    std::string other = kept["created"][2]["name"];
+    c = fx.run("feature.get", {{"id", other}});
+    ATF_REQUIRE(near(c["vertices"]["end"][0], -7));
+    ATF_REQUIRE(near(c["vertices"]["end"][1], -2));
+}
+
+ATF_TEST_CASE_WITHOUT_HEAD(duplicate_copy_paste);
+ATF_TEST_CASE_BODY(duplicate_copy_paste)
+{
+    Fixture fx;
+    segment(fx, "L", "A", {0, 0}, "B", {10, 0});
+    fx.create({{"type", "length"}, {"refs", {"L"}}});
+    json d = fx.run("edit.duplicate",
+                    {{"ids", {"L"}}, {"offset", {2, -3}}});
+    ATF_REQUIRE_EQ(d["created"].size(), 3u);
+    ATF_REQUIRE_EQ(fx.run("feature.list",
+                          {{"type", "length"}}).size(), 1u);
+    json dl = fx.run("feature.get", {{"id", d["created"][2]["id"]}});
+    ATF_REQUIRE(near(dl["vertices"]["start"][0], 2) &&
+                near(dl["vertices"]["start"][1], -3));
+    fx.run("edit.copy", {{"ids", {"L"}}});
+    json p = fx.run("edit.paste");
+    json pl = fx.run("feature.get", {{"id", p["created"][2]["id"]}});
+    ATF_REQUIRE(near(pl["vertices"]["end"][0], 10) &&
+                near(pl["vertices"]["end"][1], 0)); // no offset
+    ATF_REQUIRE(pl["name"] != "L"); // the name is taken
+    // Cut: into the clipboard, out of the drawing; paste brings it back.
+    fx.run("edit.cut", {{"ids", {pl["name"]}}});
+    ATF_REQUIRE_EQ(errorCode(fx, "feature.get", {{"id", pl["name"]}}),
+                   "unknown-feature");
+    fx.run("edit.paste");
+    ATF_REQUIRE(fx.run("feature.get", {{"id", pl["name"]}})["type"] ==
+                "line");
+}
+
+// The use case uc-split-distance-vertical, scripted through the API.
+ATF_TEST_CASE_WITHOUT_HEAD(uc_split_distance_vertical);
+ATF_TEST_CASE_BODY(uc_split_distance_vertical)
+{
+    Fixture fx;
+    // 1. One horizontal guide, two vertical ones.
+    guide(fx, "H1", "horizontal", 0);
+    guide(fx, "V1", "vertical", 0);
+    guide(fx, "V2", "vertical", 90);
+    // 2. A line between the two crossings.
+    std::string i1 = crossing(fx, "H1", "V1");
+    std::string i2 = crossing(fx, "H1", "V2");
+    fx.create({{"type", "line"}, {"name", "Line1"}, {"refs", {i1, i2}}});
+    // 3. A second horizontal guide.
+    guide(fx, "H2", "horizontal", 40);
+    // 4. Split at two clicked locations: points 1 to 4.
+    json parts = fx.run("geometry.split",
+                        {{"id", "Line1"}, {"at", {{30, 0}, {60, 0}}}});
+    ATF_REQUIRE_EQ(parts["parts"].size(), 3u);
+    json s1 = fx.run("feature.get", {{"id", "Line1.1"}});
+    json s3 = fx.run("feature.get", {{"id", "Line1.3"}});
+    std::string p1 = s1["refs"][1], p2 = s1["refs"][2];
+    std::string p3 = s3["refs"][1], p4 = s3["refs"][2];
+    // 5. Distances 1-2, 2-3, 3-4 (constraints, with leaders).
+    for (auto [a, b] : {std::pair{p1, p2}, {p2, p3}, {p3, p4}})
+        fx.create({{"type", "distance"}, {"refs", {a, b}},
+                   {"props", {{"leader", {0, -10}}}}});
+    // 7. Delete the middle segment: points 2 and 3 remain.
+    fx.run("feature.delete", {{"ids", {"Line1.2"}}});
+    fx.run("feature.get", {{"id", p2}});
+    fx.run("feature.get", {{"id", p3}});
+    // 8. The upper segment, ends anchored on the second guide.
+    json u1 = fx.create({{"type", "point"}, {"anonymous", true},
+                         {"params", {25, 41}}, {"anchors", {"H2"}}});
+    json u2 = fx.create({{"type", "point"}, {"anonymous", true},
+                         {"params", {70, 39}}, {"anchors", {"H2"}}});
+    fx.create({{"type", "line"}, {"name", "Upper"},
+               {"refs", {u1["id"], u2["id"]}}});
+    // 9, 10. The connecting segments.
+    fx.create({{"type", "line"}, {"name", "Left"},
+               {"refs", {p2, u1["id"]}}});
+    fx.create({{"type", "line"}, {"name", "Right"},
+               {"refs", {p3, u2["id"]}}});
+    Vec2 before2 = atId(fx, p2), before3 = atId(fx, p3);
+    // 11. Vertical on the two connecting segments.
+    fx.create({{"type", "vertical"}, {"refs", {"Left"}}});
+    json last = fx.create({{"type", "vertical"}, {"refs", {"Right"}}});
+    ATF_REQUIRE(last["solve"]["converged"]);
+    // Expected: the upper segment moved along the second guide.
+    Vec2 a = atId(fx, u1["id"]), b = atId(fx, u2["id"]);
+    ATF_REQUIRE(near(a.y, 40) && near(b.y, 40));
+    ATF_REQUIRE(near(a.x, atId(fx, p2).x) && near(b.x, atId(fx, p3).x));
+    ATF_REQUIRE(near(atId(fx, p2).x, before2.x) &&
+                near(atId(fx, p3).x, before3.x));
+}
+
 ATF_INIT_TEST_CASES(tcs)
 {
     ATF_ADD_TEST_CASE(tcs, plugin_registers);
@@ -377,4 +653,11 @@ ATF_INIT_TEST_CASES(tcs)
     ATF_ADD_TEST_CASE(tcs, last_input_gives_way);
     ATF_ADD_TEST_CASE(tcs, newest_gives_way);
     ATF_ADD_TEST_CASE(tcs, displacement_ignores_units);
+    ATF_ADD_TEST_CASE(tcs, guide_anchor_and_removal);
+    ATF_ADD_TEST_CASE(tcs, split_line);
+    ATF_ADD_TEST_CASE(tcs, cut_and_relimit);
+    ATF_ADD_TEST_CASE(tcs, cut_circle_gives_arcs);
+    ATF_ADD_TEST_CASE(tcs, symmetry_feature);
+    ATF_ADD_TEST_CASE(tcs, duplicate_copy_paste);
+    ATF_ADD_TEST_CASE(tcs, uc_split_distance_vertical);
 }

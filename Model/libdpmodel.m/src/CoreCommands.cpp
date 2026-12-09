@@ -266,6 +266,7 @@ void addFeatureCommands(Registry &r)
                 {"construction", kBool},
                 {"params", kAny},
                 {"refs", {{"type", "array"}}},
+                {"anchors", {{"type", "array"}}},
                 {"props", {{"type", "object"}}}},
                {"type"}),
         true, [](Session &s, const json &p) {
@@ -278,6 +279,8 @@ void addFeatureCommands(Registry &r)
             f.construction = p.value("construction", false);
             if (p.contains("refs"))
                 f.refs = refsArg(doc, p.at("refs"));
+            if (p.contains("anchors"))
+                f.anchors = refsArg(doc, p.at("anchors"));
             if (p.contains("props"))
                 f.props = propsArg(doc, f, p.at("props"));
             f.params = paramsArg(doc, f, p.value("params", json()));
@@ -326,6 +329,7 @@ void addFeatureCommands(Registry &r)
                 {"name", kString},
                 {"params", kAny},
                 {"refs", {{"type", "array"}}},
+                {"anchors", {{"type", "array"}}},
                 {"props", {{"type", "object"}}},
                 {"construction", kBool},
                 {"active", kBool}},
@@ -336,6 +340,10 @@ void addFeatureCommands(Registry &r)
             bool changed = false;
             if (p.contains("refs")) {
                 f.refs = refsArg(doc, p.at("refs"));
+                changed = true;
+            }
+            if (p.contains("anchors")) {
+                f.anchors = refsArg(doc, p.at("anchors"));
                 changed = true;
             }
             if (p.contains("props")) {
@@ -373,16 +381,8 @@ void addFeatureCommands(Registry &r)
         schema({{"ids", kStrings}}, {"ids"}), false,
         [](Session &s, const json &p) {
             const Document &doc = s.document();
-            std::set<Id> ids = idsArg(doc, p);
-            json conflicts = json::array();
-            for (Id id : ids)
-                for (Id d : doc.dependents(id))
-                    if (!ids.count(d))
-                        conflicts.push_back(
-                            {{"id", idToString(d)},
-                             {"name", doc.get(d).name},
-                             {"type", doc.get(d).type},
-                             {"dependsOn", idToString(id)}});
+            json conflicts;
+            doc.deletionOf(idsArg(doc, p), conflicts);
             return json{{"conflicts", conflicts}};
         }));
     // @impl 0f87-6b19-659a-5e4b
@@ -396,6 +396,8 @@ void addFeatureCommands(Registry &r)
             std::set<Id> ids = idsArg(doc, p);
             if (p.value("cascade", false))
                 ids = withDependents(doc, ids);
+            json conflicts;
+            ids = doc.deletionOf(ids, conflicts);
             doc.remove(ids);
             json deleted = json::array();
             for (Id id : ids)

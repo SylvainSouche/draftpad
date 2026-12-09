@@ -51,6 +51,11 @@ struct DP_API Feature {
     bool active = true;        ///< Inactive features are ignored.
     std::vector<double> params; ///< Solver variables, in type order.
     std::vector<Ref> refs;     ///< Inputs, in type order.
+    /// Curves a point is anchored to: it stays on each of them. An
+    /// anchor is neither an input nor a constraint: removing the curve
+    /// frees the point, which stays in place. Two anchors make the point
+    /// their intersection.
+    std::vector<Ref> anchors;
     nlohmann::json props = nlohmann::json::object(); ///< Type settings.
 
     /// Equality of every field.

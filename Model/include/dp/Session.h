@@ -44,6 +44,10 @@ public:
     /// Sets, or with null closes, the open file.
     void setFile(std::unique_ptr<DrawingFile> file);
 
+    /// The clipboard of copy, cut and paste: it outlives the drawing, so
+    /// that features can be pasted into another one.
+    nlohmann::json &clipboard() { return clipboard_; }
+
     /// The report of the last solve.
     const SolveReport &lastSolve() const { return lastSolve_; }
 
@@ -68,6 +72,7 @@ private:
     std::unique_ptr<DrawingFile> file_;
     SolveReport lastSolve_;
     bool solved_ = false;
+    nlohmann::json clipboard_;
 };
 
 /// The JSON form of a solve report.

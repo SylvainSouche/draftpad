@@ -105,6 +105,20 @@ void Document::check(const Feature &f) const
         if (f.id != 0 && dependsOn(r.id, f.id))
             throw Error("cycle", "this reference would make a cycle");
     }
+    // @impl 0f87-6b19-72c5-acc8
+    for (const Ref &a : f.anchors) {
+        if (a.id == f.id)
+            throw Error("cycle", "a point cannot be anchored to itself");
+        if (a.id != 0)
+            get(a.id);
+        Shape s = Evaluator(*this).shape(a);
+        if (type.shape(f) != Shape::Point ||
+            (s != Shape::Line && s != Shape::Circle))
+            throw Error("bad-anchor", "only a point is anchored, and "
+                                      "only to a line or a curve");
+        if (a.id != 0 && f.id != 0 && dependsOn(a.id, f.id))
+            throw Error("cycle", "this anchor would make a cycle");
+    }
     type.validate(f, Evaluator(*this));
 }
 
@@ -187,27 +201,51 @@ bool Document::dependsOn(Id feature, Id other) const
             return true;
         if (!seen.insert(id).second)
             continue;
-        if (const Feature *f = find(id))
+        if (const Feature *f = find(id)) {
             for (const Ref &r : f->refs)
                 if (r.id != 0)
                     stack.push_back(r.id);
+            for (const Ref &r : f->anchors)
+                if (r.id != 0)
+                    stack.push_back(r.id);
+        }
     }
     return false;
 }
 
 // @impl 0f87-6b19-659a-e014
-void Document::remove(const std::set<Id> &ids)
+std::set<Id> Document::deletionOf(const std::set<Id> &requested,
+                                  nlohmann::json &conflicts) const
 {
-    nlohmann::json conflicts = nlohmann::json::array();
-    for (Id id : ids) {
+    // A feature depending only through anonymous features (a cut, an
+    // anonymous point) is a dependent of the deleted feature itself: the
+    // anonymous ones go with it, and their dependents are the conflicts.
+    // @impl 0f87-6b19-72c5-b1ca
+    std::set<Id> ids = requested;
+    for (Id id : requested)
         get(id);
+    for (bool grew = true; grew;) {
+        grew = false;
+        for (Id id : std::set<Id>(ids))
+            for (Id d : dependents(id))
+                if (!ids.count(d) && get(d).anonymous)
+                    grew = ids.insert(d).second || grew;
+    }
+    conflicts = nlohmann::json::array();
+    for (Id id : ids)
         for (Id d : dependents(id))
             if (!ids.count(d))
                 conflicts.push_back({{"id", idToString(d)},
                                      {"name", get(d).name},
                                      {"type", get(d).type},
                                      {"dependsOn", idToString(id)}});
-    }
+    return ids;
+}
+
+void Document::remove(const std::set<Id> &requested)
+{
+    nlohmann::json conflicts;
+    std::set<Id> ids = deletionOf(requested, conflicts);
     if (!conflicts.empty())
         throw Error("has-dependents",
                     "other features depend on what is deleted",
@@ -220,6 +258,11 @@ void Document::remove(const std::set<Id> &ids)
     }
     for (Id id : ids)
         features_.erase(id);
+    // @impl 0f87-6b19-72c5-acc8
+    // Points anchored to what is removed are freed, and stay in place.
+    for (auto &[fid, f] : features_)
+        std::erase_if(f.anchors,
+                      [&](const Ref &r) { return ids.count(r.id) > 0; });
     release(released);
 }
 

@@ -30,6 +30,11 @@ FeatureType::displacementWeights(const Feature &f, const Evaluator &) const
     return w;
 }
 
+void FeatureType::transform(Feature &f, const Affine &) const
+{
+    throw Error("not-copyable", "a " + f.type + " cannot be copied");
+}
+
 Shape FeatureType::shape(const Feature &) const { return Shape::None; }
 
 Vec2 FeatureType::point(const Feature &f, const Evaluator &) const

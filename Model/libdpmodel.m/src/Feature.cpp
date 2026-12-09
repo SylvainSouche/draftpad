@@ -67,6 +67,12 @@ nlohmann::json featureToJson(const Feature &f)
         j["active"] = false;
     if (!f.props.empty())
         j["props"] = f.props;
+    if (!f.anchors.empty()) {
+        nlohmann::json anchors = nlohmann::json::array();
+        for (const Ref &r : f.anchors)
+            anchors.push_back(refToJson(r));
+        j["anchors"] = anchors;
+    }
     return j;
 }
 
@@ -86,6 +92,9 @@ Feature featureFromJson(const nlohmann::json &j)
              j.value("refs", nlohmann::json::array()))
             f.refs.push_back(refFromJson(r));
         f.props = j.value("props", nlohmann::json::object());
+        for (const nlohmann::json &r :
+             j.value("anchors", nlohmann::json::array()))
+            f.anchors.push_back(refFromJson(r));
         return f;
     } catch (const nlohmann::json::exception &e) {
         throw Error("bad-feature", std::string("bad feature: ") +

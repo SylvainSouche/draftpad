@@ -67,6 +67,12 @@ public:
     virtual std::vector<double> displacementWeights(
         const Feature &f, const Evaluator &ev) const;
 
+    /// Moves a copy of a feature by an affine map, for duplicate, paste
+    /// and symmetry: its own params only, its inputs being moved with
+    /// it. A map that mirrors must keep the feature's orientation right.
+    /// @throws dp::Error "not-copyable" by default
+    virtual void transform(Feature &f, const Affine &map) const;
+
     /// How the feature can be used by others.
     virtual Shape shape(const Feature &f) const;
 

@@ -32,6 +32,19 @@ namespace {
 using Eigen::MatrixXd;
 using Eigen::VectorXd;
 
+/// The signed distance from a point to a line or circle.
+double offCurve(Vec2 p, const Ref &curve, const Evaluator &ev)
+{
+    if (ev.shape(curve) == Shape::Line) {
+        Line l = ev.line(curve);
+        Vec2 d = l.q - l.p;
+        double n = d.norm();
+        return n < 1e-12 ? (p - l.p).norm() : d.cross(p - l.p) / n;
+    }
+    Circle c = ev.circle(curve);
+    return (p - c.center).norm() - c.radius;
+}
+
 /// The equations of a document over its variables. Evaluating moves
 /// the document's params, so the problem works on a document it may
 /// change; analyze() restores every value it touched.
@@ -42,8 +55,26 @@ public:
     Problem(Document &doc, const std::set<Id> *free) : doc_(doc)
     {
         Evaluator ev(doc);
+        // An inactive feature, such as the source of a cut, still shapes
+        // the active features built on it: its params stay variables.
+        std::set<Id> used;
+        std::vector<Id> stack;
+        for (const auto &[id, f] : doc.features())
+            if (f.active)
+                stack.push_back(id);
+        while (!stack.empty()) {
+            Id id = stack.back();
+            stack.pop_back();
+            const Feature *f = doc.find(id);
+            if (!f || !used.insert(id).second)
+                continue;
+            for (const Ref &r : f->refs)
+                stack.push_back(r.id);
+            for (const Ref &r : f->anchors)
+                stack.push_back(r.id);
+        }
         for (const auto &[id, f] : doc.features()) {
-            if (!f.active)
+            if (!used.count(id))
                 continue;
             const FeatureType &t = doc.typeOf(f);
             Role role = t.role(f);
@@ -56,7 +87,11 @@ public:
                     weights_.push_back(std::max(w[k], 1e-9));
                 }
             }
-            int n = t.equationCount(f, ev);
+            // @impl 0f87-6b19-72c5-acc8
+            // An anchor acts as the equivalent point-on-curve equation.
+            int n = f.active ? t.equationCount(f, ev) +
+                                   static_cast<int>(f.anchors.size())
+                             : 0;
             if (n > 0) {
                 eqs_.push_back({id, n});
                 m_ += n;
@@ -116,7 +151,12 @@ public:
         int row = 0;
         for (const auto &[id, count] : eqs_) {
             const Feature &f = doc_.get(id);
-            doc_.typeOf(f).residuals(f, ev, r.data() + row);
+            int own = count - static_cast<int>(f.anchors.size());
+            if (own > 0)
+                doc_.typeOf(f).residuals(f, ev, r.data() + row);
+            for (std::size_t a = 0; a < f.anchors.size(); ++a)
+                r[row + own + static_cast<int>(a)] =
+                    offCurve(ev.point(Ref{id, {}}), f.anchors[a], ev);
             row += count;
         }
         return r;
@@ -211,7 +251,9 @@ void analyse(Problem &p, const Document &doc, const SolveOptions &opt,
         bool geometry = role == Role::Geometry || role == Role::Guide;
         bool full = !ownFull.count(id) || ownFull[id];
         bool anyOver = false;
-        for (const Ref &r : f.refs) {
+        std::vector<Ref> inputs = f.refs;
+        inputs.insert(inputs.end(), f.anchors.begin(), f.anchors.end());
+        for (const Ref &r : inputs) {
             if (r.id == 0)
                 continue;
             DofState s = state(r.id);
@@ -243,7 +285,7 @@ std::vector<Id> moveOrder(const Document &doc, const SolveOptions &opt,
     std::set<Id> seen;
     auto movable = [&](Id id) {
         const Feature *f = doc.find(id);
-        return f && f->active && !f->params.empty() &&
+        return f && !f->params.empty() &&
                doc.typeOf(*f).role(*f) == Role::Geometry &&
                !(hold && opt.held.count(id));
     };

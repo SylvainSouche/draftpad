@@ -455,6 +455,12 @@
     "status": "proposed",
     "type": "req"
   },
+  "circle-resize-shifts-center": {
+    "active": true,
+    "id": "0f87-6b19-72c6-dd72",
+    "status": "recorded",
+    "type": "obs"
+  },
   "circle-vs-arc-open": {
     "active": true,
     "id": "0f87-6b19-31ed-7355",
@@ -1505,6 +1511,12 @@
     "status": "proposed",
     "type": "nreq"
   },
+  "impl-anchors": {
+    "active": true,
+    "id": "0f87-6b19-72c5-acc8",
+    "status": "verified",
+    "type": "impl"
+  },
   "impl-basic-constraints": {
     "active": true,
     "id": "0f87-6b19-659b-6bf6",
@@ -1529,6 +1541,12 @@
     "status": "verified",
     "type": "impl"
   },
+  "impl-clipboard": {
+    "active": true,
+    "id": "0f87-6b19-72c5-d033",
+    "status": "verified",
+    "type": "impl"
+  },
   "impl-command-api": {
     "active": true,
     "id": "0f87-6b19-659a-1f4f",
@@ -1538,6 +1556,18 @@
   "impl-core-commands": {
     "active": true,
     "id": "0f87-6b19-659a-5e4b",
+    "status": "verified",
+    "type": "impl"
+  },
+  "impl-cut-ops": {
+    "active": true,
+    "id": "0f87-6b19-72c5-40cd",
+    "status": "verified",
+    "type": "impl"
+  },
+  "impl-delete-anonymous": {
+    "active": true,
+    "id": "0f87-6b19-72c5-b1ca",
     "status": "verified",
     "type": "impl"
   },
@@ -1556,6 +1586,12 @@
   "impl-dpserver": {
     "active": true,
     "id": "0f87-6b19-659b-9c7b",
+    "status": "verified",
+    "type": "impl"
+  },
+  "impl-duplicate": {
+    "active": true,
+    "id": "0f87-6b19-72c5-6944",
     "status": "verified",
     "type": "impl"
   },
@@ -1610,6 +1646,12 @@
   "impl-solver": {
     "active": true,
     "id": "0f87-6b19-659a-32d5",
+    "status": "verified",
+    "type": "impl"
+  },
+  "impl-symmetry": {
+    "active": true,
+    "id": "0f87-6b19-72c5-7b11",
     "status": "verified",
     "type": "impl"
   },
@@ -2068,6 +2110,12 @@
     "id": "0687-6b16-cc60-c227",
     "status": "proposed",
     "type": "req"
+  },
+  "operations-gaps": {
+    "active": true,
+    "id": "0f87-6b19-72c6-9aa2",
+    "status": "recorded",
+    "type": "obs"
   },
   "origin-reference": {
     "active": true,
@@ -2680,6 +2728,12 @@
     "id": "0f87-6b19-3f9d-f455",
     "status": "proposed",
     "type": "req"
+  },
+  "test-uc-split-distance-vertical": {
+    "active": true,
+    "id": "0f87-6b19-72c6-e11c",
+    "status": "proposed",
+    "type": "test"
   },
   "three-frameworks": {
     "active": true,

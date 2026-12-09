@@ -23,6 +23,17 @@ void expectRefs(const Feature &f, std::size_t min, std::size_t max)
     }
 }
 
+std::size_t firstInput(const Feature &f)
+{
+    return f.props.value("operation", false) ? 1 : 0;
+}
+
+std::vector<Ref> inputs(const Feature &f)
+{
+    std::size_t k = std::min(firstInput(f), f.refs.size());
+    return {f.refs.begin() + static_cast<std::ptrdiff_t>(k), f.refs.end()};
+}
+
 Vec2 direction(const Line &l)
 {
     Vec2 d = l.q - l.p;
@@ -53,6 +64,7 @@ void registerAll(Registry *registry)
 {
     registerGeometry(*registry);
     registerConstraints(*registry);
+    registerOperations(*registry);
 }
 
 } // namespace

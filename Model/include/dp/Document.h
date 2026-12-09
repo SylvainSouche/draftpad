@@ -87,10 +87,19 @@ public:
     /// True when a feature depends on another, directly or not.
     bool dependsOn(Id feature, Id other) const;
 
-    /// Removes features that nothing outside the set references. The
-    /// anonymous points they referenced are released.
+    /// Removes features that nothing outside the set references.
+    /// Anonymous features that depend on them go with them, and what
+    /// depends on those is a conflict too. The anonymous points they
+    /// referenced are released, and the points anchored to them freed.
     /// @throws dp::Error "has-dependents", with the dependents as data
     void remove(const std::set<Id> &ids);
+
+    /// What remove() would also delete, and the conflicts it would meet.
+    /// @param ids       the features to delete
+    /// @param conflicts receives the dependents outside the deletion
+    /// @return the features actually deleted
+    std::set<Id> deletionOf(const std::set<Id> &ids,
+                            nlohmann::json &conflicts) const;
 
     /// Restores a feature as it was, or erases it when given nothing,
     /// without any check: for undo and redo, which restore a state that
