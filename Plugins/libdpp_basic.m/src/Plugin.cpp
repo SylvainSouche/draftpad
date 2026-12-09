@@ -65,6 +65,7 @@ void registerAll(Registry *registry)
     registerGeometry(*registry);
     registerConstraints(*registry);
     registerOperations(*registry);
+    registerTools(*registry); // last: they name the types above
 }
 
 } // namespace

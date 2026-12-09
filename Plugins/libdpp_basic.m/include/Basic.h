@@ -17,6 +17,9 @@ void registerGeometry(Registry &registry);
 /// Registers the constraint and dimension types.
 void registerConstraints(Registry &registry);
 
+/// Registers the tools: the constraint and annotation toolbar buttons.
+void registerTools(Registry &registry);
+
 /// Throws a "bad-feature" error about a feature.
 [[noreturn]] void badFeature(const Feature &f, const std::string &why);
 

@@ -1,6 +1,8 @@
 #include <dp/Error.h>
 #include <dp/Registry.h>
 
+#include <set>
+
 namespace dp {
 
 Command::~Command() = default;
@@ -60,6 +62,31 @@ std::vector<const Command *> Registry::commands() const
     for (const auto &[name, c] : commands_)
         v.push_back(c.get());
     return v;
+}
+
+// @impl 0f87-6b19-b5f8-5f0e
+void Registry::addTool(nlohmann::json tool)
+{
+    if (!tool.is_object() || !tool.contains("name") ||
+        !tool["name"].is_string() || !tool.contains("forms") ||
+        !tool["forms"].is_array() || tool["forms"].empty())
+        throw Error("bad-tool", "a tool has a name and forms");
+    static const std::set<std::string> kinds = {"point", "line", "circle",
+                                                "curve", "feature"};
+    for (const auto &form : tool["forms"]) {
+        if (!form.contains("type") || !featureType(form.value("type", "")))
+            throw Error("bad-tool", "a form makes a known type: " +
+                                        form.dump());
+        for (const auto &k : form.value("inputs", nlohmann::json::array()))
+            if (!k.is_string() || !kinds.count(k.get<std::string>()))
+                throw Error("bad-tool", "unknown input kind " + k.dump());
+    }
+    for (const auto &t : tools_)
+        if (t["name"] == tool["name"])
+            throw Error("duplicate-tool",
+                        "tool " + tool["name"].get<std::string>() +
+                            " already registered");
+    tools_.push_back(std::move(tool));
 }
 
 } // namespace dp

@@ -132,6 +132,10 @@ void Core::refresh()
         path_ = QString::fromStdString(info.value("path", ""));
         canUndo_ = info.value("canUndo", false);
         canRedo_ = info.value("canRedo", false);
+        over_.clear();
+        for (const json &id : info["solve"].value("overConstraints",
+                                                  json::array()))
+            over_.insert(id.get<std::string>());
     } catch (const dp::Error &e) {
         emit failed(QString::fromStdString(e.what()));
     }
@@ -141,6 +145,17 @@ void Core::refresh()
     });
     if (selection_ != before)
         emit selectionChanged();
+}
+
+const std::vector<json> &Core::tools()
+{
+    if (!tools_) {
+        tools_.emplace();
+        if (auto r = run("tools.list"))
+            for (const json &t : *r)
+                tools_->push_back(t);
+    }
+    return *tools_;
 }
 
 const Shape *Core::shape(const std::string &id) const

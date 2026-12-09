@@ -1386,8 +1386,14 @@
     "type": "obs"
   },
   "gui-slice2-gaps": {
-    "active": true,
+    "active": false,
     "id": "0f87-6b19-b08f-d474",
+    "status": "superseded",
+    "type": "obs"
+  },
+  "gui-slice3-gaps": {
+    "active": true,
+    "id": "0f87-6b19-b60d-6f7f",
     "status": "recorded",
     "type": "obs"
   },
@@ -1709,9 +1715,21 @@
     "status": "verified",
     "type": "impl"
   },
+  "impl-gui-constraint-flag": {
+    "active": true,
+    "id": "0f87-6b19-b5f8-da85",
+    "status": "verified",
+    "type": "impl"
+  },
   "impl-gui-creation": {
     "active": true,
     "id": "0f87-6b19-a995-dd7a",
+    "status": "verified",
+    "type": "impl"
+  },
+  "impl-gui-notes": {
+    "active": true,
+    "id": "0f87-6b19-b5f8-d7f9",
     "status": "verified",
     "type": "impl"
   },
@@ -1724,6 +1742,12 @@
   "impl-gui-shell": {
     "active": true,
     "id": "0f87-6b19-a995-59a9",
+    "status": "verified",
+    "type": "impl"
+  },
+  "impl-gui-tools": {
+    "active": true,
+    "id": "0f87-6b19-b5f8-84b4",
     "status": "verified",
     "type": "impl"
   },
@@ -1808,6 +1832,12 @@
   "impl-plugin-loader": {
     "active": true,
     "id": "0f87-6b19-659a-cacf",
+    "status": "verified",
+    "type": "impl"
+  },
+  "impl-plugin-tools": {
+    "active": true,
+    "id": "0f87-6b19-b5f8-5f0e",
     "status": "verified",
     "type": "impl"
   },
@@ -3106,6 +3136,12 @@
     "id": "0f87-6b19-3f9d-f455",
     "status": "proposed",
     "type": "req"
+  },
+  "test-tools-listed": {
+    "active": true,
+    "id": "0f87-6b19-b5f8-96a5",
+    "status": "passing",
+    "type": "test"
   },
   "test-uc-split-distance-vertical": {
     "active": true,

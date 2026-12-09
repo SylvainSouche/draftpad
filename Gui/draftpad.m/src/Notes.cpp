@@ -1,0 +1,559 @@
+// The viewer's plugin tools (constraints and annotations made from
+// clicks, as tools.list describes them) and how it draws them.
+#include "Viewer.h"
+
+#include <QContextMenuEvent>
+#include <QFontMetricsF>
+#include <QInputDialog>
+#include <QPainter>
+#include <QPainterPath>
+
+#include <algorithm>
+#include <cmath>
+#include <map>
+
+using json = nlohmann::json;
+
+namespace {
+
+const QColor kConstraint(0x1e, 0x9e, 0x48); // constraints are green
+const QColor kFull(0xe0, 0x8a, 0x00);       // fully constrained: orange
+const QColor kOver(0xa0, 0x00, 0x1a);       // over-constrained: deep red
+const QColor kNote(0x40, 0x50, 0x60);       // annotations
+const QColor kChosen(0x8e, 0x44, 0xad);     // selected
+
+/// The kinds of input a shape can be for a tool.
+std::vector<std::string> kindsOf(const Shape &s)
+{
+    switch (s.kind) {
+    case Shape::Kind::Point:
+        return {"point", "feature"};
+    case Shape::Kind::Line:
+    case Shape::Kind::Guide:
+        return {"line", "curve", "feature"};
+    case Shape::Kind::Circle:
+    case Shape::Kind::Arc:
+        return {"circle", "curve", "feature"};
+    default: // constraints and annotations are no input of a tool
+        return {};
+    }
+}
+
+QString number(double v)
+{
+    QString t = QString::number(v, 'f', 3);
+    while (t.contains('.') && (t.endsWith('0') || t.endsWith('.')))
+        t.chop(1);
+    return t == "-0" ? "0" : t;
+}
+
+QPointF unit(QPointF v)
+{
+    double n = std::hypot(v.x(), v.y());
+    return n < 1e-12 ? QPointF(1, 0) : v / n;
+}
+
+double dot(QPointF a, QPointF b) { return a.x() * b.x() + a.y() * b.y(); }
+
+/// The foot of the perpendicular from p to the line through a and b.
+QPointF foot(QPointF p, QPointF a, QPointF b)
+{
+    QPointF d = b - a;
+    double dd = dot(d, d);
+    return dd < 1e-24 ? a : a + d * (dot(p - a, d) / dd);
+}
+
+void arrow(QPainter &p, QPointF tip, QPointF from)
+{
+    QPointF u = unit(tip - from), n(-u.y(), u.x());
+    QPolygonF head({tip, tip - u * 8 + n * 3, tip - u * 8 - n * 3});
+    p.save();
+    p.setBrush(p.pen().color());
+    p.drawPolygon(head);
+    p.restore();
+}
+
+} // namespace
+
+// --- tools ----------------------------------------------------------------
+
+void Viewer::setPluginTool(const json &tool, bool persistent)
+{
+    plugin_ = tool;
+    setTool(Tool::Plugin, persistent);
+}
+
+QString Viewer::toolKey() const
+{
+    switch (tool_) {
+    case Tool::Point:
+        return "point";
+    case Tool::Line:
+        return "line";
+    case Tool::Circle:
+        return "circle";
+    case Tool::Plugin:
+        return "tool:" + QString::fromStdString(plugin_.value("name", ""));
+    default:
+        return QString();
+    }
+}
+
+const json &Viewer::forms() const
+{
+    // A reference into the tool, never into a copy: exactForm() returns
+    // a pointer to one of these.
+    static const json none = json::array();
+    auto it = plugin_.find("forms");
+    return it != plugin_.end() && it->is_array() ? *it : none;
+}
+
+std::vector<std::string> Viewer::nextKinds() const
+{
+    // The kinds the forms still taking more inputs want next.
+    std::vector<std::string> next;
+    for (const json &form : forms()) {
+        const json &in = form["inputs"];
+        if (in.size() <= picked_.size())
+            continue;
+        bool prefix = true;
+        for (std::size_t i = 0; i < picked_.size(); ++i)
+            prefix = prefix && in[i] == picked_[i].kind;
+        std::string k = in[picked_.size()];
+        if (prefix && std::find(next.begin(), next.end(), k) == next.end())
+            next.push_back(k);
+    }
+    return next;
+}
+
+const json *Viewer::exactForm() const
+{
+    for (const json &form : forms()) {
+        const json &in = form["inputs"];
+        if (in.size() != picked_.size())
+            continue;
+        bool same = true;
+        for (std::size_t i = 0; i < picked_.size(); ++i)
+            same = same && in[i] == picked_[i].kind;
+        if (same)
+            return &form;
+    }
+    return nullptr;
+}
+
+// @impl 0f87-6b19-b5f8-84b4
+std::optional<Viewer::Picked> Viewer::pick(QPointF screen)
+{
+    look(screen);
+    std::vector<std::string> next = nextKinds();
+    auto wants = [&](const std::string &k) {
+        return std::find(next.begin(), next.end(), k) != next.end();
+    };
+    // A point where there is one, a vertex or a crossing comes first;
+    // but a vertex gives way to its own feature when the tool takes it
+    // (a click on the middle of a line is a click on the line).
+    const Candidate &c = under_.candidates.front();
+    bool yields = false;
+    if (c.kind == Candidate::Kind::Vertex && c.input.is_object())
+        if (const Shape *f = core_.shape(c.input.value("feature", "")))
+            for (const std::string &k : kindsOf(*f))
+                yields = yields || (k != "point" && k != "feature" &&
+                                    wants(k));
+    if (wants("point") && c.dof == 0 && !yields) {
+        std::string id = c.kind == Candidate::Kind::Point && c.input.is_string()
+                             ? c.input.get<std::string>()
+                             : std::string();
+        return Picked{"point", c.input, c.at, id};
+    }
+    // Then the nearest feature of a kind the tool takes.
+    for (const std::string &id : under_.features) {
+        const Shape *s = core_.shape(id);
+        if (!s)
+            continue;
+        bool taken = false;
+        for (const Picked &k : picked_)
+            taken = taken || k.id == id;
+        if (taken)
+            continue;
+        for (const std::string &k : kindsOf(*s))
+            if (wants(k))
+                return Picked{k, id, toWorld(screen), id};
+    }
+    return std::nullopt;
+}
+
+void Viewer::clickPlugin(QPointF screen)
+{
+    QPointF w = toWorld(screen);
+    bool text = plugin_.value("text", false);
+    if (placing_) {
+        makePlugin(w);
+        return;
+    }
+    if (text && picked_.empty()) {
+        // A text: on a feature, a leader to it; elsewhere, free.
+        if (auto k = pick(screen)) {
+            picked_.push_back(*k);
+            placing_ = true;
+            updatePrompt();
+            update();
+        } else {
+            makePlugin(w);
+        }
+        return;
+    }
+    std::optional<Picked> k = pick(screen);
+    if (!k) {
+        emit prompt(tr("Nothing here that %1 takes")
+                        .arg(QString::fromStdString(
+                            plugin_.value("label", ""))));
+        return;
+    }
+    picked_.push_back(*k);
+    if (exactForm()) {
+        if (plugin_.value("leader", false)) {
+            placing_ = true;
+            updatePrompt();
+            update();
+        } else {
+            makePlugin(std::nullopt);
+        }
+        return;
+    }
+    if (nextKinds().empty()) { // no form goes on from here
+        picked_.pop_back();
+        emit prompt(tr("Nothing here that %1 takes")
+                        .arg(QString::fromStdString(
+                            plugin_.value("label", ""))));
+        return;
+    }
+    updatePrompt();
+    update();
+}
+
+void Viewer::makePlugin(std::optional<QPointF> at)
+{
+    const json *form = exactForm();
+    if (!form) {
+        finish();
+        return;
+    }
+    json props = form->value("props", json::object());
+    if (plugin_.value("text", false)) {
+        std::optional<QString> t =
+            askText ? askText()
+                    : std::optional<QString>(QInputDialog::getText(
+                          this, tr("Text"), tr("Text:")));
+        if (!t || t->isEmpty()) {
+            finish();
+            return;
+        }
+        props["text"] = t->toStdString();
+        if (at)
+            props["position"] = {at->x(), at->y()};
+    } else if (at) {
+        props["leader"] = {at->x(), at->y()};
+    }
+    json refs = json::array();
+    for (const Picked &k : picked_)
+        refs.push_back(k.value);
+    core_.run("feature.create", {{"type", (*form)["type"]},
+                                 {"refs", refs},
+                                 {"props", props}});
+    finish();
+}
+
+std::string Viewer::featureAt(QPointF screen)
+{
+    // Notes first: they are drawn over the geometry.
+    for (auto it = noteHits_.rbegin(); it != noteHits_.rend(); ++it)
+        if (it->first.adjusted(-3, -3, 3, 3).contains(screen))
+            return it->second;
+    look(screen);
+    return under_.features.empty() ? std::string() : under_.features.front();
+}
+
+void Viewer::contextMenuEvent(QContextMenuEvent *e)
+{
+    std::string id = featureAt(e->pos());
+    if (!id.empty())
+        emit contextMenuAsked(id, e->globalPos());
+}
+
+// --- drawing --------------------------------------------------------------
+
+QColor Viewer::noteColor(const Shape &s) const
+{
+    if (core_.selected(s.id))
+        return kChosen;
+    if (s.role == "annotation")
+        return kNote;
+    // @impl 0f87-6b19-b5f8-d7f9
+    if (core_.overConstrained(s.id))
+        return kOver;
+    // Orange when everything it constrains is fully constrained.
+    bool full = true, any = false;
+    for (const json &r : s.data.value("refs", json::array())) {
+        if (!r.is_string())
+            continue;
+        const Shape *g = core_.shape(r.get<std::string>());
+        if (!g || g->role != "geometry")
+            continue;
+        any = true;
+        full = full && g->data.value("state", "") == "full";
+    }
+    return any && full ? kFull : kConstraint;
+}
+
+// @impl 0f87-6b19-b5f8-d7f9
+void Viewer::drawNote(QPainter &p, const Shape &s)
+{
+    const json &f = s.data;
+    const json props = f.value("props", json::object());
+    std::vector<const Shape *> in;
+    for (const json &r : f.value("refs", json::array()))
+        in.push_back(r.is_string() ? core_.shape(r.get<std::string>())
+                                   : nullptr);
+    // A frame reference: the x or y axis, through the origin.
+    std::vector<json> frames;
+    for (const json &r : f.value("refs", json::array()))
+        frames.push_back(r.is_object() ? r.value("frame", "") : "");
+    QColor color = noteColor(s);
+    bool chosen = core_.selected(s.id) || s.id == hoverId_;
+    p.setPen(QPen(chosen && !core_.selected(s.id) ? QColor(0x1e, 0x6f, 0xd9)
+                                                  : color,
+                  chosen ? 2 : 1.2));
+    p.setBrush(Qt::NoBrush);
+    QFontMetricsF fm(p.font());
+    std::optional<QPointF> leader;
+    if (props.contains("leader") && props["leader"].is_array())
+        leader = toScreen({props["leader"][0].get<double>(),
+                           props["leader"][1].get<double>()});
+
+    auto label = [&](QPointF at, const QString &text) {
+        QRectF r = fm.boundingRect(text);
+        r.moveCenter(at);
+        p.save();
+        p.setPen(Qt::NoPen);
+        p.setBrush(QColor(255, 255, 255, 200));
+        p.drawRoundedRect(r.adjusted(-2, -1, 2, 1), 2, 2);
+        p.restore();
+        p.drawText(r, Qt::AlignCenter, text);
+        noteHits_.push_back({r, s.id});
+    };
+    auto pointOf = [&](std::size_t i) -> std::optional<QPointF> {
+        if (i < in.size() && in[i] && in[i]->kind == Shape::Kind::Point)
+            return toScreen(in[i]->a);
+        if (i < frames.size() && frames[i] == "origin")
+            return toScreen({0, 0});
+        return std::nullopt;
+    };
+    // A line as two screen points: segments, guides and axes.
+    auto lineOf = [&](std::size_t i)
+        -> std::optional<std::pair<QPointF, QPointF>> {
+        if (i < in.size() && in[i]) {
+            const Shape &g = *in[i];
+            if (g.kind == Shape::Kind::Line)
+                return std::pair{toScreen(g.a), toScreen(g.b)};
+            if (g.kind == Shape::Kind::Guide)
+                return g.vertical
+                           ? std::pair{toScreen({g.position, 0}),
+                                       toScreen({g.position, 1})}
+                           : std::pair{toScreen({0, g.position}),
+                                       toScreen({1, g.position})};
+        }
+        if (i < frames.size() && frames[i] == "x-axis")
+            return std::pair{toScreen({0, 0}), toScreen({1, 0})};
+        if (i < frames.size() && frames[i] == "y-axis")
+            return std::pair{toScreen({0, 0}), toScreen({0, 1})};
+        return std::nullopt;
+    };
+    double value = props.contains("value") && props["value"].is_number()
+                       ? props["value"].get<double>()
+                       : f.value("measure", 0.0);
+    if (s.role == "annotation" && f.contains("measure"))
+        value = f["measure"].get<double>();
+
+    // A dimension between two screen points, its line through the
+    // leader (or a little off when there is none).
+    auto dimension = [&](QPointF a, QPointF b, const QString &text) {
+        QPointF d = b - a;
+        if (std::hypot(d.x(), d.y()) < 1) {
+            label(a + QPointF(0, -14), text);
+            return;
+        }
+        QPointF n(-unit(d).y(), unit(d).x());
+        double off = leader ? dot(*leader - a, n) : -18;
+        QPointF a2 = a + n * off, b2 = b + n * off;
+        QPointF ext = n * (off >= 0 ? 4 : -4);
+        p.drawLine(a, a2 + ext);
+        p.drawLine(b, b2 + ext);
+        p.drawLine(a2, b2);
+        arrow(p, a2, b2);
+        arrow(p, b2, a2);
+        label((a2 + b2) / 2 + n * (off >= 0 ? 9 : -9), text);
+    };
+    // A small pictogram beside a line, or between two points.
+    auto picto = [&](std::size_t i, const QString &text) {
+        if (auto l = lineOf(i)) {
+            QPointF mid = (l->first + l->second) / 2;
+            if (in[i] && in[i]->kind == Shape::Kind::Guide)
+                mid = toScreen({0, 0}) + (l->first - toScreen({0, 0}));
+            QPointF u = unit(l->second - l->first), n(-u.y(), u.x());
+            label(mid + n * 12 + u * 10 * double(i), text);
+        } else if (i < in.size() && in[i] &&
+                   (in[i]->kind == Shape::Kind::Circle ||
+                    in[i]->kind == Shape::Kind::Arc)) {
+            QPointF c = toScreen(in[i]->a);
+            label(c + QPointF(0, -in[i]->radius * view_.scale - 10), text);
+        }
+    };
+
+    const QString type = s.type;
+    if (type == "coincident") {
+        std::optional<QPointF> at = pointOf(0) ? pointOf(0) : pointOf(1);
+        if (at) {
+            p.save();
+            p.setBrush(p.pen().color());
+            p.drawEllipse(*at, 3.5, 3.5);
+            p.restore();
+            noteHits_.push_back({QRectF(*at - QPointF(4, 4), QSizeF(8, 8)),
+                                 s.id});
+        }
+    } else if (type == "horizontal" || type == "vertical") {
+        QString t = type == "horizontal" ? "H" : "V";
+        if (lineOf(0))
+            picto(0, t);
+        else if (auto a = pointOf(0), b = pointOf(1); a && b)
+            label((*a + *b) / 2 + QPointF(0, -12), t);
+    } else if (type == "parallel" || type == "orthogonal" ||
+               type == "tangent") {
+        QString t = type == "parallel"     ? QString::fromUtf8("∥")
+                    : type == "orthogonal" ? QString::fromUtf8("⊥")
+                                           : "T";
+        picto(0, t);
+        picto(1, t);
+    } else if (type == "symmetric") {
+        if (auto a = pointOf(0), b = pointOf(1); a && b) {
+            p.setPen(QPen(p.pen().color(), 1, Qt::DotLine));
+            p.drawLine(*a, *b);
+            label((*a + *b) / 2, "S");
+        }
+    } else if (type == "curveParameter") {
+        if (auto a = pointOf(0))
+            label(*a + QPointF(10, -10), "t=" + number(value));
+    } else if (type == "fixed") {
+        std::optional<QPointF> at = pointOf(0);
+        if (!at && !in.empty() && in[0]) // a line's start, a center
+            at = toScreen(in[0]->a);
+        if (!at)
+            return;
+        if (s.role == "annotation" && in[0] &&
+            in[0]->kind == Shape::Kind::Point) {
+            // The x-y annotation: the coordinates, on a leader.
+            QPointF to = leader ? *leader : *at + QPointF(30, -24);
+            p.drawLine(*at, to);
+            label(to, "(" + number(in[0]->a.x()) + ", " +
+                          number(in[0]->a.y()) + ")");
+        } else {
+            // Fixed: a ground symbol under it.
+            QPointF b = *at + QPointF(0, 4);
+            QPolygonF tri({b, b + QPointF(-6, 9), b + QPointF(6, 9)});
+            p.drawPolygon(tri);
+            for (int k = -6; k <= 6; k += 4)
+                p.drawLine(b + QPointF(k, 9), b + QPointF(k - 3, 13));
+            noteHits_.push_back({tri.boundingRect(), s.id});
+        }
+    } else if (type == "distance") {
+        std::optional<QPointF> a = pointOf(0), b = pointOf(1);
+        auto l0 = lineOf(0), l1 = lineOf(1);
+        if (a && !b && l1)
+            b = foot(*a, l1->first, l1->second);
+        else if (!a && b && l0)
+            a = foot(*b, l0->first, l0->second);
+        else if (!a && !b && l0 && l1) {
+            a = l0->first;
+            b = foot(*a, l1->first, l1->second);
+        }
+        if (a && b)
+            dimension(*a, *b, number(value));
+    } else if (type == "dx" || type == "dy") {
+        std::optional<QPointF> a = pointOf(0), b = pointOf(1);
+        if (!a || !b)
+            return;
+        QPointF a2, b2;
+        if (type == "dx") {
+            double y = leader ? leader->y() : std::min(a->y(), b->y()) - 18;
+            a2 = {a->x(), y};
+            b2 = {b->x(), y};
+        } else {
+            double x = leader ? leader->x() : std::max(a->x(), b->x()) + 18;
+            a2 = {x, a->y()};
+            b2 = {x, b->y()};
+        }
+        p.drawLine(*a, a2);
+        p.drawLine(*b, b2);
+        p.drawLine(a2, b2);
+        arrow(p, a2, b2);
+        arrow(p, b2, a2);
+        QPointF n = type == "dx" ? QPointF(0, -9) : QPointF(14, 0);
+        label((a2 + b2) / 2 + n, number(value));
+    } else if (type == "length") {
+        if (auto l = lineOf(0)) {
+            dimension(l->first, l->second, number(value));
+        } else if (!in.empty() && in[0] &&
+                   (in[0]->kind == Shape::Kind::Circle ||
+                    in[0]->kind == Shape::Kind::Arc)) {
+            QPointF c = toScreen(in[0]->a);
+            double r = in[0]->radius * view_.scale;
+            QPointF u = leader ? unit(*leader - c) : QPointF(0.7071, -0.7071);
+            bool diameter = props.value("measure", "") == "diameter";
+            QPointF from = diameter ? c - u * r : c;
+            p.drawLine(from, c + u * r);
+            arrow(p, c + u * r, c);
+            if (diameter)
+                arrow(p, c - u * r, c);
+            QPointF at = leader ? *leader : c + u * (r + 16);
+            if (leader && std::hypot((at - c).x(), (at - c).y()) > r)
+                p.drawLine(c + u * r, at);
+            label(at, (diameter ? QString::fromUtf8("⌀") : "R") +
+                          number(value));
+        }
+    } else if (type == "angle") {
+        auto l0 = lineOf(0), l1 = lineOf(1);
+        if (!l0 || !l1)
+            return;
+        // Where the lines cross, in screen coordinates.
+        QPointF da = l0->second - l0->first, db = l1->second - l1->first;
+        double den = da.x() * db.y() - da.y() * db.x();
+        if (std::abs(den) < 1e-9)
+            return;
+        QPointF w = l1->first - l0->first;
+        QPointF o = l0->first + da * ((w.x() * db.y() - w.y() * db.x()) / den);
+        double r = leader ? std::hypot((*leader - o).x(), (*leader - o).y())
+                          : 40;
+        // Screen y points down: the drawing's angles turn the other way.
+        double a0 = std::atan2(-da.y(), da.x()) * 180 / M_PI;
+        QRectF box(o.x() - r, o.y() - r, 2 * r, 2 * r);
+        QPainterPath path;
+        path.arcMoveTo(box, a0);
+        path.arcTo(box, a0, value);
+        p.drawPath(path);
+        double mid = (a0 + value / 2) * M_PI / 180;
+        label(o + QPointF(std::cos(mid), -std::sin(mid)) * (r + 12),
+              number(value) + QString::fromUtf8("°"));
+    } else if (type == "text") {
+        if (!props.contains("position"))
+            return;
+        QPointF at = toScreen({props["position"][0].get<double>(),
+                               props["position"][1].get<double>()});
+        if (!in.empty() && in[0]) {
+            QPointF to = toScreen(in[0]->a);
+            if (in[0]->kind == Shape::Kind::Line)
+                to = (toScreen(in[0]->a) + toScreen(in[0]->b)) / 2;
+            p.drawLine(at, to);
+            arrow(p, to, at);
+        }
+        label(at, QString::fromStdString(props.value("text", "")));
+    }
+}

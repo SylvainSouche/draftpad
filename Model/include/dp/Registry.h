@@ -1,5 +1,5 @@
 /// @file Registry.h
-/// What the plugins provide: feature types and commands.
+/// What the plugins provide: feature types, commands and tools.
 #pragma once
 
 #include <dp/Command.h>
@@ -44,7 +44,23 @@ public:
     /// Every command, by name.
     std::vector<const Command *> commands() const;
 
+    /// Registers a tool: how a GUI builds features of some types from
+    /// clicks, as a toolbar button. A tool is
+    /// {"name", "label", "group" ("constraint" or "annotation"),
+    ///  "description", "forms": [{"inputs": [kind...], "type",
+    ///  "props"}...], "leader": bool, "text": bool}, an input kind being
+    /// "point", "line", "circle" (or arc), "curve" or "feature". The
+    /// first form whose inputs match what was clicked is made; with
+    /// leader, a last click places it (props.leader); with text, the
+    /// user gives props.text and a click its props.position.
+    /// @throws dp::Error "duplicate-tool" or "bad-tool"
+    void addTool(nlohmann::json tool);
+
+    /// Every tool, in the order registered.
+    const std::vector<nlohmann::json> &tools() const { return tools_; }
+
 private:
+    std::vector<nlohmann::json> tools_;
     std::map<std::string, std::unique_ptr<FeatureType>, std::less<>>
         types_;
     std::map<std::string, std::unique_ptr<Command>, std::less<>>

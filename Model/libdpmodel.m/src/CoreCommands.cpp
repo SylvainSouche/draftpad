@@ -549,6 +549,17 @@ void addQueryCommands(Registry &r)
                                 {"description", t->description()}});
             return list;
         }));
+    r.addCommand(std::make_unique<SimpleCommand>(
+        "tools.list",
+        "Lists the tools the plugins provide: how a GUI makes features of "
+        "their types from clicks, as constraint or annotation toolbar "
+        "buttons",
+        schema(json::object()), false, [](Session &s, const json &) {
+            json list = json::array();
+            for (const json &t : s.registry().tools())
+                list.push_back(t);
+            return list;
+        }));
 }
 
 } // namespace

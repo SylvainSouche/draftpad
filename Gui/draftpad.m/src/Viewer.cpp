@@ -22,7 +22,7 @@ const QColor kGuide(0x7a, 0x9c, 0xc0);
 const QColor kOrigin(0xd0, 0x20, 0x20);
 const QColor kSnap(0x1e, 0x6f, 0xd9); // snaps are blue
 const QColor kPreselect(0x1e, 0x6f, 0xd9);
-const QColor kSelected(0xe0, 0x7b, 0x10);
+const QColor kSelected(0x8e, 0x44, 0xad); // orange is fully constrained
 constexpr double kPick = 8;           // pixels
 
 double distance(QPointF a, QPointF b)
@@ -197,6 +197,9 @@ void Viewer::setTool(Tool tool, bool persistent)
     persistent_ = tool != Tool::Select && persistent;
     inputs_.clear();
     preview_.reset();
+    picked_.clear();
+    placing_ = false;
+    pickPreview_.reset();
     setCursor(tool == Tool::Select ? Qt::ArrowCursor : Qt::CrossCursor);
     if (tool != Tool::Select)
         consumeSelection();
@@ -215,6 +218,39 @@ void Viewer::consumeSelection()
         if (const Shape *s = core_.shape(id);
             s && s->kind == Shape::Kind::Point)
             points.push_back({s->a, id, Candidate::Kind::Point});
+    if (tool_ == Tool::Plugin) {
+        // The selected features, as far as the tool's forms take them.
+        std::vector<std::string> chosen = core_.selection();
+        for (const std::string &id : chosen) {
+            const Shape *s = core_.shape(id);
+            if (!s || placing_)
+                break;
+            std::vector<std::string> next = nextKinds();
+            std::vector<std::string> kinds =
+                s->kind == Shape::Kind::Point ? std::vector<std::string>{
+                                                    "point", "feature"}
+                : s->kind == Shape::Kind::Line || s->kind == Shape::Kind::Guide
+                    ? std::vector<std::string>{"line", "curve", "feature"}
+                : s->kind == Shape::Kind::Circle || s->kind == Shape::Kind::Arc
+                    ? std::vector<std::string>{"circle", "curve", "feature"}
+                    : std::vector<std::string>{};
+            auto k = std::find_first_of(kinds.begin(), kinds.end(),
+                                        next.begin(), next.end());
+            if (k == kinds.end())
+                break;
+            picked_.push_back({*k, id, s->a, id});
+            if (exactForm()) {
+                if (plugin_.value("leader", false) ||
+                    plugin_.value("text", false))
+                    placing_ = true;
+                else
+                    makePlugin(std::nullopt);
+            }
+        }
+        if (!picked_.empty())
+            core_.setSelection({});
+        return;
+    }
     if (points.empty() || tool_ == Tool::Point)
         return;
     core_.setSelection({});
@@ -248,6 +284,26 @@ void Viewer::updatePrompt()
         what = inputs_.empty() ? tr("Circle: click its center")
                                : tr("Circle: click a point on it");
         break;
+    case Tool::Plugin: {
+        what = QString::fromStdString(plugin_.value("label", "")) + ": ";
+        if (placing_) {
+            what += plugin_.value("text", false)
+                        ? tr("click where the text goes")
+                        : tr("click where it goes");
+        } else {
+            static const std::map<std::string, QString> names = {
+                {"point", tr("a point")},   {"line", tr("a line")},
+                {"circle", tr("a circle")}, {"curve", tr("a curve")},
+                {"feature", tr("a feature")}};
+            QStringList kinds;
+            for (const std::string &k : nextKinds())
+                kinds << names.at(k);
+            if (plugin_.value("text", false) && picked_.empty())
+                kinds << tr("where the text goes");
+            what += tr("click ") + kinds.join(tr(" or "));
+        }
+        break;
+    }
     }
     if (!what.isEmpty())
         what += persistent_ ? tr(" (Escape ends)") : "";
@@ -260,7 +316,7 @@ void Viewer::look(QPointF screen)
     under_ = core_.under(toWorld(screen), kPick / view_.scale);
 }
 
-// @impl INPUT
+// @impl 0f87-6b19-b088-ecd0
 Viewer::Input Viewer::inputAt(QPointF s, bool quantize)
 {
     look(s);
@@ -282,11 +338,11 @@ Viewer::Input Viewer::inputAt(QPointF s, bool quantize)
 
 void Viewer::select(QPointF screen, bool toggle)
 {
-    look(screen);
+    std::string hit = featureAt(screen);
     std::vector<std::string> sel = toggle ? core_.selection()
                                           : std::vector<std::string>{};
-    if (!under_.features.empty()) {
-        const std::string &id = under_.features.front();
+    if (!hit.empty()) {
+        const std::string &id = hit;
         auto it = std::find(sel.begin(), sel.end(), id);
         if (it != sel.end())
             sel.erase(it);
@@ -302,10 +358,15 @@ void Viewer::click(QPointF s, Qt::KeyboardModifiers mods)
         select(s, mods & (Qt::ShiftModifier | Qt::ControlModifier));
         return;
     }
+    if (tool_ == Tool::Plugin) {
+        clickPlugin(s);
+        return;
+    }
     Input in = inputAt(s, mods & Qt::ShiftModifier);
     std::optional<json> made;
     switch (tool_) {
     case Tool::Select:
+    case Tool::Plugin:
         return;
     case Tool::Point:
         // A named point where the candidate is, anchored as it says.
@@ -359,6 +420,8 @@ void Viewer::finish()
     if (persistent_) {
         inputs_.clear();
         preview_.reset();
+        picked_.clear();
+        placing_ = false;
         updatePrompt();
         update();
     } else {
@@ -410,16 +473,37 @@ void Viewer::mouseMoveEvent(QMouseEvent *e)
         return;
     }
     emit moved(toWorld(mouse_));
-    if (tool_ != Tool::Select)
+    pickPreview_.reset();
+    if (tool_ == Tool::Plugin) {
+        if (!placing_)
+            pickPreview_ = pick(mouse_); // looks too
+        else
+            look(mouse_);
+    } else if (tool_ != Tool::Select) {
         preview_ = inputAt(mouse_, shift_); // looks too
-    else
+    } else {
         look(mouse_);
+    }
+    hoverId_.clear();
+    if (tool_ == Tool::Select)
+        hoverId_ = featureAt(mouse_);
+    else if (tool_ == Tool::Plugin && pickPreview_)
+        hoverId_ = pickPreview_->id;
+    else if (tool_ != Tool::Plugin &&
+             under_.candidates.front().kind == Candidate::Kind::On &&
+             !under_.features.empty())
+        hoverId_ = under_.features.front();
     // The status bar names what a click would take.
     QString what;
     if (tool_ == Tool::Select) {
-        if (!under_.features.empty())
-            if (const Shape *s = core_.shape(under_.features.front()))
+        if (const Shape *s = core_.shape(featureAt(mouse_)))
+            what = s->name.isEmpty() ? s->type : s->name;
+    } else if (tool_ == Tool::Plugin) {
+        if (pickPreview_ && !pickPreview_->id.empty())
+            if (const Shape *s = core_.shape(pickPreview_->id))
                 what = s->name.isEmpty() ? s->type : s->name;
+        if (pickPreview_ && pickPreview_->id.empty())
+            what = tr("point");
     } else if (under_.candidates.front().kind != Candidate::Kind::Free) {
         const Candidate &c = under_.candidates.front();
         static const char *kinds[] = {"", "", "intersection ", "on ", ""};
@@ -469,7 +553,7 @@ void Viewer::keyPressEvent(QKeyEvent *e)
         setCursor(Qt::OpenHandCursor);
     } else if (e->key() == Qt::Key_Shift) {
         shift_ = true;
-        if (tool_ != Tool::Select)
+        if (tool_ != Tool::Select && tool_ != Tool::Plugin)
             preview_ = inputAt(mouse_, true);
         update();
     } else {
@@ -484,7 +568,7 @@ void Viewer::keyReleaseEvent(QKeyEvent *e)
         setCursor(tool_ == Tool::Select ? Qt::ArrowCursor : Qt::CrossCursor);
     } else if (e->key() == Qt::Key_Shift) {
         shift_ = false;
-        if (tool_ != Tool::Select)
+        if (tool_ != Tool::Select && tool_ != Tool::Plugin)
             preview_ = inputAt(mouse_, false);
         update();
     } else {
@@ -624,14 +708,12 @@ void Viewer::paintEvent(QPaintEvent *)
             if (want != pass)
                 continue;
             // @impl 0f87-6b19-b088-ecd0
-            // Selected in orange; what a click would take, in blue.
+            // Selected in purple; what a click would take, and what a
+            // tool took, in blue.
             bool chosen = core_.selected(s.id);
-            bool pre = tool_ == Tool::Select && !under_.features.empty() &&
-                       under_.features.front() == s.id;
-            if (tool_ != Tool::Select &&
-                under_.candidates.front().kind == Candidate::Kind::On &&
-                !under_.features.empty() && under_.features.front() == s.id)
-                pre = true;
+            bool pre = s.id == hoverId_;
+            for (const Picked &k : picked_)
+                pre = pre || k.id == s.id;
             QColor color = s.kind == Shape::Kind::Guide ? kGuide
                            : s.construction             ? kConstruction
                                                         : kGeometry;
@@ -642,6 +724,32 @@ void Viewer::paintEvent(QPaintEvent *)
             }
             drawShape(p, s, color, width);
         }
+
+    // @impl 0f87-6b19-b5f8-d7f9
+    // Constraints and annotations over the geometry.
+    noteHits_.clear();
+    for (const Shape &s : core_.shapes())
+        if (s.active && (s.role == "constraint" || s.role == "annotation"))
+            drawNote(p, s);
+
+    // A plugin tool: the point it would take, and where its note goes.
+    if (tool_ == Tool::Plugin) {
+        p.setPen(QPen(kSnap, 1.5));
+        p.setBrush(Qt::NoBrush);
+        if (pickPreview_ && pickPreview_->kind == "point") {
+            QPointF c = toScreen(pickPreview_->at);
+            p.drawRect(QRectF(c.x() - 5, c.y() - 5, 10, 10));
+        }
+        for (const Picked &k : picked_)
+            if (k.kind == "point") {
+                QPointF c = toScreen(k.at);
+                p.drawEllipse(c, 4, 4);
+            }
+        if (placing_ && !picked_.empty()) {
+            p.setPen(QPen(kSnap, 1.2, Qt::DashLine));
+            p.drawLine(toScreen(picked_.back().at), mouse_);
+        }
+    }
 
     // The command's preview and the snap, in blue.
     p.setPen(QPen(kSnap, 1.2, Qt::DashLine));

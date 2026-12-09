@@ -7,6 +7,7 @@
 
 #include <QMainWindow>
 
+#include <functional>
 #include <map>
 
 class QAction;
@@ -23,7 +24,12 @@ public:
     QTreeWidget &tree() { return *tree_; }
     QTableWidget &params() { return *params_; }
     QAction *toolAction(Viewer::Tool t) { return tools_.at(t); }
+    /// The action of a tool by its key ("point", "tool:distance").
+    QAction *toolAction(const QString &key) { return keyed_.at(key); }
+    /// The context menu of a feature.
+    class QMenu *contextMenu(const std::string &id);
     QLabel &statusPrompt() { return *prompt_; }
+    QLabel &statusFeedback() { return *feedback_; }
 
     /// Opens a drawing file, after asking about unsaved changes.
     bool openFile(const QString &path);
@@ -53,6 +59,9 @@ private:
     QTableWidget *params_;
     QLabel *feedback_, *hovered_, *prompt_, *position_, *units_, *scale_;
     std::map<Viewer::Tool, QAction *> tools_;
+    std::map<QString, QAction *> keyed_;
+    /// What a double click on a toolbar button starts, kept on.
+    std::map<QObject *, std::function<void()>> keepOn_;
     QAction *undo_ = nullptr, *redo_ = nullptr, *save_ = nullptr;
     QAction *undoView_ = nullptr, *redoView_ = nullptr;
     QAction *cut_ = nullptr, *copy_ = nullptr, *paste_ = nullptr;

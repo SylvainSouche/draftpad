@@ -917,6 +917,32 @@ ATF_TEST_CASE_BODY(delete_cutter_reassign)
                    "unknown-feature");
 }
 
+// @impl 0f87-6b19-b5f8-96a5
+ATF_TEST_CASE_WITHOUT_HEAD(tools_listed);
+ATF_TEST_CASE_BODY(tools_listed)
+{
+    Fixture fx;
+    json tools = fx.run("tools.list");
+    int constraints = 0, annotations = 0;
+    for (const json &t : tools) {
+        constraints += t["group"] == "constraint";
+        annotations += t["group"] == "annotation";
+    }
+    ATF_REQUIRE_EQ(constraints, 14);
+    ATF_REQUIRE_EQ(annotations, 4); // x-y, length, angle, text
+    // A form makes what it says: the x-y annotation is a fixed point
+    // that does not constrain.
+    fx.create({{"type", "point"}, {"name", "P"}, {"params", {1, 2}}});
+    for (const json &t : tools)
+        if (t["name"] == "xy") {
+            json f = t["forms"][0];
+            json made = fx.create({{"type", f["type"]},
+                                   {"refs", {"P"}},
+                                   {"props", f["props"]}});
+            ATF_REQUIRE_EQ(made["role"], "annotation");
+        }
+}
+
 // uc-candidate-selection: at a click, the candidate with the fewest
 // degrees of freedom is taken.
 ATF_TEST_CASE_WITHOUT_HEAD(input_candidates);
@@ -1098,5 +1124,6 @@ ATF_INIT_TEST_CASES(tcs)
     ATF_ADD_TEST_CASE(tcs, cut_arcs);
     ATF_ADD_TEST_CASE(tcs, macro_unnamed_features);
     ATF_ADD_TEST_CASE(tcs, input_candidates);
+    ATF_ADD_TEST_CASE(tcs, tools_listed);
     ATF_ADD_TEST_CASE(tcs, uc_split_distance_vertical);
 }

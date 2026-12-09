@@ -11,6 +11,7 @@
 #include <QHeaderView>
 #include <QInputDialog>
 #include <QLabel>
+#include <QMenu>
 #include <QMenuBar>
 #include <QMessageBox>
 #include <QSplitter>
@@ -22,6 +23,7 @@
 #include <algorithm>
 #include <cmath>
 #include <set>
+#include <tuple>
 
 using json = nlohmann::json;
 
@@ -88,6 +90,13 @@ MainWindow::MainWindow(Core &core, QWidget *parent)
     buildMenus();
 
     connect(&core_, &Core::changed, this, &MainWindow::refresh);
+    // @impl 0f87-6b19-b5f8-d7f9
+    connect(&core_, &Core::changed, this, [this] {
+        if (core_.overCount() > 0)
+            feedback_->setText(
+                tr("Over-constrained: %n constraint(s) in red cannot hold",
+                   nullptr, int(core_.overCount())));
+    });
     connect(&core_, &Core::failed, this, [this](const QString &m) {
         feedback_->setText(m);
     });
@@ -103,9 +112,22 @@ MainWindow::MainWindow(Core &core, QWidget *parent)
     connect(viewer_, &Viewer::prompt, prompt_, &QLabel::setText);
     connect(viewer_, &Viewer::viewChanged, this, &MainWindow::updateStatus);
     connect(viewer_, &Viewer::toolChanged, this, [this] {
-        for (auto &[t, a] : tools_)
-            a->setChecked(t == viewer_->tool());
+        for (auto &[key, a] : keyed_)
+            a->setChecked(key == viewer_->toolKey());
     });
+    connect(viewer_, &Viewer::contextMenuAsked, this,
+            [this](const std::string &id, QPoint at) {
+                contextMenu(id)->exec(at);
+            });
+    tree_->setContextMenuPolicy(Qt::CustomContextMenu);
+    connect(tree_, &QWidget::customContextMenuRequested, this,
+            [this](QPoint at) {
+                if (QTreeWidgetItem *item = tree_->itemAt(at))
+                    contextMenu(item->data(0, Qt::UserRole)
+                                    .toString()
+                                    .toStdString())
+                        ->exec(tree_->viewport()->mapToGlobal(at));
+            });
     // @impl 0f87-6b19-b088-ecd0
     // One selection set, made in the view or in the tree.
     connect(tree_, &QTreeWidget::itemSelectionChanged, this, [this] {
@@ -249,8 +271,8 @@ void MainWindow::buildMenus()
     QMenu *geometry = menuBar()->addMenu(tr("&Geometry"));
     QToolBar *features = addToolBar(tr("Features"));
     features->setObjectName("features");
-    auto *group = new QActionGroup(this);
-    group->setExclusionPolicy(QActionGroup::ExclusionPolicy::None);
+    auto *actions = new QActionGroup(this);
+    actions->setExclusionPolicy(QActionGroup::ExclusionPolicy::None);
     for (auto [tool, name] :
          {std::pair{Viewer::Tool::Point, tr("Point")},
           std::pair{Viewer::Tool::Line, tr("Line")},
@@ -263,27 +285,103 @@ void MainWindow::buildMenus()
             viewer_->setTool(tool, false);
             viewer_->setFocus();
         });
-        group->addAction(a);
+        actions->addAction(a);
         features->addAction(a);
         geometry->addAction(a);
-        features->widgetForAction(a)->installEventFilter(this);
+        QWidget *button = features->widgetForAction(a);
+        button->installEventFilter(this);
+        keepOn_[button] = [this, tool] { viewer_->setTool(tool, true); };
         tools_[tool] = a;
+        keyed_[tool == Viewer::Tool::Point  ? "point"
+               : tool == Viewer::Tool::Line ? "line"
+                                            : "circle"] = a;
     }
-    menuBar()->addMenu(tr("&Constraints"))->setEnabled(false);
-    menuBar()->addMenu(tr("&Annotations"))->setEnabled(false);
+
+    // @impl 0f87-6b19-b5f8-84b4
+    // The constraint and annotation toolbars, and their menus, from the
+    // tools the plugins describe.
+    for (auto [group, menuName, barName] :
+         {std::tuple{"constraint", tr("&Constraints"), tr("Constraints")},
+          std::tuple{"annotation", tr("&Annotations"), tr("Annotations")}}) {
+        QMenu *menu = menuBar()->addMenu(menuName);
+        // Constraints get a row of their own, below the others.
+        if (QString(group) == "constraint")
+            addToolBarBreak();
+        QToolBar *bar = addToolBar(barName);
+        bar->setObjectName(QString(group) + "s");
+        for (const json &t : core_.tools()) {
+            if (t.value("group", "") != group)
+                continue;
+            QString label = QString::fromStdString(t.value("label", ""));
+            QAction *a = new QAction(label, this);
+            a->setCheckable(true);
+            a->setToolTip(QString::fromStdString(t.value("description", "")) +
+                          tr(" (click once for one, twice to keep it on)"));
+            a->setStatusTip(a->toolTip());
+            connect(a, &QAction::triggered, this, [this, t] {
+                viewer_->setPluginTool(t, false);
+                viewer_->setFocus();
+            });
+            actions->addAction(a);
+            bar->addAction(a);
+            menu->addAction(a);
+            QWidget *button = bar->widgetForAction(a);
+            button->installEventFilter(this);
+            keepOn_[button] = [this, t] { viewer_->setPluginTool(t, true); };
+            keyed_["tool:" + QString::fromStdString(t.value("name", ""))] = a;
+        }
+        menu->setEnabled(!menu->isEmpty());
+    }
 }
 
 bool MainWindow::eventFilter(QObject *watched, QEvent *event)
 {
-    if (event->type() == QEvent::MouseButtonDblClick)
-        for (auto &[tool, a] : tools_)
-            if (watched == findChild<QToolBar *>("features")
-                               ->widgetForAction(a)) {
-                viewer_->setTool(tool, true);
-                viewer_->setFocus();
-                return true;
-            }
+    if (event->type() == QEvent::MouseButtonDblClick) {
+        auto it = keepOn_.find(watched);
+        if (it != keepOn_.end()) {
+            it->second();
+            viewer_->setFocus();
+            return true;
+        }
+    }
     return QMainWindow::eventFilter(watched, event);
+}
+
+// @impl 0f87-6b19-b5f8-da85
+QMenu *MainWindow::contextMenu(const std::string &id)
+{
+    auto *menu = new QMenu(this);
+    menu->setAttribute(Qt::WA_DeleteOnClose);
+    const Shape *s = core_.shape(id);
+    if (!s)
+        return menu;
+    core_.setSelection({id});
+    menu->addSection(s->name.isEmpty() ? s->type : s->name);
+    const json props = s->data.value("props", json::object());
+    // A dimension is a constraint or an annotation: the same flag.
+    if (props.contains("constraint")) {
+        QAction *a = menu->addAction(tr("Constraint"));
+        a->setObjectName("constraint");
+        a->setCheckable(true);
+        a->setChecked(props.value("constraint", true));
+        connect(a, &QAction::toggled, this, [this, id](bool on) {
+            core_.run("feature.set",
+                      {{"id", id}, {"props", {{"constraint", on}}}});
+        });
+    }
+    if (s->role == "geometry" && s->kind != Shape::Kind::Other) {
+        QAction *a = menu->addAction(tr("Construction"));
+        a->setObjectName("construction");
+        a->setCheckable(true);
+        a->setChecked(s->construction);
+        connect(a, &QAction::toggled, this, [this, id](bool on) {
+            core_.run("feature.set", {{"id", id}, {"construction", on}});
+        });
+    }
+    menu->addSeparator();
+    menu->addAction(zoomSel_);
+    menu->addAction(delete_);
+    return menu;
 }
 
 void MainWindow::refresh()
@@ -384,8 +482,23 @@ void MainWindow::showParams()
     // Copies: items() of a temporary would outlive it.
     const json props = f.value("props", json::object());
     const json vertices = f.value("vertices", json::object());
-    for (const auto &[k, v] : props.items())
-        row(QString::fromStdString(k), valueText(v));
+    // @impl 0f87-6b19-b5f8-da85
+    // The constraint flag is a check box; a value and a text are typed.
+    for (const auto &[k, v] : props.items()) {
+        QString key = QString::fromStdString(k);
+        if (k == "constraint" && v.is_boolean()) {
+            row(key, QString(), "flag:constraint");
+            QTableWidgetItem *box = params_->item(params_->rowCount() - 1, 1);
+            box->setFlags((box->flags() | Qt::ItemIsUserCheckable) &
+                          ~Qt::ItemIsEditable);
+            box->setForeground(QPalette().text());
+            box->setCheckState(v.get<bool>() ? Qt::Checked : Qt::Unchecked);
+        } else if (k == "value" || k == "text") {
+            row(key, valueText(v), "prop:" + key);
+        } else {
+            row(key, valueText(v));
+        }
+    }
     // What a feature is built on shows through its vertices.
     std::vector<std::string> order = {"start", "end", "center"};
     for (const auto &[k, v] : vertices.items())
@@ -410,10 +523,24 @@ void MainWindow::paramEdited(QTableWidgetItem *item)
         return;
     QString edits = item->data(Qt::UserRole).toString();
     QString text = item->text().trimmed();
+    json p = {{"id", core_.selection().front()}};
+    if (edits == "flag:constraint") {
+        p["props"] = {{"constraint", item->checkState() == Qt::Checked}};
+        if (!core_.run("feature.set", p))
+            showParams();
+        return;
+    }
     if (edits.isEmpty() || text == item->data(Qt::UserRole + 1).toString())
         return;
-    json p = {{"id", core_.selection().front()}};
-    if (edits == "name") {
+    if (edits.startsWith("prop:")) {
+        // A value as typed ("12", "1.5 cm"); a text as is.
+        bool number = false;
+        double v = text.toDouble(&number);
+        std::string key = edits.mid(5).toStdString();
+        p["props"] = {{key, number && key == "value"
+                                ? json(v)
+                                : json(text.toStdString())}};
+    } else if (edits == "name") {
         p["name"] = text.toStdString();
     } else {
         // As typed: the core reads "12", "1.5 cm" or "30 deg".

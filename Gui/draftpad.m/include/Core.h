@@ -11,6 +11,7 @@
 
 #include <memory>
 #include <optional>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -84,6 +85,16 @@ public:
     void setSelection(std::vector<std::string> ids);
     bool selected(const std::string &id) const;
 
+    /// Whether a constraint is one the last solve could not satisfy.
+    bool overConstrained(const std::string &id) const
+    {
+        return over_.count(id) > 0;
+    }
+    /// How many constraints the last solve could not satisfy.
+    std::size_t overCount() const { return over_.size(); }
+    /// The tools of the plugins (tools.list).
+    const std::vector<nlohmann::json> &tools();
+
     /// The code and data of the last command that failed.
     const std::string &lastErrorCode() const { return errorCode_; }
     const nlohmann::json &lastErrorData() const { return errorData_; }
@@ -111,6 +122,8 @@ private:
     std::unique_ptr<dp::Session> session_;
     std::vector<Shape> shapes_;
     std::vector<std::string> selection_;
+    std::set<std::string> over_;
+    std::optional<std::vector<nlohmann::json>> tools_;
     std::string errorCode_;
     nlohmann::json errorData_;
     QString unit_, path_;

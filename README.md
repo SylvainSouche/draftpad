@@ -40,6 +40,13 @@ a line, to multiples of 45 degrees. The wheel zooms; the middle button,
 or space with the left one, pans; Alt+Left and Alt+Right undo and redo
 view changes.
 
+The Constraints and Annotations toolbars and menus hold the tools the
+plugins describe (`tools.list`). Click what a tool takes (points,
+lines, circles), then, for a dimension, where its leader goes.
+Constraints are green, orange once what they hold is fully constrained,
+deep red when over-constrained; annotations are gray. The Constraint
+check box, in the parameter editor or the right-click menu, turns a
+dimension into an annotation and back.
 
 ```sh
 build/macos-arm64/bin/dpserver [FILE]

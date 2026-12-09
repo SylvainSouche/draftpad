@@ -11,6 +11,7 @@
 #include <QImage>
 #include <QKeyEvent>
 #include <QLabel>
+#include <QMenu>
 #include <QMouseEvent>
 #include <QTableWidget>
 #include <QTemporaryDir>
@@ -310,6 +311,129 @@ int runSelfTest(MainWindow &window, Core &core, const QString &grab)
               .arg(shapes)
               .arg(core.shapes().size())
               .arg(core.selection().size()));
+    // --- constraints and annotations ---
+    v.setView({{115, 10}, 10}, false);
+    core.setSelection({});
+    window.toolAction(Viewer::Tool::Line)->trigger();
+    click(&v, v.toScreen({100, 0}));
+    click(&v, v.toScreen({130, 6}));
+    std::string q1;
+    for (const Shape &s : core.shapes())
+        if (s.type == "line")
+            q1 = s.id; // the newest line
+    auto count = [&](const char *type) {
+        int n = 0;
+        for (const Shape &s : core.shapes())
+            n += s.type == type;
+        return n;
+    };
+    auto newest = [&](const char *type) -> const Shape * {
+        const Shape *found = nullptr;
+        for (const Shape &s : core.shapes())
+            if (s.type == type)
+                found = &s;
+        return found;
+    };
+    // Horizontal: one click on the line.
+    window.toolAction("tool:horizontal")->trigger();
+    click(&v, v.toScreen({115, 3}) + QPointF(0, 2));
+    const Shape *line = core.shape(q1);
+    check("constraint from a click",
+          count("horizontal") == 1 && line &&
+              std::abs(line->a.y() - line->b.y()) < 1e-9 &&
+              v.tool() == Viewer::Tool::Select);
+    // Distance: two points, then a click that places its leader.
+    window.toolAction("tool:distance")->trigger();
+    click(&v, v.toScreen(core.shape(q1)->a));
+    click(&v, v.toScreen(core.shape(q1)->b));
+    check("waits for the leader", count("distance") == 0 &&
+                                      window.statusPrompt().text().contains(
+                                          "where it goes"));
+    click(&v, v.toScreen({115, 20}));
+    const Shape *dist = newest("distance");
+    check("distance placed",
+          dist && dist->data["props"].contains("leader") &&
+              dist->data["props"].value("constraint", false));
+    // Its value, typed in the parameter editor.
+    core.setSelection({dist->id});
+    for (int r = 0; r < params.rowCount(); ++r)
+        if (params.item(r, 0)->text() == "value")
+            params.item(r, 1)->setText("40");
+    line = core.shape(q1);
+    check("dimension value", line && std::abs(gap(line->a, line->b) - 40) <
+                                         1e-6);
+    std::string distId = core.shape(newest("distance")->id)->id;
+    // A note is selected where it is drawn: on its label.
+    core.setSelection({});
+    v.update();
+    v.grab(); // draws, so the labels are where they show
+    line = core.shape(q1);
+    double midX = (line->a.x() + line->b.x()) / 2;
+    click(&v, v.toScreen({midX, 20}) + QPointF(0, -9));
+    check("select a note in the view",
+          core.selection() == std::vector<std::string>{distId});
+    // Fixed start: the line is fully constrained.
+    core.setSelection({});
+    window.toolAction("tool:fixed")->trigger();
+    click(&v, v.toScreen(core.shape(q1)->a));
+    line = core.shape(q1);
+    check("fully constrained",
+          line && line->data.value("state", "") == "full");
+    // One too many: over-constrained, reported; undo takes it back.
+    window.toolAction("tool:vertical")->trigger();
+    click(&v, v.toScreen((line->a + line->b) / 2) + QPointF(0, 2));
+    bool over = false;
+    for (const Shape &s : core.shapes())
+        over = over || core.overConstrained(s.id);
+    check("over-constrained", over && window.statusFeedback().text()
+                                          .startsWith("Over-constrained"));
+    core.run("edit.undo");
+    over = false;
+    for (const Shape &s : core.shapes())
+        over = over || core.overConstrained(s.id);
+    check("undo clears it", !over && count("vertical") == 0);
+
+    // The x-y annotation: on a point, placed by a last click; not a
+    // constraint.
+    core.run("feature.create", {{"type", "point"}, {"name", "Q"},
+                                {"params", {110, -20}}});
+    window.toolAction("tool:xy")->trigger();
+    click(&v, v.toScreen({110, -20}));
+    click(&v, v.toScreen({125, -25}));
+    const Shape *xy = newest("fixed");
+    check("x-y annotation", xy && xy->role == "annotation" &&
+                                shapeNamed("Q")->data.value("state", "") !=
+                                    "full");
+    // The constraint flag turns it into a constraint, and back.
+    std::string xyId = xy->id;
+    core.setSelection({xyId});
+    for (int r = 0; r < params.rowCount(); ++r)
+        if (params.item(r, 0)->text() == "constraint")
+            params.item(r, 1)->setCheckState(Qt::Checked);
+    check("flag in the editor", core.shape(xyId)->role == "constraint" &&
+                                    shapeNamed("Q")->data.value("state", "") ==
+                                        "full");
+    QMenu *menu = window.contextMenu(xyId);
+    if (auto *flag = menu->findChild<QAction *>("constraint"))
+        flag->setChecked(false);
+    delete menu;
+    check("flag in the context menu",
+          core.shape(xyId)->role == "annotation");
+
+    // A text, free on the canvas.
+    v.askText = [] { return std::optional<QString>("hello"); };
+    core.setSelection({});
+    window.toolAction("tool:text")->trigger();
+    click(&v, v.toScreen({100, 30}));
+    const Shape *note = newest("text");
+    check("text annotation",
+          note && note->data["props"].value("text", "") == "hello");
+    // Constraints are features of the tree.
+    bool inTree = false;
+    for (int i = 0; i < tree.topLevelItemCount(); ++i)
+        inTree = inTree || tree.topLevelItem(i)->text(1) == "distance";
+    check("constraints in the tree", inTree);
+
     // Delete: what nothing depends on goes at once.
     core.setSelection({idOf("P")});
     window.findChild<QAction *>("delete")->trigger();

@@ -9,7 +9,10 @@
 #include <QPointF>
 #include <QWidget>
 
+#include <functional>
 #include <optional>
+#include <string>
+#include <utility>
 #include <vector>
 
 class QPainter;
@@ -28,14 +31,22 @@ struct ViewState {
 class Viewer : public QWidget {
     Q_OBJECT
 public:
-    /// The commands that take mouse input. Select does nothing yet.
-    enum class Tool { Select, Point, Line, Circle };
+    /// The commands that take mouse input; Plugin is a tool a plugin
+    /// describes (a constraint or annotation).
+    enum class Tool { Select, Point, Line, Circle, Plugin };
 
     explicit Viewer(Core &core, QWidget *parent = nullptr);
 
     /// Activates a command: one-shot, or persistent until Escape.
     void setTool(Tool tool, bool persistent = false);
+    /// Activates a plugin's tool, as tools.list describes it.
+    void setPluginTool(const nlohmann::json &tool, bool persistent = false);
     Tool tool() const { return tool_; }
+    /// The active command, as "point", "line", "circle", "tool:<name>",
+    /// or empty for Select.
+    QString toolKey() const;
+    /// Asks the text of a text annotation; nothing when cancelled.
+    std::function<std::optional<QString>()> askText;
     bool persistent() const { return persistent_; }
 
     QPointF toWorld(QPointF screen) const;
@@ -65,6 +76,8 @@ signals:
     void moved(QPointF world);
     /// What the active command waits for, for the status bar.
     void prompt(const QString &text);
+    /// A context menu was asked for on a feature.
+    void contextMenuAsked(const std::string &id, QPoint global);
 
 protected:
     void paintEvent(QPaintEvent *) override;
@@ -74,6 +87,7 @@ protected:
     void wheelEvent(QWheelEvent *) override;
     void keyPressEvent(QKeyEvent *) override;
     void keyReleaseEvent(QKeyEvent *) override;
+    void contextMenuEvent(QContextMenuEvent *) override;
 
 private:
     /// A point input as the active command would take it at a screen
@@ -96,6 +110,26 @@ private:
     void recordView();
     void updatePrompt();
     void drawGrid(QPainter &p);
+
+    // A plugin tool's inputs: what was clicked, as the kind of input
+    // its forms name.
+    struct Picked {
+        std::string kind;     ///< "point", "line", "circle", ...
+        nlohmann::json value; ///< The reference to give.
+        QPointF at;
+        std::string id;       ///< The feature, when one was clicked.
+    };
+    std::optional<Picked> pick(QPointF screen);
+    const nlohmann::json &forms() const;
+    std::vector<std::string> nextKinds() const;
+    const nlohmann::json *exactForm() const;
+    void clickPlugin(QPointF screen);
+    void makePlugin(std::optional<QPointF> at);
+    /// The feature under a screen position: a note first, then the
+    /// nearest geometry.
+    std::string featureAt(QPointF screen);
+    void drawNote(QPainter &p, const Shape &s);
+    QColor noteColor(const Shape &s) const;
     void drawShape(QPainter &p, const Shape &s, const QColor &color,
                    double thick);
 
@@ -113,4 +147,10 @@ private:
     QPointF pressAt_, zoomAnchor_;
     ViewState gestureStart_;
     QElapsedTimer wheelTimer_;
+    nlohmann::json plugin_;
+    std::vector<Picked> picked_;
+    bool placing_ = false; ///< the last click places the note
+    std::optional<Picked> pickPreview_;
+    std::string hoverId_; ///< the feature a click would take
+    std::vector<std::pair<QRectF, std::string>> noteHits_;
 };
