@@ -911,6 +911,12 @@
     "status": "proposed",
     "type": "req"
   },
+  "doc-screenshots": {
+    "active": true,
+    "id": "0f87-6b19-ea9e-2057",
+    "status": "proposed",
+    "type": "req"
+  },
   "dof-hold-edited": {
     "active": true,
     "id": "0f87-6b19-6d1f-1549",
@@ -1718,6 +1724,12 @@
   "impl-delete-flow": {
     "active": true,
     "id": "0f87-6b19-9bac-eb49",
+    "status": "verified",
+    "type": "impl"
+  },
+  "impl-doc-screenshots": {
+    "active": true,
+    "id": "0f87-6b19-eaa1-5c6d",
     "status": "verified",
     "type": "impl"
   },

@@ -75,6 +75,23 @@ Shape shapeOf(const json &f)
 
 } // namespace
 
+std::vector<std::string> Shape::inputKinds() const
+{
+    switch (kind) {
+    case Kind::Point:
+        return {"point", "feature"};
+    case Kind::Line:
+    case Kind::Guide:
+        return {"line", "curve", "feature"};
+    case Kind::Circle:
+    case Kind::Arc:
+        return {"circle", "curve", "feature"};
+    case Kind::Other:
+        break;
+    }
+    return {};
+}
+
 Core::Core(QObject *parent)
     : QObject(parent), registry_(std::make_unique<dp::Registry>())
 {

@@ -1,7 +1,7 @@
 // draftpad: the Qt 6 GUI. It runs the core in-process and drives it
 // through the command API.
 //
-// Usage: draftpad [--selftest [--grab IMAGE]] [FILE]
+// Usage: draftpad [--selftest | --screenshots DIR] [FILE]
 #include "Core.h"
 #include "MainWindow.h"
 #include "SelfTest.h"
@@ -19,9 +19,10 @@ int main(int argc, char **argv)
     QApplication::setApplicationName("draftpad");
     QStringList args = QApplication::arguments().mid(1);
     bool selfTest = args.removeAll("--selftest") > 0;
-    QString grab;
-    if (int i = int(args.indexOf("--grab")); i >= 0 && i + 1 < args.size()) {
-        grab = args[i + 1];
+    QString shots;
+    if (int i = int(args.indexOf("--screenshots"));
+        i >= 0 && i + 1 < args.size()) {
+        shots = args[i + 1];
         args.remove(i, 2);
     }
 
@@ -40,7 +41,11 @@ int main(int argc, char **argv)
     MainWindow window(core);
     window.show();
     if (selfTest)
-        return runSelfTest(window, core, grab);
+        return runSelfTest(window, core);
+    if (!shots.isEmpty())
+        return args.isEmpty()
+                   ? 2
+                   : takeScreenshots(window, core, shots, args.first());
     if (!args.isEmpty())
         window.openFile(args.first());
     return QApplication::exec();

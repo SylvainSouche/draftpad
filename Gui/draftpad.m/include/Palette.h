@@ -1,0 +1,28 @@
+/// @file Palette.h
+/// The GUI's colors, in one place, so that the view, the tree's icons
+/// and the toolbars say the same thing with the same color.
+#pragma once
+
+#include <QColor>
+
+namespace palette {
+
+inline const QColor background(0xf6, 0xf6, 0xf6);
+inline const QColor geometry(0x20, 0x20, 0x20);
+inline const QColor construction(0x80, 0x80, 0x80);
+inline const QColor guide(0x7a, 0x9c, 0xc0);
+/// The frame: Origin and the axes.
+inline const QColor frame(0xd0, 0x20, 0x20);
+/// What a click would take, snaps and previews.
+inline const QColor hover(0x1e, 0x6f, 0xd9);
+inline const QColor selected(0x8e, 0x44, 0xad);
+/// Constraints: green, orange once their group has no degree of
+/// freedom left, deep red when the solve cannot satisfy them.
+inline const QColor constraint(0x1e, 0x9e, 0x48);
+inline const QColor full(0xe0, 0x8a, 0x00);
+inline const QColor over(0xa0, 0x00, 0x1a);
+inline const QColor annotation(0x40, 0x50, 0x60);
+inline const QColor rulerBack(0xe8, 0xe8, 0xe8);
+inline const QColor rulerInk(0x50, 0x50, 0x50);
+
+} // namespace palette

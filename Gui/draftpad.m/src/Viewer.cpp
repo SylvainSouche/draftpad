@@ -1,5 +1,8 @@
 #include "Viewer.h"
 
+#include "Palette.h"
+#include "Plane.h"
+
 #include <dp/Units.h>
 
 #include <QKeyEvent>
@@ -13,22 +16,11 @@
 
 using json = nlohmann::json;
 
+using plane::distance;
+
 namespace {
 
-const QColor kBackground(0xf6, 0xf6, 0xf6);
-const QColor kGeometry(0x20, 0x20, 0x20);
-const QColor kConstruction(0x80, 0x80, 0x80);
-const QColor kGuide(0x7a, 0x9c, 0xc0);
-const QColor kOrigin(0xd0, 0x20, 0x20);
-const QColor kSnap(0x1e, 0x6f, 0xd9); // snaps are blue
-const QColor kPreselect(0x1e, 0x6f, 0xd9);
-const QColor kSelected(0x8e, 0x44, 0xad); // orange is fully constrained
-constexpr double kPick = 8;           // pixels
-
-double distance(QPointF a, QPointF b)
-{
-    return std::hypot(a.x() - b.x(), a.y() - b.y());
-}
+constexpr double kPick = 8; ///< how near a click takes a feature, pixels
 
 } // namespace
 
@@ -200,7 +192,7 @@ void Viewer::setTool(Tool tool, bool persistent)
     picked_.clear();
     placing_ = false;
     pickPreview_.reset();
-    setCursor(tool == Tool::Select ? Qt::ArrowCursor : Qt::CrossCursor);
+    restoreCursor();
     if (tool != Tool::Select)
         consumeSelection();
     updatePrompt();
@@ -226,14 +218,7 @@ void Viewer::consumeSelection()
             if (!s || placing_)
                 break;
             std::vector<std::string> next = nextKinds();
-            std::vector<std::string> kinds =
-                s->kind == Shape::Kind::Point ? std::vector<std::string>{
-                                                    "point", "feature"}
-                : s->kind == Shape::Kind::Line || s->kind == Shape::Kind::Guide
-                    ? std::vector<std::string>{"line", "curve", "feature"}
-                : s->kind == Shape::Kind::Circle || s->kind == Shape::Kind::Arc
-                    ? std::vector<std::string>{"circle", "curve", "feature"}
-                    : std::vector<std::string>{};
+            std::vector<std::string> kinds = s->inputKinds();
             auto k = std::find_first_of(kinds.begin(), kinds.end(),
                                         next.begin(), next.end());
             if (k == kinds.end())
@@ -264,6 +249,11 @@ void Viewer::consumeSelection()
                    {"refs", {inputs_[0].value, inputs_[1].value}}});
         finish();
     }
+}
+
+void Viewer::restoreCursor()
+{
+    setCursor(tool_ == Tool::Select ? Qt::ArrowCursor : Qt::CrossCursor);
 }
 
 void Viewer::updatePrompt()
@@ -338,11 +328,10 @@ Viewer::Input Viewer::inputAt(QPointF s, bool quantize)
 
 void Viewer::select(QPointF screen, bool toggle)
 {
-    std::string hit = featureAt(screen);
+    std::string id = featureAt(screen);
     std::vector<std::string> sel = toggle ? core_.selection()
                                           : std::vector<std::string>{};
-    if (!hit.empty()) {
-        const std::string &id = hit;
+    if (!id.empty()) {
         auto it = std::find(sel.begin(), sel.end(), id);
         if (it != sel.end())
             sel.erase(it);
@@ -543,14 +532,10 @@ void Viewer::mouseMoveEvent(QMouseEvent *e)
         hoverId_ = under_.features.front();
     // The status bar names what a click would take.
     QString what;
-    if (tool_ == Tool::Select) {
-        if (const Shape *s = core_.shape(featureAt(mouse_)))
-            what = s->name.isEmpty() ? s->type : s->name;
-    } else if (tool_ == Tool::Plugin) {
-        if (pickPreview_ && !pickPreview_->id.empty())
-            if (const Shape *s = core_.shape(pickPreview_->id))
-                what = s->name.isEmpty() ? s->type : s->name;
-        if (pickPreview_ && pickPreview_->id.empty())
+    if (tool_ == Tool::Select || tool_ == Tool::Plugin) {
+        if (const Shape *s = core_.shape(hoverId_))
+            what = s->label();
+        else if (pickPreview_)
             what = tr("point");
     } else if (under_.candidates.front().kind != Candidate::Kind::Free) {
         const Candidate &c = under_.candidates.front();
@@ -574,15 +559,15 @@ void Viewer::mouseReleaseEvent(QMouseEvent *e)
             redo_.clear();
             emit viewChanged();
         }
-        setCursor(tool_ == Tool::Select ? Qt::ArrowCursor : Qt::CrossCursor);
+        restoreCursor();
         return;
     }
     if (g == Gesture::Drag) {
-        setCursor(Qt::ArrowCursor);
+        restoreCursor();
         return;
     }
     if (g == Gesture::Ruler) {
-        setCursor(tool_ == Tool::Select ? Qt::ArrowCursor : Qt::CrossCursor);
+        restoreCursor();
         mouse_ = e->position();
         shift_ = e->modifiers() & Qt::ShiftModifier;
         if (!inRuler(mouse_)) { // dropped back on a ruler: nothing
@@ -651,7 +636,7 @@ void Viewer::keyReleaseEvent(QKeyEvent *e)
 {
     if (e->key() == Qt::Key_Space && !e->isAutoRepeat()) {
         space_ = false;
-        setCursor(tool_ == Tool::Select ? Qt::ArrowCursor : Qt::CrossCursor);
+        restoreCursor();
     } else if (e->key() == Qt::Key_Shift) {
         shift_ = false;
         if (tool_ != Tool::Select && tool_ != Tool::Plugin)
@@ -719,12 +704,11 @@ void Viewer::drawShape(QPainter &p, const Shape &s, const QColor &color,
         QPointF a = toScreen(s.a), b = toScreen(s.b);
         if (s.infinite) {
             QPointF d = b - a;
-            double n = std::hypot(d.x(), d.y());
+            double n = plane::length(d);
             if (n < 1e-9)
                 break;
             double far = 4 * (width() + height()) +
-                         std::hypot(a.x() - width() / 2.0,
-                                    a.y() - height() / 2.0);
+                         distance(a, QPointF(width(), height()) / 2);
             d /= n;
             a -= d * far;
             b = a + d * (2 * far);
@@ -767,26 +751,27 @@ void Viewer::paintEvent(QPaintEvent *)
 {
     QPainter p(this);
     p.setRenderHint(QPainter::Antialiasing);
-    p.fillRect(rect(), kBackground);
+    p.fillRect(rect(), palette::background);
     drawGrid(p);
 
     // @impl 0f87-6b19-a995-19de
     // The origin reference, red; its point and axes are selectable.
     QPointF o = toScreen({0, 0});
+    const double arm = kOriginArm;
     auto framePen = [&](const char *id) {
         QColor c = frameColor(id);
-        p.setPen(QPen(c, c == kOrigin ? 1.5 : 2.5));
+        p.setPen(QPen(c, c == palette::frame ? 1.5 : 2.5));
     };
     framePen("frame:x-axis");
-    p.drawLine(o, o + QPointF(40, 0));
-    p.drawLine(o + QPointF(40, 0), o + QPointF(34, -3));
-    p.drawLine(o + QPointF(40, 0), o + QPointF(34, 3));
-    p.drawText(o + QPointF(42, 4), "x");
+    p.drawLine(o, o + QPointF(arm, 0));
+    p.drawLine(o + QPointF(arm, 0), o + QPointF(arm - 6, -3));
+    p.drawLine(o + QPointF(arm, 0), o + QPointF(arm - 6, 3));
+    p.drawText(o + QPointF(arm + 2, 4), "x");
     framePen("frame:y-axis");
-    p.drawLine(o, o - QPointF(0, 40));
-    p.drawLine(o - QPointF(0, 40), o - QPointF(3, 34));
-    p.drawLine(o - QPointF(0, 40), o - QPointF(-3, 34));
-    p.drawText(o + QPointF(-3, -43), "y");
+    p.drawLine(o, o - QPointF(0, arm));
+    p.drawLine(o - QPointF(0, arm), o - QPointF(3, arm - 6));
+    p.drawLine(o - QPointF(0, arm), o - QPointF(-3, arm - 6));
+    p.drawText(o + QPointF(-3, -arm - 3), "y");
     framePen("frame:origin");
     p.drawEllipse(o, 2.5, 2.5);
 
@@ -807,12 +792,12 @@ void Viewer::paintEvent(QPaintEvent *)
             bool pre = s.id == hoverId_;
             for (const Picked &k : picked_)
                 pre = pre || k.id == s.id;
-            QColor color = s.kind == Shape::Kind::Guide ? kGuide
-                           : s.construction             ? kConstruction
-                                                        : kGeometry;
+            QColor color = s.kind == Shape::Kind::Guide ? palette::guide
+                           : s.construction ? palette::construction
+                                            : palette::geometry;
             double width = 1.5;
             if (chosen || pre) {
-                color = pre ? kPreselect : kSelected;
+                color = pre ? palette::hover : palette::selected;
                 width = 2.5;
             }
             drawShape(p, s, color, width);
@@ -827,7 +812,7 @@ void Viewer::paintEvent(QPaintEvent *)
 
     // A plugin tool: the point it would take, and where its note goes.
     if (tool_ == Tool::Plugin) {
-        p.setPen(QPen(kSnap, 1.5));
+        p.setPen(QPen(palette::hover, 1.5));
         p.setBrush(Qt::NoBrush);
         if (pickPreview_ && pickPreview_->kind == "point") {
             QPointF c = toScreen(pickPreview_->at);
@@ -842,7 +827,7 @@ void Viewer::paintEvent(QPaintEvent *)
     }
 
     // The command's preview and the snap, in blue.
-    p.setPen(QPen(kSnap, 1.2, Qt::DashLine));
+    p.setPen(QPen(palette::hover, 1.2, Qt::DashLine));
     p.setBrush(Qt::NoBrush);
     if (preview_ && !inputs_.empty()) {
         QPointF a = toScreen(inputs_[0].at), b = toScreen(preview_->at);
@@ -857,7 +842,7 @@ void Viewer::paintEvent(QPaintEvent *)
     // a ring on a curve.
     if (tool_ != Tool::Select && preview_ &&
         preview_->kind != Candidate::Kind::Free) {
-        p.setPen(QPen(kSnap, 1.5));
+        p.setPen(QPen(palette::hover, 1.5));
         p.setBrush(Qt::NoBrush);
         QPointF c = toScreen(preview_->at);
         switch (preview_->kind) {

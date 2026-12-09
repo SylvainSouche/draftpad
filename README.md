@@ -26,51 +26,91 @@ bmake test       # run the unit tests
 QT_QPA_PLATFORM=offscreen build/macos-arm64/bin/draftpad --selftest
 ```
 
+The build goes to `build/<os>-<arch>` (`macos-arm64`, `freebsd-amd64`);
+the examples below use the macOS one. The self test drives the window
+as a user would, headless, and prints one PASS or FAIL per check.
+
 Build without `-j`: a clean parallel build fails in bmake-it.
 
 On FreeBSD (tested on 15.1, amd64): `pkg install qt6-base eigen
 nlohmann-json atf lua54`; OpenSSL and Kyua are in the base system. The
 `lua54` package is built as C, so build Lua 5.4 as C++ into a prefix
 of your own, as a library `liblua5.4-c++` with a `lua5.4-c++.pc`, and
-put its pkgconfig directory in `PKG_CONFIG_PATH`. The build goes to
-`build/freebsd-amd64`.
+put its pkgconfig directory in `PKG_CONFIG_PATH`.
 
-## Run
+## The GUI
 
 ```sh
 build/macos-arm64/bin/draftpad [FILE]
 ```
 
-The GUI. A click on Point, Line or Circle runs the command once, a
-double click keeps it on until Escape; shift snaps to the grid and, for
-a line, to multiples of 45 degrees. The wheel zooms; the middle button,
-or space with the left one, pans; Alt+Left and Alt+Right undo and redo
-view changes.
+![The draftpad window: a plate with a hole, fully constrained, and a
+bracket that is not yet](docs/images/window.png)
+
+The left pane holds the feature tree, an icon per type, and below it
+the parameter editor of the selected feature; the status bar shows
+what is under the mouse, what the command waits for, the mouse
+position, the scale and the units.
+
+### Drawing
+
+A click on Point, Line or Circle runs the command once, a double click
+keeps it on until Escape. A click snaps to a point, a vertex, a
+crossing or a curve under the mouse; shift snaps to the grid and, for
+a line, to multiples of 45 degrees. The wheel zooms; the middle
+button, or space with the left one, pans; F reframes, Shift+F zooms on
+the selection; Alt+Left and Alt+Right undo and redo view changes.
+
+### Constraints and annotations
 
 The Constraints and Annotations toolbars and menus hold the tools the
 plugins describe (`tools.list`). Click what a tool takes (points,
-lines, circles), then, for a dimension, where its leader goes.
-Constraints are green, orange once what they hold is fully constrained,
-deep red when over-constrained; annotations are gray. The Constraint
-check box, in the parameter editor or the right-click menu, turns a
-dimension into an annotation and back. While a leader is placed, the
-dimension follows the mouse; shift snaps it.
+lines, circles), then, for a dimension, where its leader goes: until
+then the dimension follows the mouse, and shift snaps its leader.
 
-Select (the arrow, on by default) selects and drags: drag a point, a
-line or a guide to move it, and what is attached follows, as far as
-the constraints let it. Dragging a selected feature moves the whole
-selection; a drag is one step of Undo.
+![A distance being placed: its leader follows the mouse](docs/images/leader.png)
+
+Constraints are green. The constraints linked together turn orange, in
+the view and in the tree, once what they link has no degree of freedom
+left, and deep red when they cannot all hold. Annotations are gray.
+The Constraint check box, in the parameter editor or the right-click
+menu, turns a dimension into an annotation and back.
+
+### Selecting and dragging
+
+Select, the arrow on its own toolbar, is on by default, and again when
+another command ends. A click selects, shift or control adds to the
+selection; the tree selects too. Drag a point, a line or a guide to
+move it: what is attached follows, as far as the constraints let it.
+Dragging a selected feature moves the whole selection; a drag is one
+step of Undo.
+
+![Line2 selected: purple in the view and the tree, its fields in the
+parameter editor](docs/images/select.png)
+
+### Rulers, guides and the frame
 
 Drag from the top ruler to drop a horizontal guide, from the left one
-for a vertical guide (shift snaps it). The red axes in the lower-left
-corner stand for the x and y axes: a tool that takes a line, such as
-Angle, takes one there. Origin and the X and Y axes are selectable
-there, on the origin reference and at the top of the tree, and
-commands take them as points and lines.
+for a vertical guide; shift snaps it. The red arrows at the origin and
+in the lower-left corner are the frame: Origin, a point, and the X and
+Y axes, lines. They are selectable there and at the top of the tree,
+and a tool takes them as it takes points and lines, so an angle to the
+x axis needs no panning to the origin.
 
-Constraints are green; the constraints linked together turn orange,
-in the view and in the tree, once what they link has no degree of
-freedom left; deep red when over-constrained.
+![A vertical guide dragged from the left ruler](docs/images/ruler.png)
+
+### Screenshots
+
+The images above are made from a demo drawing, so that they can be made
+again when the GUI changes:
+
+```sh
+build/macos-arm64/bin/dpserver --run docs/demo/plate.lua < /dev/null
+QT_QPA_PLATFORM=offscreen build/macos-arm64/bin/draftpad \
+    --screenshots docs/images docs/demo/plate.json
+```
+
+## The server
 
 ```sh
 build/macos-arm64/bin/dpserver [FILE]

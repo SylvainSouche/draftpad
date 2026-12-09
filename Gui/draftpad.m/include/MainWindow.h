@@ -62,7 +62,7 @@ private:
     std::map<QString, QAction *> keyed_;
     /// What a double click on a toolbar button starts, kept on.
     std::map<QObject *, std::function<void()>> keepOn_;
-    QAction *undo_ = nullptr, *redo_ = nullptr, *save_ = nullptr;
+    QAction *undo_ = nullptr, *redo_ = nullptr;
     QAction *undoView_ = nullptr, *redoView_ = nullptr;
     QAction *cut_ = nullptr, *copy_ = nullptr, *paste_ = nullptr;
     QAction *delete_ = nullptr, *zoomSel_ = nullptr;

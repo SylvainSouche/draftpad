@@ -1,4 +1,5 @@
-// Icons drawn in code: one pictogram per feature type and per tool.
+/// @file Icons.h
+/// Icons drawn in code: one pictogram per feature type and per tool.
 #pragma once
 
 #include <QIcon>

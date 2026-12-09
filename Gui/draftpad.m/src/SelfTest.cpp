@@ -2,6 +2,7 @@
 
 #include "Core.h"
 #include "MainWindow.h"
+#include "Plane.h"
 
 #include <dp/Session.h>
 
@@ -70,15 +71,12 @@ int count(Core &core, const char *type, bool anonymous)
     return n;
 }
 
-double gap(QPointF a, QPointF b)
-{
-    return std::hypot(a.x() - b.x(), a.y() - b.y());
-}
+constexpr auto gap = plane::distance;
 
 } // namespace
 
 // @impl 0f87-6b19-a995-5566
-int runSelfTest(MainWindow &window, Core &core, const QString &grab)
+int runSelfTest(MainWindow &window, Core &core)
 {
     window.resize(1000, 700);
     QApplication::processEvents();
@@ -633,18 +631,56 @@ int runSelfTest(MainWindow &window, Core &core, const QString &grab)
                               int(o.y()));
     check("origin reference", c.red() > 150 && c.green() < 120);
 
-    if (!grab.isEmpty()) {
-        v.reframe();
-        core.run("feature.create", {{"type", "guide"},
-                                    {"props", {{"orientation", "vertical"}}},
-                                    {"params", {-20}}});
-        core.run("feature.create", {{"type", "arc"},
-                                    {"construction", true},
-                                    {"params", {0, 0, 30, 10, 120}}});
-        window.tree().setCurrentItem(window.tree().topLevelItem(0));
-        QApplication::processEvents();
-        window.grab().save(grab);
-    }
     std::printf("%d failed\n", failures);
     return failures ? 1 : 0;
+}
+
+// @impl 0f87-6b19-eaa1-5c6d
+int takeScreenshots(MainWindow &window, Core &core, const QString &dir,
+                    const QString &file)
+{
+    window.resize(1100, 720);
+    QApplication::processEvents();
+    if (!window.openFile(file))
+        return 1;
+    Viewer &v = window.viewer();
+    v.reframe();
+    v.zoomAt(v.toScreen({60, 20}), 0.9, false);
+    auto at = [&](double x, double y) { return v.toScreen({x, y}); };
+    auto save = [&](QWidget &w, const char *name) {
+        QApplication::processEvents();
+        QString path = QDir(dir).filePath(name);
+        bool ok = w.grab().save(path);
+        std::printf("%s %s\n", ok ? "saved" : "FAILED", qPrintable(path));
+        return ok;
+    };
+    bool ok = true;
+
+    // The window, with the mouse over the hole.
+    mouse(&v, QEvent::MouseMove, at(38, 20), Qt::NoButton, Qt::NoButton);
+    ok = save(window, "window.png") && ok;
+
+    // A line selected: purple, its fields in the parameter editor.
+    click(&v, at(60, 28));
+    mouse(&v, QEvent::MouseMove, at(75, 45), Qt::NoButton, Qt::NoButton);
+    ok = save(window, "select.png") && ok;
+    core.setSelection({});
+
+    // A distance: two points clicked, its leader following the mouse.
+    window.toolAction(QString("tool:distance"))->trigger();
+    click(&v, at(0, 40));
+    click(&v, at(30, 20));
+    mouse(&v, QEvent::MouseMove, at(-6, 34), Qt::NoButton, Qt::NoButton);
+    ok = save(v, "leader.png") && ok;
+    key(&v, Qt::Key_Escape);
+
+    // A guide dragged from the left ruler.
+    QPointF r(Viewer::kRuler / 2, at(0, 20).y());
+    mouse(&v, QEvent::MouseMove, r, Qt::NoButton, Qt::NoButton);
+    mouse(&v, QEvent::MouseButtonPress, r, Qt::LeftButton, Qt::LeftButton);
+    mouse(&v, QEvent::MouseMove, at(45, 20), Qt::NoButton, Qt::LeftButton);
+    ok = save(v, "ruler.png") && ok;
+    mouse(&v, QEvent::MouseButtonRelease, at(45, 20), Qt::LeftButton,
+          Qt::NoButton);
+    return ok ? 0 : 1;
 }

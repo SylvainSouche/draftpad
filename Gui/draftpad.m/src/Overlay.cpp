@@ -3,30 +3,21 @@
 // and the x-y axis overlay in its lower-left corner.
 #include "Viewer.h"
 
+#include "Palette.h"
+#include "Plane.h"
+
 #include <QFontMetricsF>
 #include <QPainter>
 
 #include <cmath>
 
-namespace {
+using plane::distanceToSegment;
 
-const QColor kRulerBack(0xe8, 0xe8, 0xe8);
-const QColor kRulerInk(0x50, 0x50, 0x50);
-const QColor kGuideColor(0x7a, 0x9c, 0xc0);
-const QColor kAxis(0xd0, 0x20, 0x20);
-const QColor kHover(0x1e, 0x6f, 0xd9);
+namespace {
 
 /// The overlay's origin and arm length, in pixels from the lower-left
 /// corner.
 constexpr double kAxisInset = 34, kAxisArm = 38;
-
-QString tickText(double v)
-{
-    QString t = QString::number(v, 'f', 6);
-    while (t.contains('.') && (t.endsWith('0') || t.endsWith('.')))
-        t.chop(1);
-    return t == "-0" ? "0" : t;
-}
 
 /// Tick spacing in drawing units: 1, 2 or 5 times a power of ten, at
 /// least 60 pixels apart.
@@ -38,16 +29,6 @@ double tickStep(double scale)
         if (m * p >= raw)
             return m * p;
     return 10 * p;
-}
-
-double distanceToSegment(QPointF p, QPointF a, QPointF b)
-{
-    QPointF d = b - a;
-    double t = ((p - a).x() * d.x() + (p - a).y() * d.y()) /
-               (d.x() * d.x() + d.y() * d.y());
-    t = std::clamp(t, 0.0, 1.0);
-    QPointF q = a + d * t - p;
-    return std::hypot(q.x(), q.y());
 }
 
 } // namespace
@@ -66,9 +47,9 @@ void Viewer::drawRulers(QPainter &p)
     f.setPixelSize(9);
     p.setFont(f);
     const double w = width(), h = height();
-    p.fillRect(QRectF(0, 0, w, kRuler), kRulerBack);
-    p.fillRect(QRectF(0, 0, kRuler, h), kRulerBack);
-    p.setPen(kRulerInk);
+    p.fillRect(QRectF(0, 0, w, kRuler), palette::rulerBack);
+    p.fillRect(QRectF(0, 0, kRuler, h), palette::rulerBack);
+    p.setPen(palette::rulerInk);
     p.drawLine(QPointF(kRuler, kRuler - 0.5), QPointF(w, kRuler - 0.5));
     p.drawLine(QPointF(kRuler - 0.5, kRuler), QPointF(kRuler - 0.5, h));
     double step = tickStep(view_.scale), minor = step / 5;
@@ -83,8 +64,8 @@ void Viewer::drawRulers(QPainter &p)
         p.drawLine(QPointF(sx, kRuler - (major ? 9 : 4)),
                    QPointF(sx, kRuler));
         if (major)
-            p.drawText(QPointF(sx + 2, 9), tickText(std::round(x / step) *
-                                                    step));
+            p.drawText(QPointF(sx + 2, 9),
+                       plane::numberText(std::round(x / step) * step, 6));
     }
     // The left ruler: y, upwards.
     QPointF top = toWorld({0, kRuler}), bottom = toWorld({0, h});
@@ -100,17 +81,18 @@ void Viewer::drawRulers(QPainter &p)
             p.save();
             p.translate(9, sy - 2);
             p.rotate(-90);
-            p.drawText(QPointF(0, 0), tickText(std::round(y / step) * step));
+            p.drawText(QPointF(0, 0),
+                       plane::numberText(std::round(y / step) * step, 6));
             p.restore();
         }
     }
     // Where the mouse is, on both.
     if (!inRuler(mouse_) || gesture_ == Gesture::Ruler) {
-        p.setPen(kHover);
+        p.setPen(palette::hover);
         p.drawLine(QPointF(mouse_.x(), 0), QPointF(mouse_.x(), kRuler));
         p.drawLine(QPointF(0, mouse_.y()), QPointF(kRuler, mouse_.y()));
     }
-    p.fillRect(QRectF(0, 0, kRuler, kRuler), kRulerBack);
+    p.fillRect(QRectF(0, 0, kRuler, kRuler), palette::rulerBack);
     p.restore();
 }
 
@@ -123,7 +105,7 @@ void Viewer::drawGuidePreview(QPainter &p)
         return;
     QPointF at = toScreen(leaderAt(mouse_));
     p.save();
-    p.setPen(QPen(kGuideColor, 1.5, Qt::DashLine));
+    p.setPen(QPen(palette::guide, 1.5, Qt::DashLine));
     if (guideVertical_)
         p.drawLine(QPointF(at.x(), 0), QPointF(at.x(), height()));
     else
@@ -139,11 +121,11 @@ std::string Viewer::frameAt(QPointF s) const
     if (std::string axis = axisAt(s); !axis.empty())
         return "frame:" + axis;
     QPointF o = toScreen({0, 0});
-    if (std::hypot((s - o).x(), (s - o).y()) < 6)
+    if (plane::distance(s, o) < 6)
         return "frame:origin";
-    if (distanceToSegment(s, o, o + QPointF(40, 0)) < 4)
+    if (distanceToSegment(s, o, o + QPointF(kOriginArm, 0)) < 4)
         return "frame:x-axis";
-    if (distanceToSegment(s, o, o - QPointF(0, 40)) < 4)
+    if (distanceToSegment(s, o, o - QPointF(0, kOriginArm)) < 4)
         return "frame:y-axis";
     return std::string();
 }
@@ -154,10 +136,10 @@ QColor Viewer::frameColor(const std::string &id) const
     for (const Picked &k : picked_)
         hot = hot || k.id == id;
     if (hot)
-        return kHover;
+        return palette::hover;
     if (core_.selected(id))
-        return QColor(0x8e, 0x44, 0xad);
-    return kAxis;
+        return palette::selected;
+    return palette::frame;
 }
 
 std::string Viewer::axisAt(QPointF s) const
@@ -181,7 +163,7 @@ void Viewer::drawAxisOverlay(QPainter &p)
     for (const char *axis : {"x-axis", "y-axis"}) {
         bool x = axis[0] == 'x';
         QColor c = frameColor(std::string("frame:") + axis);
-        bool hot = c != kAxis;
+        bool hot = c != palette::frame;
         p.setPen(QPen(c, hot ? 2.5 : 1.5));
         p.setBrush(c);
         QPointF tip = o + (x ? QPointF(kAxisArm, 0) : QPointF(0, -kAxisArm));

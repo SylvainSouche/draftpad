@@ -9,6 +9,7 @@
 #include <QPointF>
 #include <QString>
 
+#include <cstdint>
 #include <memory>
 #include <optional>
 #include <set>
@@ -37,6 +38,13 @@ struct Shape {
     bool vertical = false; ///< Guide.
     double position = 0;   ///< Guide: x of a vertical one, y otherwise.
     nlohmann::json data;   ///< The core's description.
+
+    /// What the user calls it: its name, or else its type.
+    QString label() const { return name.isEmpty() ? type : name; }
+    /// The kinds of input it can be for a tool, as the tools' forms
+    /// name them: "point", "line", "circle", "curve", "feature".
+    /// Constraints and annotations are none.
+    std::vector<std::string> inputKinds() const;
 };
 
 /// What a point input can be at a place, as input.candidates gives it.
@@ -138,12 +146,13 @@ signals:
 
 private:
     void refresh();
+    /// Finds the groups of features linked through constraints.
+    void findGroups();
 
     std::unique_ptr<dp::Registry> registry_;
     std::unique_ptr<dp::Session> session_;
     std::vector<Shape> shapes_, frames_;
-    std::set<std::string> fullGroup_;
-    void findGroups();
+    std::set<std::string> fullGroup_; ///< in a group with no freedom
     std::vector<std::string> selection_;
     std::set<std::string> over_;
     std::optional<std::vector<nlohmann::json>> tools_;

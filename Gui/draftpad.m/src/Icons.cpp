@@ -2,6 +2,8 @@
 // is drawn in a 24 by 24 box, then rendered at the sizes Qt asks for.
 #include "Icons.h"
 
+#include "Palette.h"
+
 #include <QPainter>
 #include <QPainterPath>
 #include <QPixmap>
@@ -11,14 +13,6 @@
 #include <map>
 
 namespace {
-
-const QColor kInk(0x2a, 0x2f, 0x36);
-const QColor kGreen(0x1e, 0x9e, 0x48);
-const QColor kGray(0x55, 0x65, 0x75);
-const QColor kGuide(0x7a, 0x9c, 0xc0);
-const QColor kRed(0xd0, 0x20, 0x20);
-const QColor kOrange(0xe0, 0x8a, 0x00);
-const QColor kDeepRed(0xa0, 0x00, 0x1a);
 
 using Draw = std::function<void(QPainter &, const QColor &)>;
 
@@ -123,7 +117,7 @@ const std::map<QString, Draw> &drawings()
         {"guide",
          [](QPainter &p, const QColor &) {
              QPen pen = p.pen();
-             pen.setColor(kGuide);
+             pen.setColor(palette::guide);
              pen.setStyle(Qt::DashLine);
              p.setPen(pen);
              p.drawLine(QPointF(2, 12), QPointF(22, 12));
@@ -258,12 +252,12 @@ QIcon dpIcon(const QString &k, IconStyle style)
     static const std::map<QString, QString> same = {
         {"lengthNote", "length"}, {"angleNote", "angle"}};
     QString key = same.count(k) ? same.at(k) : k;
-    QColor color = style == IconStyle::Constraint   ? kGreen
-                   : style == IconStyle::Full       ? kOrange
-                   : style == IconStyle::Over       ? kDeepRed
-                   : style == IconStyle::Frame      ? kRed
-                   : style == IconStyle::Annotation ? kGray
-                                                    : kInk;
+    QColor color = style == IconStyle::Constraint   ? palette::constraint
+                   : style == IconStyle::Full       ? palette::full
+                   : style == IconStyle::Over       ? palette::over
+                   : style == IconStyle::Frame      ? palette::frame
+                   : style == IconStyle::Annotation ? palette::annotation
+                                                    : palette::geometry;
     QIcon icon;
     for (int size : {16, 24, 32})
         icon.addPixmap(render(key, color, size));

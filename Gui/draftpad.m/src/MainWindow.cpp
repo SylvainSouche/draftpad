@@ -177,8 +177,8 @@ void MainWindow::buildMenus()
         if (!path.isEmpty())
             openFile(path);
     });
-    save_ = file->addAction(tr("&Save"), QKeySequence::Save, this,
-                            [this] { saveFile(); });
+    file->addAction(tr("&Save"), QKeySequence::Save, this,
+                    [this] { saveFile(); });
     file->addAction(tr("Save &As..."), QKeySequence::SaveAs, this, [this] {
         QString path = QFileDialog::getSaveFileName(
             this, tr("Save the drawing as"), core_.path(),
@@ -298,15 +298,12 @@ void MainWindow::buildMenus()
     features->setObjectName("features");
     auto *actions = new QActionGroup(this);
     actions->setExclusionPolicy(QActionGroup::ExclusionPolicy::None);
-    for (auto [tool, name] :
-         {std::pair{Viewer::Tool::Point, tr("Point")},
-          std::pair{Viewer::Tool::Line, tr("Line")},
-          std::pair{Viewer::Tool::Circle, tr("Circle")}}) {
+    for (auto [tool, key, name] :
+         {std::tuple{Viewer::Tool::Point, "point", tr("Point")},
+          std::tuple{Viewer::Tool::Line, "line", tr("Line")},
+          std::tuple{Viewer::Tool::Circle, "circle", tr("Circle")}}) {
         QAction *a = new QAction(name, this);
-        a->setIcon(dpIcon(tool == Viewer::Tool::Point  ? "point"
-                          : tool == Viewer::Tool::Line ? "line"
-                                                       : "circle",
-                          IconStyle::Geometry));
+        a->setIcon(dpIcon(key, IconStyle::Geometry));
         a->setCheckable(true);
         a->setToolTip(name + tr(": click once for one, twice to keep "
                                 "it on (Escape ends)"));
@@ -321,9 +318,7 @@ void MainWindow::buildMenus()
         button->installEventFilter(this);
         keepOn_[button] = [this, tool] { viewer_->setTool(tool, true); };
         tools_[tool] = a;
-        keyed_[tool == Viewer::Tool::Point  ? "point"
-               : tool == Viewer::Tool::Line ? "line"
-                                            : "circle"] = a;
+        keyed_[key] = a;
     }
 
     // @impl 0f87-6b19-b5f8-84b4
@@ -390,7 +385,7 @@ QMenu *MainWindow::contextMenu(const std::string &id)
     if (!s)
         return menu;
     core_.setSelection({id});
-    menu->addSection(s->name.isEmpty() ? s->type : s->name);
+    menu->addSection(s->label());
     const json props = s->data.value("props", json::object());
     // A dimension is a constraint or an annotation: the same flag.
     if (props.contains("constraint")) {
@@ -424,33 +419,32 @@ void MainWindow::refresh()
     // The tree, in creation order; anonymous features are not in it.
     syncing_ = true;
     tree_->clear();
-    // @impl 0f87-6b19-e83a-3cd4
-    // The frame first: Origin and the two axes, red.
-    for (const Shape &s : core_.frames()) {
-        auto *item = new QTreeWidgetItem({s.name});
-        item->setIcon(0, dpIcon(s.type, IconStyle::Frame));
+    // @impl 0f87-6b19-dcd4-a891
+    // A row: an icon for the type, its name in the tooltip.
+    auto add = [this](const Shape &s, IconStyle style) {
+        auto *item = new QTreeWidgetItem(
+            {s.name.isEmpty() ? QString::fromStdString(s.id) : s.name});
+        item->setIcon(0, dpIcon(s.type, style));
         item->setToolTip(0, s.type);
         item->setData(0, Qt::UserRole, QString::fromStdString(s.id));
         item->setData(0, Qt::UserRole + 1, s.type);
         tree_->addTopLevelItem(item);
-    }
+        return item;
+    };
+    // @impl 0f87-6b19-e83a-3cd4
+    // The frame first: Origin and the two axes, red.
+    for (const Shape &s : core_.frames())
+        add(s, IconStyle::Frame);
     for (const Shape &s : core_.shapes()) {
         if (s.anonymous)
             continue;
-        // @impl 0f87-6b19-dcd4-a891
-        // An icon for the type; its name in the tooltip.
-        auto *item = new QTreeWidgetItem(
-            {s.name.isEmpty() ? QString::fromStdString(s.id) : s.name});
         // A constraint's icon in the color of its state.
         IconStyle style = iconStyleOf(s.role);
         if (s.role == "constraint")
             style = core_.overConstrained(s.id) ? IconStyle::Over
                     : core_.groupFull(s.id)     ? IconStyle::Full
                                                 : IconStyle::Constraint;
-        item->setIcon(0, dpIcon(s.type, style));
-        item->setToolTip(0, s.type);
-        item->setData(0, Qt::UserRole, QString::fromStdString(s.id));
-        item->setData(0, Qt::UserRole + 1, s.type);
+        QTreeWidgetItem *item = add(s, style);
         if (!s.active)
             item->setForeground(0, Qt::gray);
         if (s.construction) {
@@ -458,7 +452,6 @@ void MainWindow::refresh()
             f.setItalic(true);
             item->setFont(0, f);
         }
-        tree_->addTopLevelItem(item);
     }
     syncing_ = false;
     tree_->resizeColumnToContents(0);

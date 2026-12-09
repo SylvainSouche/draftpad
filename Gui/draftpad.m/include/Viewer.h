@@ -32,6 +32,8 @@ class Viewer : public QWidget {
     Q_OBJECT
 public:
     static constexpr double kRuler = 20; ///< a ruler's width, in pixels
+    /// The length of the origin reference's arms, in pixels.
+    static constexpr double kOriginArm = 40;
     /// The commands that take mouse input; Plugin is a tool a plugin
     /// describes (a constraint or annotation).
     enum class Tool { Select, Point, Line, Circle, Plugin };
@@ -43,8 +45,8 @@ public:
     /// Activates a plugin's tool, as tools.list describes it.
     void setPluginTool(const nlohmann::json &tool, bool persistent = false);
     Tool tool() const { return tool_; }
-    /// The active command, as "point", "line", "circle", "tool:<name>",
-    /// or empty for Select.
+    /// The active command, as "select", "point", "line", "circle" or
+    /// "tool:<name>".
     QString toolKey() const;
     /// Asks the text of a text annotation; nothing when cancelled.
     std::function<std::optional<QString>()> askText;
@@ -99,46 +101,69 @@ private:
         Candidate::Kind kind = Candidate::Kind::Free;
         nlohmann::json anchors = nlohmann::json::array();
     };
-    /// Works out what is under a screen position (hover decoding).
-    void look(QPointF screen);
-    Input inputAt(QPointF screen, bool quantize);
-    void click(QPointF screen, Qt::KeyboardModifiers mods);
-    void select(QPointF screen, bool toggle);
-    /// Takes the selected points as the command's first inputs.
-    void consumeSelection();
-    bool fit(const std::vector<const Shape *> &shapes);
-    void finish();
-    void recordView();
-    void updatePrompt();
-    void drawGrid(QPainter &p);
-
-    // A plugin tool's inputs: what was clicked, as the kind of input
-    // its forms name.
+    /// A plugin tool's input: what was clicked, as the kind of input its
+    /// forms name.
     struct Picked {
         std::string kind;     ///< "point", "line", "circle", ...
         nlohmann::json value; ///< The reference to give.
         QPointF at;
         std::string id;       ///< The feature, when one was clicked.
     };
+    enum class Gesture { None, Pan, Zoom, Click, Drag, Ruler };
+
+    // The view and the commands (Viewer.cpp).
+    /// Works out what is under a screen position (hover decoding).
+    void look(QPointF screen);
+    Input inputAt(QPointF screen, bool quantize);
+    void click(QPointF screen, Qt::KeyboardModifiers mods);
+    void select(QPointF screen, bool toggle);
+    /// Takes the selection as the command's first inputs.
+    void consumeSelection();
+    /// Ends a command, or readies it for the next one if persistent.
+    void finish();
+    /// Moves what a drag takes, from where it began to a screen point.
+    void dragTo(QPointF screen);
+    bool fit(const std::vector<const Shape *> &shapes);
+    void recordView();
+    void restoreCursor();
+    void updatePrompt();
+    void drawGrid(QPainter &p);
+    void drawShape(QPainter &p, const Shape &s, const QColor &color,
+                   double thick);
+
+    // The plugin tools and their notes (Notes.cpp).
     std::optional<Picked> pick(QPointF screen);
     const nlohmann::json &forms() const;
     std::vector<std::string> nextKinds() const;
     const nlohmann::json *exactForm() const;
     void clickPlugin(QPointF screen);
     void makePlugin(std::optional<QPointF> at);
+    /// Where a leader goes for a mouse position: snapped with shift.
+    QPointF leaderAt(QPointF screen);
     /// The feature under a screen position: a note first, then the
-    /// nearest geometry.
+    /// frame, then the nearest geometry.
     std::string featureAt(QPointF screen);
+    QColor noteColor(const Shape &s) const;
     /// Draws a constraint or annotation; inputs, when given, stand for
     /// its refs (a preview, whose inputs need not be features yet).
     void drawNote(QPainter &p, const Shape &s,
                   const std::vector<const Shape *> *inputs = nullptr);
     void drawPreviewNote(QPainter &p);
-    /// Where a leader goes for a mouse position: snapped with shift.
-    QPointF leaderAt(QPointF screen);
-    QColor noteColor(const Shape &s) const;
-    void drawShape(QPainter &p, const Shape &s, const QColor &color,
-                   double thick);
+
+    // The rulers, the frame and the axis overlay (Overlay.cpp).
+    bool inRuler(QPointF screen) const;
+    /// The frame under a screen position, on the origin reference or
+    /// the overlay: "frame:origin", "frame:x-axis", "frame:y-axis" or
+    /// empty.
+    std::string frameAt(QPointF screen) const;
+    /// The axis of the overlay under a screen position: "x-axis",
+    /// "y-axis" or empty.
+    std::string axisAt(QPointF screen) const;
+    /// The color of a part of the frame: selected, hovered, or red.
+    QColor frameColor(const std::string &id) const;
+    void drawRulers(QPainter &p);
+    void drawAxisOverlay(QPainter &p);
+    void drawGuidePreview(QPainter &p);
 
     Core &core_;
     ViewState view_;
@@ -148,35 +173,24 @@ private:
     std::vector<Input> inputs_;
     std::optional<Input> preview_;
     Under under_; ///< What is under the mouse.
+    std::string hoverId_; ///< the feature a click would take
     QPointF mouse_;
     bool space_ = false, shift_ = false;
-    enum class Gesture { None, Pan, Zoom, Click, Drag, Ruler } gesture_ =
-        Gesture::None;
-    // Rulers and the axis overlay (Overlay.cpp).
-    bool inRuler(QPointF screen) const;
-    void drawRulers(QPainter &p);
-    void drawAxisOverlay(QPainter &p);
-    void drawGuidePreview(QPainter &p);
-    /// The axis of the overlay under a screen position: "x-axis",
-    /// "y-axis" or empty.
-    std::string axisAt(QPointF screen) const;
-    bool guideVertical_ = false; ///< a guide dragged from the left ruler
-    /// The frame under a screen position, on the origin reference or
-    /// the overlay: "frame:origin", "frame:x-axis", "frame:y-axis" or
-    /// empty.
-    std::string frameAt(QPointF screen) const;
-    /// The color of a part of the frame: selected, hovered, or red.
-    QColor frameColor(const std::string &id) const;
-    std::vector<std::string> dragIds_; ///< what a drag moves
-    bool dragRecorded_ = false; ///< the drag's last move is an undo step
-    void dragTo(QPointF screen);
+
+    // The mouse gesture under way.
+    Gesture gesture_ = Gesture::None;
     QPointF pressAt_, zoomAnchor_;
     ViewState gestureStart_;
     QElapsedTimer wheelTimer_;
+    bool guideVertical_ = false; ///< a guide dragged from the left ruler
+    std::vector<std::string> dragIds_; ///< what a drag moves
+    bool dragRecorded_ = false; ///< the drag's last move is an undo step
+
+    // The plugin tool.
     nlohmann::json plugin_;
     std::vector<Picked> picked_;
     bool placing_ = false; ///< the last click places the note
     std::optional<Picked> pickPreview_;
-    std::string hoverId_; ///< the feature a click would take
+    /// Where the notes were drawn, for picking them.
     std::vector<std::pair<QRectF, std::string>> noteHits_;
 };
