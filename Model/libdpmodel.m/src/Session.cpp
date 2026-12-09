@@ -16,12 +16,14 @@ void Session::setFile(std::unique_ptr<DrawingFile> file)
     file_ = std::move(file);
 }
 
-const SolveReport &Session::solve(const std::set<Id> &held,
-                                 const std::vector<Id> &preferred)
+const SolveReport &
+Session::solve(const std::set<Id> &held, const std::vector<Id> &preferred,
+               const std::set<std::pair<Id, std::size_t>> &heldParams)
 {
     SolveOptions opt;
     opt.held = held;
     opt.preferred = preferred;
+    opt.heldParams = heldParams;
     lastSolve_ = Solver::solve(doc_, opt);
     solved_ = true;
     return lastSolve_;

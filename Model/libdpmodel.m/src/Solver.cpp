@@ -52,7 +52,10 @@ class Problem {
 public:
     /// The problem over every active geometry, or only over the features
     /// of a free set when one is given.
-    Problem(Document &doc, const std::set<Id> *free) : doc_(doc)
+    Problem(Document &doc, const std::set<Id> *free,
+            const std::set<std::pair<Id, std::size_t>> *heldParams =
+                nullptr)
+        : doc_(doc)
     {
         Evaluator ev(doc);
         // An inactive feature, such as the source of a cut, still shapes
@@ -83,6 +86,8 @@ public:
             if (role == Role::Geometry && (!free || free->count(id))) {
                 std::vector<double> w = t.displacementWeights(f, ev);
                 for (std::size_t k = 0; k < f.params.size(); ++k) {
+                    if (heldParams && heldParams->count({id, k}))
+                        continue;
                     vars_.push_back({id, k});
                     weights_.push_back(std::max(w[k], 1e-9));
                 }
@@ -317,7 +322,7 @@ SolveReport Solver::solve(Document &doc, const SolveOptions &opt)
 {
     Document before = doc;
     for (bool hold : {true, false}) {
-        if (!hold && opt.held.empty())
+        if (!hold && opt.held.empty() && opt.heldParams.empty())
             break;
         // The fewest features that can give way, newest first: older
         // geometry stays where it is while the constraints allow it.
@@ -326,7 +331,7 @@ SolveReport Solver::solve(Document &doc, const SolveOptions &opt)
         for (;;) {
             std::set<Id> free(order.begin(), order.begin() + k);
             int iterations = 0;
-            if (solveOnce(doc, opt, free, iterations)) {
+            if (solveOnce(doc, opt, free, hold, iterations)) {
                 SolveReport report = analyze(doc, opt);
                 report.iterations = iterations;
                 return report;
@@ -343,7 +348,7 @@ SolveReport Solver::solve(Document &doc, const SolveOptions &opt)
     Problem p(doc, nullptr);
     SolveReport report;
     int iterations = 0;
-    solveOnce(doc, opt, std::nullopt, iterations);
+    solveOnce(doc, opt, std::nullopt, false, iterations);
     report.iterations = iterations;
     report.residual = maxAbs(p.residuals());
     report.converged = false;
@@ -353,10 +358,11 @@ SolveReport Solver::solve(Document &doc, const SolveOptions &opt)
 }
 
 bool Solver::solveOnce(Document &doc, const SolveOptions &opt,
-                       const std::optional<std::set<Id>> &free,
+                       const std::optional<std::set<Id>> &free, bool hold,
                        int &iterations)
 {
-    Problem p(doc, free ? &*free : nullptr);
+    Problem p(doc, free ? &*free : nullptr,
+              hold ? &opt.heldParams : nullptr);
     VectorXd r = p.residuals();
     // @impl 0f87-6b19-6d53-fe35
     // Steps of least weighted displacement: with W the displacement

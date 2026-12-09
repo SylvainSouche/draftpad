@@ -507,13 +507,13 @@ ATF_TEST_CASE_BODY(cut_circle_gives_arcs)
     ATF_REQUIRE(near(a1["vertices"]["start"][0], 5));
     ATF_REQUIRE(near(a1["vertices"]["end"][0], -5));
     ATF_REQUIRE(fx.run("solver.solve")["overConstraints"].empty());
-    // The arcs keep the circle's geometry: resizing it resizes them.
-    // (By the priority rules the circle and one cut point give way, so
-    // its center shifts: see dof-newest-moves.)
-    fx.create({{"type", "length"}, {"refs", {"K"}},
+    // The arcs keep the circle's geometry: resizing it resizes them,
+    // about the same center.
+    fx.create({{"type", "length"}, {"name", "R"}, {"refs", {"K"}},
                {"props", {{"value", 8}}}});
     json k = fx.run("feature.get", {{"id", "K"}});
     Vec2 c{k["params"][0], k["params"][1]};
+    ATF_REQUIRE(near(c.x, 0) && near(c.y, 0));
     ATF_REQUIRE(near(k["params"][2], 8));
     for (const char *arc : {"K.1", "K.2"}) {
         json a = fx.run("feature.get", {{"id", arc}});
@@ -523,6 +523,25 @@ ATF_TEST_CASE_BODY(cut_circle_gives_arcs)
             ATF_REQUIRE(near(e.y, 0)); // still on the cutter
         }
     }
+    // Changing the value keeps the center too.
+    fx.run("feature.set", {{"id", "R"}, {"props", {{"value", 3}}}});
+    k = fx.run("feature.get", {{"id", "K"}});
+    ATF_REQUIRE(near(k["params"][0], 0) && near(k["params"][1], 0));
+    ATF_REQUIRE(near(fx.run("feature.get",
+                            {{"id", "K.1"}})["vertices"]["start"][0],
+                     3));
+    // A center point is kept as well, unless that cannot work.
+    fx.create({{"type", "point"}, {"name", "O"}, {"params", {20, 20}}});
+    fx.create({{"type", "circle"}, {"name", "Q"}, {"refs", {"O"}},
+               {"params", {2}}});
+    fx.create({{"type", "point"}, {"name", "T"}, {"params", {24, 20}}});
+    fx.create({{"type", "fixed"}, {"refs", {"T"}}});
+    fx.create({{"type", "coincident"}, {"refs", {"T", "Q"}}});
+    ATF_REQUIRE(near((fx.at("T") - fx.at("O")).norm(), 4));
+    json rq = fx.create({{"type", "length"}, {"refs", {"Q"}},
+                         {"props", {{"value", 5}}}});
+    ATF_REQUIRE(rq["solve"]["converged"]); // the center was released
+    ATF_REQUIRE(near((fx.at("T") - fx.at("O")).norm(), 5));
     ATF_REQUIRE_EQ(errorCode(fx, "geometry.split",
                              {{"id", "K.1"}, {"at", {{0, 8}}}}),
                    "unsupported");

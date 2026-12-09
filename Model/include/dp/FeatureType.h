@@ -108,6 +108,13 @@ public:
     /// example a dimension given no value takes the measured one.
     virtual void complete(Feature &f, const Evaluator &ev) const;
 
+    /// The params a constraint keeps when it is created or its value
+    /// changed, as (feature, param index): what it does not measure. A
+    /// radius keeps its circle's center. They are released if the
+    /// constraints cannot be satisfied otherwise.
+    virtual std::vector<std::pair<Id, std::size_t>>
+    kept(const Feature &f, const Evaluator &ev) const;
+
     /// The value a dimension measures on the current geometry.
     virtual std::optional<double> measure(const Feature &f,
                                           const Evaluator &ev) const;

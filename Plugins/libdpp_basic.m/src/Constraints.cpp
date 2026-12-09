@@ -13,6 +13,23 @@ namespace {
 
 bool isCurve(Shape s) { return s == Shape::Line || s == Shape::Circle; }
 
+/// The params holding the center of a circle or arc: its own, those of
+/// its center point, or those of the circle an arc lies on.
+std::vector<std::pair<Id, std::size_t>> centerParams(Id id,
+                                                     const Evaluator &ev)
+{
+    const Feature &c = ev.feature(id);
+    std::vector<Ref> in = inputs(c);
+    if (in.empty())
+        return {{id, 0}, {id, 1}};
+    if (in.size() == 1 && in[0].id != 0 && in[0].vertex.empty() &&
+        ev.feature(in[0].id).type == "point")
+        return {{in[0].id, 0}, {in[0].id, 1}};
+    if (in.size() == 3 && in[0].id != 0 && in[0].vertex.empty())
+        return centerParams(in[0].id, ev);
+    return {};
+}
+
 /// The distance from a point to a curve, zero when it lies on it.
 double offCurve(Vec2 p, const Ref &curve, const Evaluator &ev)
 {
@@ -478,6 +495,16 @@ public:
         double r = ev.circle(f.refs[0]).radius;
         return f.props.value("measure", "radius") == "diameter" ? 2 * r
                                                                 : r;
+    }
+    // @impl 0f87-6b19-73be-51f7
+    /// A radius or diameter keeps the circle's center where it is.
+    std::vector<std::pair<Id, std::size_t>>
+    kept(const Feature &f, const Evaluator &ev) const override
+    {
+        if (f.refs.size() != 1 || f.refs[0].id == 0 ||
+            ev.shape(f.refs[0]) != Shape::Circle)
+            return {};
+        return centerParams(f.refs[0].id, ev);
     }
 };
 

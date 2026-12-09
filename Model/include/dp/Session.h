@@ -55,8 +55,11 @@ public:
     /// @param held      features to keep as they are if possible, such as
     ///                  the one an edit just changed
     /// @param preferred features to give way first, in order
-    const SolveReport &solve(const std::set<Id> &held = {},
-                             const std::vector<Id> &preferred = {});
+    /// @param heldParams single params to keep, as (feature, index)
+    const SolveReport &solve(
+        const std::set<Id> &held = {},
+        const std::vector<Id> &preferred = {},
+        const std::set<std::pair<Id, std::size_t>> &heldParams = {});
 
     /// Runs a command. One that modifies the model runs in a
     /// transaction: the drawing is solved afterwards, the change is

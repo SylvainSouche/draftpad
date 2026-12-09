@@ -292,7 +292,9 @@ void addFeatureCommands(Registry &r)
                 if (r->id != 0)
                     preferred.push_back(r->id);
             Id id = doc.add(std::move(f));
-            s.solve({}, preferred);
+            const Feature &added = doc.get(id);
+            auto kept = doc.typeOf(added).kept(added, Evaluator(doc));
+            s.solve({}, preferred, {kept.begin(), kept.end()});
             json j = describe(s, doc.get(id));
             j["solve"] = solveSummary(s);
             return j;
@@ -369,7 +371,10 @@ void addFeatureCommands(Registry &r)
             }
             doc.replace(f);
             // @impl 0f87-6b19-659a-5e4b
-            s.solve({f.id}); // the rest follows what was edited
+            // The rest follows what was edited, and an edited constraint
+            // keeps what it does not measure.
+            auto kept = doc.typeOf(f).kept(f, Evaluator(doc));
+            s.solve({f.id}, {}, {kept.begin(), kept.end()});
             json j = describe(s, doc.get(f.id));
             j["solve"] = solveSummary(s);
             return j;

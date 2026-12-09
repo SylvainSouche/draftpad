@@ -32,6 +32,10 @@ struct SolveOptions {
     /// just moved: the rest of the drawing follows it. When holding them
     /// leaves the constraints unsatisfiable, they are released.
     std::set<Id> held;
+    /// Single params held the same way, as (feature, param index): what
+    /// a dimension does not measure, such as the center of a circle
+    /// whose radius is set.
+    std::set<std::pair<Id, std::size_t>> heldParams;
     /// Features that give way first, in order, such as the inputs of a
     /// constraint being created, last-given first. The geometry they are
     /// built on gives way with them.
@@ -73,7 +77,7 @@ public:
 private:
     static bool solveOnce(Document &doc, const SolveOptions &opt,
                           const std::optional<std::set<Id>> &free,
-                          int &iterations);
+                          bool hold, int &iterations);
 };
 
 } // namespace dp
