@@ -23,6 +23,54 @@
     "status": "proposed",
     "type": "nreq"
   },
+  "annot-angle": {
+    "active": true,
+    "id": "0f87-6b19-175b-b6c3",
+    "status": "proposed",
+    "type": "req"
+  },
+  "annot-length": {
+    "active": true,
+    "id": "0f87-6b19-175a-5afa",
+    "status": "proposed",
+    "type": "req"
+  },
+  "annot-text": {
+    "active": true,
+    "id": "0f87-6b19-175b-707a",
+    "status": "proposed",
+    "type": "req"
+  },
+  "annot-xy": {
+    "active": true,
+    "id": "0f87-6b19-175a-4ccc",
+    "status": "proposed",
+    "type": "req"
+  },
+  "annotation-constraint-pairing": {
+    "active": true,
+    "id": "0f87-6b19-175b-65cb",
+    "status": "recorded",
+    "type": "obs"
+  },
+  "annotation-not-constraint": {
+    "active": true,
+    "id": "0f87-6b19-175b-8c8e",
+    "status": "proposed",
+    "type": "nreq"
+  },
+  "annotation-toolbar": {
+    "active": true,
+    "id": "0f87-6b19-175a-b563",
+    "status": "proposed",
+    "type": "req"
+  },
+  "annotations-vs-constraints": {
+    "active": true,
+    "id": "0f87-6b19-175a-9e58",
+    "status": "recorded",
+    "type": "dec"
+  },
   "anon-destroyed-on-edit": {
     "active": true,
     "id": "0687-6b17-c9dd-0b7e",
@@ -224,6 +272,18 @@
   "constraint-display": {
     "active": true,
     "id": "0687-6b17-e630-9ffb",
+    "status": "proposed",
+    "type": "req"
+  },
+  "constraint-flag": {
+    "active": true,
+    "id": "0f87-6b19-175b-1810",
+    "status": "proposed",
+    "type": "req"
+  },
+  "constraint-flag-ui": {
+    "active": true,
+    "id": "0f87-6b19-175b-daaf",
     "status": "proposed",
     "type": "req"
   },
