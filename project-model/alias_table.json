@@ -180,10 +180,22 @@
     "type": "req"
   },
   "build-bmake": {
-    "active": true,
+    "active": false,
     "id": "0f87-6b19-2fad-7349",
+    "status": "superseded",
+    "type": "req"
+  },
+  "build-bmake-it": {
+    "active": true,
+    "id": "0f87-6b19-3001-5237",
     "status": "proposed",
     "type": "req"
+  },
+  "build-is-bmake-it": {
+    "active": true,
+    "id": "0f87-6b19-3000-6b0b",
+    "status": "recorded",
+    "type": "dec"
   },
   "c-angle": {
     "active": true,
@@ -1116,8 +1128,14 @@
     "type": "obs"
   },
   "lang-c-or-cpp-bmake": {
-    "active": true,
+    "active": false,
     "id": "0f87-6b19-2fac-067f",
+    "status": "superseded",
+    "type": "dec"
+  },
+  "lang-c-or-cpp-bmake-it": {
+    "active": true,
+    "id": "0f87-6b19-3001-dfc7",
     "status": "recorded",
     "type": "dec"
   },
