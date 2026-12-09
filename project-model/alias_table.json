@@ -959,6 +959,18 @@
     "status": "recorded",
     "type": "obs"
   },
+  "id-generator": {
+    "active": true,
+    "id": "0f87-6b19-1d82-6165",
+    "status": "proposed",
+    "type": "req"
+  },
+  "id-generator-standard": {
+    "active": true,
+    "id": "0f87-6b19-1d82-7b6b",
+    "status": "recorded",
+    "type": "dec"
+  },
   "id-not-editable": {
     "active": true,
     "id": "0687-6b17-c157-d926",
