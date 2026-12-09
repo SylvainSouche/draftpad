@@ -49,6 +49,13 @@ struct Lease {
     int extensions = 0;  ///< Extensions granted so far.
 };
 
+/// The quantization of input (shift held while creating): a setting of
+/// the running application, not of the drawing.
+struct Quantization {
+    double stepMm = 0;  ///< The base unit in mm; 0 for 1 drawing unit.
+    double angle = 45;  ///< The base angle, in degrees.
+};
+
 /// The lease settings.
 struct LeaseConfig {
     double seconds = 300;  ///< The lease time.
@@ -165,6 +172,8 @@ public:
     void setClock(std::function<double()> clock);
     /// The lease settings.
     LeaseConfig &leaseConfig() { return leaseConfig_; }
+    /// The quantization settings.
+    Quantization &quantization() { return quantization_; }
     /// The lease, if someone holds it.
     const std::optional<Lease> &lease();
     /// Asks for the lease for the current client: granted at once when
@@ -240,6 +249,7 @@ private:
     ClientId nextClient_ = kLocalClient + 1;
     std::function<double()> clock_;
     LeaseConfig leaseConfig_;
+    Quantization quantization_;
     std::optional<Lease> lease_;
     std::deque<Waiting> queue_;
     std::map<ClientId, Branch> branches_;

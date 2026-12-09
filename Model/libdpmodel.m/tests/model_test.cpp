@@ -724,6 +724,43 @@ ATF_TEST_CASE_BODY(lua_macros)
                    "{[\"a b\"] = dp.array{}, c = dp.null}");
 }
 
+ATF_TEST_CASE_WITHOUT_HEAD(input_quantization);
+ATF_TEST_CASE_BODY(input_quantization)
+{
+    auto reg = makeRegistry();
+    Session s(*reg);
+    auto snap = [&](json p) { return s.execute("input.snap", p); };
+    auto near = [](const json &v, double x) {
+        return std::abs(v.get<double>() - x) < 1e-9;
+    };
+    // By default, one drawing unit and 45 degrees.
+    json r = snap({{"at", {1.4, 2.6}}});
+    ATF_REQUIRE(near(r["at"][0], 1) && near(r["at"][1], 3));
+    s.execute("input.setQuantization", {{"step", "5 mm"}});
+    r = snap({{"at", {7, 13}}});
+    ATF_REQUIRE(near(r["at"][0], 5) && near(r["at"][1], 15));
+    // From a previous point: the nearest base angle, a rounded length.
+    r = snap({{"at", {10, 9}}, {"from", {0, 0}}});
+    ATF_REQUIRE(near(r["angle"], 45) && near(r["length"], 15));
+    ATF_REQUIRE(near(r["at"][0], 15 / std::sqrt(2.0)));
+    s.execute("input.setQuantization", {{"angle", 30}});
+    r = snap({{"at", {-10, 1}}, {"from", {0, 0}}});
+    ATF_REQUIRE(near(r["angle"], 180) && near(r["at"][1], 0));
+    // The step follows the drawing unit: 5 mm is 0.5 cm.
+    s.execute("document.setUnit", {{"unit", "cm"}});
+    r = snap({{"at", {0.7, 0.2}}});
+    ATF_REQUIRE(near(r["at"][0], 0.5) && near(r["at"][1], 0));
+    ATF_REQUIRE_EQ(errorCode([&] {
+                       s.execute("input.setQuantization", {{"angle", 0}});
+                   }),
+                   "bad-value");
+    // Nothing is kept in the drawing; a reader may snap too.
+    std::uint64_t v = s.version();
+    ClientId reader = s.connect();
+    s.execute("input.snap", {{"at", {1, 1}}}, reader);
+    ATF_REQUIRE_EQ(s.version(), v);
+}
+
 ATF_INIT_TEST_CASES(tcs)
 {
     ATF_ADD_TEST_CASE(tcs, leases_and_branches);
@@ -731,6 +768,7 @@ ATF_INIT_TEST_CASES(tcs)
     ATF_ADD_TEST_CASE(tcs, local_socket_clients);
     ATF_ADD_TEST_CASE(tcs, lua_scripts);
     ATF_ADD_TEST_CASE(tcs, lua_macros);
+    ATF_ADD_TEST_CASE(tcs, input_quantization);
     ATF_ADD_TEST_CASE(tcs, ids_unique_and_ordered);
     ATF_ADD_TEST_CASE(tcs, units);
     ATF_ADD_TEST_CASE(tcs, document_names_and_refs);

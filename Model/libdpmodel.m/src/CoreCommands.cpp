@@ -625,6 +625,73 @@ void addLeaseCommands(Registry &r)
         [](Session &s, const json &) { return leaseStatus(s); }));
 }
 
+// @impl 0f87-6b19-9fbe-07b0
+/// Input quantization: the GUI asks the core where a shift-held input
+/// lands, so that the snap rules live in one place. Nothing is kept.
+void addInputCommands(Registry &r)
+{
+    r.addCommand(std::make_unique<SimpleCommand>(
+        "input.setQuantization",
+        "Sets the quantization of input: step, the base unit (a length, "
+        "\"5 mm\" or in the drawing unit; 0 for one drawing unit), and "
+        "angle, the base angle in degrees (45 by default)",
+        schema({{"step", kAny}, {"angle", kAny}}), false,
+        [](Session &s, const json &p) {
+            Quantization &q = s.quantization();
+            const std::string &unit = s.document().unit();
+            if (p.contains("step")) {
+                double step =
+                    valueArg(p.at("step"), ValueKind::Length, unit);
+                if (step < 0)
+                    throw Error("bad-value", "the step is not negative");
+                q.stepMm = step * unitInMm(unit);
+            }
+            if (p.contains("angle")) {
+                double a = valueArg(p.at("angle"), ValueKind::Angle, unit);
+                if (a <= 0 || a > 180)
+                    throw Error("bad-value",
+                                "the base angle is in (0, 180]");
+                q.angle = a;
+            }
+            return json{{"step", q.stepMm > 0 ? q.stepMm / unitInMm(unit)
+                                              : 1.0},
+                        {"angle", q.angle}};
+        }));
+    r.addCommand(std::make_unique<SimpleCommand>(
+        "input.snap",
+        "Where a quantized input lands: at rounded to the grid of the "
+        "base unit; or, from a previous point, along the nearest multiple "
+        "of the base angle, its length rounded to the base unit",
+        schema({{"at", kAny}, {"from", kAny}}, {"at"}), false,
+        [](Session &s, const json &p) {
+            const Quantization &q = s.quantization();
+            const std::string &unit = s.document().unit();
+            double step = q.stepMm > 0 ? q.stepMm / unitInMm(unit) : 1.0;
+            auto position = [&](const json &a) {
+                if (!a.is_array() || a.size() != 2)
+                    throw Error("bad-params", "a position is [x, y]");
+                return Vec2{valueArg(a[0], ValueKind::Length, unit),
+                            valueArg(a[1], ValueKind::Length, unit)};
+            };
+            auto round = [&](double v) {
+                return std::round(v / step) * step;
+            };
+            Vec2 at = position(required(p, "at"));
+            if (!p.contains("from"))
+                return json{{"at", {round(at.x), round(at.y)}}};
+            Vec2 from = position(p.at("from")), d = at - from;
+            double deg = toDegrees(std::atan2(d.y, d.x));
+            double snapped = std::round(deg / q.angle) * q.angle;
+            Vec2 u{std::cos(toRadians(snapped)),
+                   std::sin(toRadians(snapped))};
+            double length = std::max(0.0, round(d.dot(u)));
+            Vec2 end = from + u * length;
+            return json{{"at", {end.x, end.y}},
+                        {"angle", std::fmod(snapped + 360, 360)},
+                        {"length", length}};
+        }));
+}
+
 // @impl 0f87-6b19-993d-5d2a
 void addScriptCommands(Registry &r)
 {
@@ -670,6 +737,7 @@ void addScriptCommands(Registry &r)
 void registerCoreCommands(Registry &registry)
 {
     addScriptCommands(registry);
+    addInputCommands(registry);
     addLeaseCommands(registry);
     addDocumentCommands(registry);
     addEditCommands(registry);
