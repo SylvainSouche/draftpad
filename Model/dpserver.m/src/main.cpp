@@ -2,11 +2,13 @@
 // MCP, on stdin and stdout, one message per line; diagnostics go to
 // stderr. An MCP client starts it as a subprocess. With --listen or
 // --socket it also serves other local clients of the same user on a
-// Unix domain socket, each with its own lease and branch.
+// Unix domain socket, each with its own lease and branch. With --run it
+// runs a Lua script on the drawing instead, headless, and exits.
 //
 // Usage: dpserver [--plugins DIR]... [--no-default-plugins]
 //                 [--listen | --socket PATH] [--no-stdio]
-//                 [--lease-seconds S] [--lease-extensions N] [FILE]
+//                 [--lease-seconds S] [--lease-extensions N]
+//                 [--run SCRIPT.lua] [FILE]
 #include <dp/Error.h>
 #include <dp/LocalServer.h>
 #include <dp/Plugin.h>
@@ -16,7 +18,9 @@
 
 #include <csignal>
 #include <cstdlib>
+#include <fstream>
 #include <optional>
+#include <sstream>
 #include <filesystem>
 #include <iostream>
 #include <string>
@@ -53,7 +57,8 @@ void usage()
                  "[--no-default-plugins]\n"
                  "                [--listen | --socket PATH] [--no-stdio]\n"
                  "                [--lease-seconds S] "
-                 "[--lease-extensions N] [FILE]\n";
+                 "[--lease-extensions N]\n"
+                 "                [--run SCRIPT.lua] [FILE]\n";
 }
 
 dp::LocalServer *running = nullptr;
@@ -76,6 +81,7 @@ int main(int argc, char **argv)
     bool listen = false, stdio = true;
     std::optional<double> leaseSeconds;
     std::optional<int> leaseExtensions;
+    std::string script;
     for (int i = 1; i < argc; ++i) {
         std::string a = argv[i];
         if (a == "--plugins" && i + 1 < argc)
@@ -84,6 +90,8 @@ int main(int argc, char **argv)
             socketPath = argv[++i];
         else if (a == "--listen")
             listen = true;
+        else if (a == "--run" && i + 1 < argc)
+            script = argv[++i];
         else if (a == "--no-stdio")
             stdio = false;
         else if (a == "--lease-seconds" && i + 1 < argc)
@@ -142,6 +150,31 @@ int main(int argc, char **argv)
             std::cerr << "dpserver: " << e.what() << "\n";
             return 1;
         }
+    }
+    // @impl 0f87-6b19-993d-5d2a
+    if (!script.empty()) {
+        // A headless script holds the first-class lease: it works on
+        // the main branch, and saves through dp.document.save.
+        std::ifstream in(script);
+        if (!in) {
+            std::cerr << "dpserver: cannot read " << script << "\n";
+            return 1;
+        }
+        std::stringstream code;
+        code << in.rdbuf();
+        try {
+            nlohmann::json r = session.execute(
+                "script.run", {{"code", code.str()},
+                               {"name", fs::path(script).filename()}});
+            std::cout << r["output"].get<std::string>();
+            if (!r["result"].is_null())
+                std::cout << r["result"].dump() << "\n";
+        } catch (const dp::Error &e) {
+            std::cerr << "dpserver: " << script << ": " << e.code()
+                      << ": " << e.what() << "\n";
+            return 1;
+        }
+        return 0;
     }
     if (!listen && !socketPath) {
         if (!stdio) {

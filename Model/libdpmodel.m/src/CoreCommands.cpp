@@ -6,6 +6,7 @@
 #include <dp/Evaluator.h>
 #include <dp/Registry.h>
 #include <dp/Serializer.h>
+#include <dp/Script.h>
 #include <dp/Session.h>
 
 #include <set>
@@ -544,8 +545,51 @@ void addLeaseCommands(Registry &r)
         [](Session &s, const json &) { return leaseStatus(s); }));
 }
 
+// @impl 0f87-6b19-993d-5d2a
+void addScriptCommands(Registry &r)
+{
+    r.addCommand(std::make_unique<SimpleCommand>(
+        "script.run",
+        "Runs a Lua script, sandboxed, as one undoable change: dp.<group>."
+        "<command>{params} or dp.call(name, params) runs a command; a "
+        "failing script changes nothing",
+        schema({{"code", kString}, {"name", kString}}, {"code"}), true,
+        [](Session &s, const json &p) {
+            return ScriptEngine(s).run(required(p, "code"),
+                                       p.value("name", "script"));
+        }));
+    r.addCommand(std::make_unique<SimpleCommand>(
+        "script.query",
+        "Runs a Lua script that only reads the drawing; no lease needed",
+        schema({{"code", kString}, {"name", kString}}, {"code"}), false,
+        [](Session &s, const json &p) {
+            struct ReadOnly {
+                Session &s;
+                ~ReadOnly() { s.setReadOnly(false); }
+            } guard{s};
+            s.setReadOnly(true);
+            return ScriptEngine(s).run(required(p, "code"),
+                                       p.value("name", "query"));
+        }));
+    r.addCommand(std::make_unique<SimpleCommand>(
+        "macro.start",
+        "Starts recording this client's changes as a Lua macro",
+        schema(json::object()), false, [](Session &s, const json &) {
+            s.startMacro();
+            return json::object();
+        }));
+    r.addCommand(std::make_unique<SimpleCommand>(
+        "macro.stop",
+        "Stops recording and returns the macro, a Lua script that "
+        "script.run replays",
+        schema(json::object()), false, [](Session &s, const json &) {
+            return json{{"script", s.stopMacro()}};
+        }));
+}
+
 void registerCoreCommands(Registry &registry)
 {
+    addScriptCommands(registry);
     addLeaseCommands(registry);
     addDocumentCommands(registry);
     addEditCommands(registry);

@@ -1,6 +1,7 @@
 #include <dp/Command.h>
 #include <dp/Error.h>
 #include <dp/Registry.h>
+#include <dp/Script.h>
 #include <dp/Session.h>
 
 #include <algorithm>
@@ -92,6 +93,7 @@ std::vector<nlohmann::json> Session::takeNotifications(ClientId client)
 void Session::disconnect(ClientId client)
 {
     expire();
+    macros_.erase(client);
     std::erase_if(queue_,
                   [&](const Waiting &w) { return w.client == client; });
     branches_.erase(client);
@@ -342,6 +344,59 @@ void Session::resetDrawing()
     changedMain();
 }
 
+// @impl 0f87-6b19-993d-5d2a
+// A command a script runs: part of the script's one transaction, so it
+// is not recorded on its own, and the history and leases stay out of
+// reach.
+nlohmann::json Session::nestedCommand(const Command &command,
+                                      const nlohmann::json &p)
+{
+    const std::string name = command.name();
+    for (const char *outside : {"lease.", "script.", "macro."})
+        if (name.rfind(outside, 0) == 0)
+            throw Error("not-in-script", name + " does not run inside a "
+                                                "script");
+    if (!command.changesDrawing())
+        return command.run(*this, p);
+    if (readOnly_)
+        throw Error("read-only-script", "this script may only read");
+    if (!command.modifiesModel())
+        throw Error("not-in-script", name + " does not run inside a "
+                                            "script");
+    Document &doc = document();
+    Snapshot before = Snapshot::of(doc);
+    bool solvedBefore = solved_;
+    try {
+        solved_ = false;
+        nlohmann::json result = command.run(*this, p);
+        if (!solved_)
+            solve();
+        solved_ = solvedBefore || solved_;
+        auto macro = macros_.find(current_);
+        if (macro != macros_.end())
+            macro->second.push_back(luaCall(name, p));
+        return result;
+    } catch (...) {
+        Operation::between({}, before, Snapshot::of(doc)).apply(doc, false);
+        solved_ = solvedBefore;
+        throw;
+    }
+}
+
+void Session::startMacro() { macros_[current_].clear(); }
+
+std::string Session::stopMacro()
+{
+    auto it = macros_.find(current_);
+    if (it == macros_.end())
+        throw Error("not-recording", "no macro is being recorded");
+    std::string script;
+    for (const std::string &line : it->second)
+        script += line + "\n";
+    macros_.erase(it);
+    return script;
+}
+
 // @impl 0f87-6b19-659a-1f4f
 nlohmann::json Session::execute(const std::string &name,
                                 const nlohmann::json &params,
@@ -356,9 +411,17 @@ nlohmann::json Session::execute(const std::string &name,
         throw Error("bad-params", "parameters must be an object");
     struct Current {
         ClientId &slot, saved;
-        ~Current() { slot = saved; }
-    } restore{current_, current_};
+        int &depth;
+        ~Current()
+        {
+            slot = saved;
+            --depth;
+        }
+    } restore{current_, current_, depth_};
+    bool nested = depth_++ > 0;
     current_ = client;
+    if (nested)
+        return nestedCommand(*command, p);
     expire();
     if (!command->changesDrawing())
         return command->run(*this, p);
@@ -373,12 +436,20 @@ nlohmann::json Session::execute(const std::string &name,
     }
     if (lease_->scope == LeaseScope::Gui)
         throw Error("no-lease", "the lease does not cover the model");
-    if (!command->modifiesModel())
-        return command->run(*this, p);
+    if (!command->modifiesModel()) {
+        nlohmann::json result = command->run(*this, p);
+        auto macro = macros_.find(client);
+        if (macro != macros_.end())
+            macro->second.push_back(luaCall(name, p));
+        return result;
+    }
 
     Document &doc = document();
     Snapshot before = Snapshot::of(doc);
     nlohmann::json result;
+    auto recording = macros_.find(client);
+    std::size_t recorded =
+        recording == macros_.end() ? 0 : recording->second.size();
     try {
         solved_ = false;
         result = command->run(*this, p);
@@ -386,8 +457,15 @@ nlohmann::json Session::execute(const std::string &name,
             solve();
     } catch (...) {
         Operation::between({}, before, Snapshot::of(doc)).apply(doc, false);
+        if (recording != macros_.end()) // what a failed script did
+            recording->second.resize(recorded);
         throw;
     }
+    // @impl 0f87-6b19-993d-5d2a
+    // A macro records what a script did, not the script.
+    auto macro = macros_.find(client);
+    if (macro != macros_.end() && name.rfind("script.", 0) != 0)
+        macro->second.push_back(luaCall(name, p));
     Operation op = Operation::between(name, before, Snapshot::of(doc));
     if (op.empty())
         return result;

@@ -10,6 +10,7 @@
 #include <dp/LocalServer.h>
 #include <dp/Plugin.h>
 #include <dp/Registry.h>
+#include <dp/Script.h>
 #include <dp/RpcServer.h>
 #include <dp/Serializer.h>
 #include <dp/Session.h>
@@ -623,11 +624,113 @@ ATF_TEST_CASE_BODY(local_socket_clients)
     rmdir(wide);
 }
 
+ATF_TEST_CASE_WITHOUT_HEAD(lua_scripts);
+ATF_TEST_CASE_BODY(lua_scripts)
+{
+    auto reg = makeRegistry();
+    Session s(*reg);
+    auto script = [&](const std::string &code) {
+        return s.execute("script.run", {{"code", code}});
+    };
+    auto code = [&](const char *cmd, const std::string &lua) {
+        return errorCode([&] { s.execute(cmd, {{"code", lua}}); });
+    };
+    // Commands as functions; results as tables; print to the output.
+    json r = script(R"(
+        for i = 1, 3 do dp.feature.create{type = "pt", params = {i, 0}} end
+        local p = dp.feature.get{id = "Pt2"}
+        print("x", p.params[1])
+        return p.name, #dp.feature.list{}
+    )");
+    ATF_REQUIRE(r["result"] == json::array({"Pt2", 3}));
+    ATF_REQUIRE_EQ(r["output"], "x\t2.0\n");
+    // The whole script is one step to undo.
+    s.execute("edit.undo", nullptr);
+    ATF_REQUIRE(s.document().features().empty());
+    s.execute("edit.redo", nullptr);
+    // A failing command raises an error a script can catch...
+    r = script(R"(
+        local ok, e = pcall(dp.feature.get, {id = "Nope"})
+        return ok, e.code
+    )");
+    ATF_REQUIRE(r["result"] == json::array({false, "unknown-feature"}));
+    // ...and an uncaught one undoes everything the script did.
+    ATF_REQUIRE_EQ(code("script.run", R"(
+        dp.feature.create{type = "pt"}
+        dp.feature.get{id = "Nope"}
+    )"), "unknown-feature");
+    ATF_REQUIRE_EQ(s.document().features().size(), 3u);
+    ATF_REQUIRE_EQ(code("script.run", "error('boom')"), "script-error");
+    // The sandbox: no files, no OS, no loading code.
+    ATF_REQUIRE_EQ(code("script.run", "return io.open('/etc/passwd')"),
+                   "script-error");
+    ATF_REQUIRE_EQ(code("script.run", "return os.execute('true')"),
+                   "script-error");
+    ATF_REQUIRE_EQ(code("script.run", "return load('return 1')()"),
+                   "script-error");
+    ATF_REQUIRE_EQ(code("script.run", "return require('os')"),
+                   "script-error");
+    // Limits on time and memory.
+    ATF_REQUIRE_EQ(code("script.run", "while true do end"), "script-limit");
+    ATF_REQUIRE_EQ(code("script.run",
+                        "local t = {} for i = 1, 1e9 do t[i] = i end"),
+                   "script-limit");
+    // History and leases stay outside scripts; a query only reads.
+    ATF_REQUIRE_EQ(code("script.run", "dp.edit.undo()"), "not-in-script");
+    ATF_REQUIRE_EQ(code("script.run", "dp.lease.release()"),
+                   "not-in-script");
+    r = s.execute("script.query",
+                  {{"code", "return #dp.feature.list{}"}});
+    ATF_REQUIRE_EQ(r["result"], 3);
+    ATF_REQUIRE_EQ(code("script.query", "dp.feature.create{type = 'pt'}"),
+                   "read-only-script");
+    // JSON null and empty arrays survive the trip.
+    r = script("return {a = dp.null, b = dp.array{}, c = {}}");
+    ATF_REQUIRE(r["result"] == json({{"a", nullptr},
+                                     {"b", json::array()},
+                                     {"c", json::object()}}));
+}
+
+ATF_TEST_CASE_WITHOUT_HEAD(lua_macros);
+ATF_TEST_CASE_BODY(lua_macros)
+{
+    auto reg = makeRegistry();
+    Session s(*reg);
+    s.execute("macro.start", nullptr);
+    s.execute("feature.create",
+              {{"type", "pt"}, {"name", "A"}, {"params", {1, 2}}});
+    s.execute("feature.set", {{"id", "A"}, {"params", {3, "1 cm"}}});
+    s.execute("script.run",
+              {{"code", "dp.feature.create{type = 'pt', name = 'B'}"}});
+    ATF_REQUIRE_EQ(errorCode([&] {
+                       s.execute("script.run",
+                                 {{"code", "dp.feature.create{type='pt'}"
+                                           " error('no')"}});
+                   }),
+                   "script-error");
+    s.execute("document.info", nullptr); // reading is not recorded
+    std::string macro = s.execute("macro.stop", nullptr)["script"];
+    ATF_REQUIRE_EQ(macro,
+                   "dp.feature.create{name = \"A\", params = {1, 2}, "
+                   "type = \"pt\"}\n"
+                   "dp.feature.set{id = \"A\", params = {3, \"1 cm\"}}\n"
+                   "dp.feature.create{name = \"B\", type = \"pt\"}\n");
+    // Replayed on a new drawing, it does the same.
+    Session other(*reg);
+    other.execute("script.run", {{"code", macro}});
+    ATF_REQUIRE_EQ(other.document().findByName("A")->params[1], 10.0);
+    ATF_REQUIRE(other.document().findByName("B"));
+    ATF_REQUIRE_EQ(luaLiteral(json::parse(R"({"a b": [], "c": null})")),
+                   "{[\"a b\"] = dp.array{}, c = dp.null}");
+}
+
 ATF_INIT_TEST_CASES(tcs)
 {
     ATF_ADD_TEST_CASE(tcs, leases_and_branches);
     ATF_ADD_TEST_CASE(tcs, rpc_clients);
     ATF_ADD_TEST_CASE(tcs, local_socket_clients);
+    ATF_ADD_TEST_CASE(tcs, lua_scripts);
+    ATF_ADD_TEST_CASE(tcs, lua_macros);
     ATF_ADD_TEST_CASE(tcs, ids_unique_and_ordered);
     ATF_ADD_TEST_CASE(tcs, units);
     ATF_ADD_TEST_CASE(tcs, document_names_and_refs);

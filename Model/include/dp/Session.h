@@ -21,6 +21,7 @@
 
 namespace dp {
 
+class Command;
 class Registry;
 
 /// A client of a session: the GUI, a script, an agent, one per
@@ -142,6 +143,18 @@ public:
     /// other client when the main branch changes.
     std::vector<nlohmann::json> takeNotifications(ClientId client);
 
+    /// @name Scripts and macros
+    /// @{
+    /// Whether commands run from a script may only read: set while a
+    /// script.query runs.
+    void setReadOnly(bool readOnly) { readOnly_ = readOnly; }
+    /// Starts recording the current client's changes as a Lua macro.
+    void startMacro();
+    /// Stops recording and returns the macro.
+    /// @throws dp::Error "not-recording"
+    std::string stopMacro();
+    /// @}
+
     /// Lets time pass: expires a lease that ran out. A server calls it
     /// between requests.
     void tick() { expire(); }
@@ -204,6 +217,8 @@ private:
     };
 
     Branch *ownBranch();
+    nlohmann::json nestedCommand(const Command &command,
+                                 const nlohmann::json &params);
     void expire();
     void grant(ClientId client, LeaseClass kind, LeaseScope scope);
     void grantNext();
@@ -229,6 +244,9 @@ private:
     std::deque<Waiting> queue_;
     std::map<ClientId, Branch> branches_;
     std::map<ClientId, std::vector<nlohmann::json>> outbox_;
+    int depth_ = 0;       // commands running, one inside another
+    bool readOnly_ = false;
+    std::map<ClientId, std::vector<std::string>> macros_;
 };
 
 /// The JSON form of a solve report.

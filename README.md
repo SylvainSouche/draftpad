@@ -45,3 +45,17 @@ at once); `lease.request {"class":"servant"}` gives a private branch,
 published by `lease.commit`. Clients are notified with `lease.granted`,
 `lease.expired` and `drawing.changed`. `--lease-seconds` and
 `--lease-extensions` set the lease; `--no-stdio` serves the socket only.
+
+### Lua
+
+`script.run {"code": "..."}` runs a sandboxed Lua 5.4 script as one
+undoable change (`script.query` only reads); commands are functions:
+
+```lua
+local r = dp.geometry.polyline{start = {0, 0}, close = true,
+  elements = {{to = {20, 0}}, {to = {20, 20}}, {to = {0, 20}}}}
+dp.document.save{path = "square.json"}
+```
+
+`dpserver --run SCRIPT.lua [FILE]` runs one headless. `macro.start` and
+`macro.stop` record a client's changes as such a script.

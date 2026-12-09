@@ -1703,6 +1703,12 @@
     "status": "verified",
     "type": "impl"
   },
+  "impl-lua": {
+    "active": true,
+    "id": "0f87-6b19-993d-5d2a",
+    "status": "verified",
+    "type": "impl"
+  },
   "impl-plugin-loader": {
     "active": true,
     "id": "0f87-6b19-659a-cacf",
@@ -1985,6 +1991,18 @@
     "status": "proposed",
     "type": "req"
   },
+  "lua-api-shape": {
+    "active": true,
+    "id": "0f87-6b19-993d-9337",
+    "status": "proposed",
+    "type": "ai"
+  },
+  "lua-gaps": {
+    "active": true,
+    "id": "0f87-6b19-993d-ab09",
+    "status": "recorded",
+    "type": "obs"
+  },
   "lua-internal-python-external": {
     "active": true,
     "id": "0f87-6b19-3654-df8b",
@@ -2002,6 +2020,12 @@
     "id": "0f87-6b19-3654-5e96",
     "status": "proposed",
     "type": "req"
+  },
+  "macro-recording-shape": {
+    "active": true,
+    "id": "0f87-6b19-993d-9661",
+    "status": "proposed",
+    "type": "ai"
   },
   "max-80-columns": {
     "active": true,
