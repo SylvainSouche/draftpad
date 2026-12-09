@@ -695,6 +695,12 @@
     "status": "proposed",
     "type": "nreq"
   },
+  "edit-cut-paste-no-offset": {
+    "active": true,
+    "id": "0f87-6b19-2f8d-62d4",
+    "status": "recorded",
+    "type": "dec"
+  },
   "empty-click-anonymous-point": {
     "active": true,
     "id": "0f87-6b18-4a5e-5ebf",
@@ -1158,8 +1164,14 @@
     "type": "req"
   },
   "menu-edit": {
-    "active": true,
+    "active": false,
     "id": "0f87-6b19-2f2e-c8ee",
+    "status": "superseded",
+    "type": "req"
+  },
+  "menu-edit-v2": {
+    "active": true,
+    "id": "0f87-6b19-2f8d-f217",
     "status": "proposed",
     "type": "req"
   },
@@ -1254,8 +1266,14 @@
     "type": "req"
   },
   "paste-behaviour": {
-    "active": true,
+    "active": false,
     "id": "0f87-6b19-2f76-7e41",
+    "status": "superseded",
+    "type": "req"
+  },
+  "paste-behaviour-v2": {
+    "active": true,
+    "id": "0f87-6b19-2f8d-5284",
     "status": "proposed",
     "type": "req"
   },
@@ -1266,8 +1284,14 @@
     "type": "obs"
   },
   "paste-like-duplicate": {
-    "active": true,
+    "active": false,
     "id": "0f87-6b19-2f76-6530",
+    "status": "superseded",
+    "type": "dec"
+  },
+  "paste-no-offset": {
+    "active": true,
+    "id": "0f87-6b19-2f8d-11f9",
     "status": "recorded",
     "type": "dec"
   },
