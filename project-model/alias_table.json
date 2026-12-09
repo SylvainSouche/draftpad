@@ -197,6 +197,12 @@
     "status": "recorded",
     "type": "dec"
   },
+  "build-qt-codegen": {
+    "active": true,
+    "id": "0f87-6b19-308e-2d86",
+    "status": "proposed",
+    "type": "req"
+  },
   "c-angle": {
     "active": true,
     "id": "0687-6b17-c4a8-c549",
@@ -948,10 +954,16 @@
     "type": "cand"
   },
   "gui-imgui": {
-    "active": true,
+    "active": false,
     "id": "0f87-6b19-3008-ed80",
-    "status": "open",
+    "status": "rejected",
     "type": "cand"
+  },
+  "gui-is-qt6": {
+    "active": true,
+    "id": "0f87-6b19-308d-45f8",
+    "status": "recorded",
+    "type": "dec"
   },
   "gui-layer-on-all-platforms": {
     "active": true,
@@ -968,7 +980,7 @@
   "gui-qt": {
     "active": true,
     "id": "0f87-6b19-3008-a03a",
-    "status": "open",
+    "status": "accepted",
     "type": "cand"
   },
   "gui-qt-or-imgui-cpp": {
@@ -976,6 +988,12 @@
     "id": "0f87-6b19-306b-068c",
     "status": "recorded",
     "type": "dec"
+  },
+  "gui-qt6": {
+    "active": true,
+    "id": "0f87-6b19-308d-9d91",
+    "status": "proposed",
+    "type": "req"
   },
   "gui-wx": {
     "active": false,
@@ -1824,15 +1842,15 @@
     "type": "uc"
   },
   "ui-light-graphics": {
-    "active": true,
+    "active": false,
     "id": "0687-6b16-c858-2122",
-    "status": "open",
+    "status": "rejected",
     "type": "cand"
   },
   "ui-pro-toolkit": {
     "active": true,
     "id": "0687-6b16-c858-3e47",
-    "status": "open",
+    "status": "accepted",
     "type": "cand"
   },
   "unit-choice": {
