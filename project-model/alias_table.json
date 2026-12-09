@@ -1134,15 +1134,15 @@
     "type": "req"
   },
   "polyline-as-group": {
-    "active": true,
+    "active": false,
     "id": "0f87-6b19-2239-d297",
-    "status": "open",
+    "status": "rejected",
     "type": "cand"
   },
   "polyline-as-segments": {
     "active": true,
     "id": "0f87-6b19-2239-37b9",
-    "status": "open",
+    "status": "accepted",
     "type": "cand"
   },
   "polyline-drag-arc": {
@@ -1169,6 +1169,24 @@
     "status": "proposed",
     "type": "req"
   },
+  "polyline-is-segments": {
+    "active": true,
+    "id": "0f87-6b19-228d-0024",
+    "status": "recorded",
+    "type": "dec"
+  },
+  "polyline-not-immutable": {
+    "active": true,
+    "id": "0f87-6b19-228d-4619",
+    "status": "proposed",
+    "type": "nreq"
+  },
+  "polyline-pieces-ordinary": {
+    "active": true,
+    "id": "0f87-6b19-228d-4aa4",
+    "status": "proposed",
+    "type": "req"
+  },
   "polyline-segments": {
     "active": true,
     "id": "0f87-6b19-1d7e-9132",
@@ -1178,8 +1196,20 @@
   "polyline-segments-recommended": {
     "active": true,
     "id": "0f87-6b19-2239-7d3a",
-    "status": "proposed",
+    "status": "accepted",
     "type": "ai"
+  },
+  "polyline-selection-group": {
+    "active": true,
+    "id": "0f87-6b19-228d-4b84",
+    "status": "proposed",
+    "type": "req"
+  },
+  "polyline-shared-ends": {
+    "active": true,
+    "id": "0f87-6b19-228d-9253",
+    "status": "proposed",
+    "type": "req"
   },
   "polyline-structure-open": {
     "active": true,
