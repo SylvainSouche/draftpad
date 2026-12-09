@@ -485,6 +485,12 @@
     "status": "proposed",
     "type": "req"
   },
+  "copy-paste-semantics": {
+    "active": true,
+    "id": "0f87-6b19-2f2e-5009",
+    "status": "recorded",
+    "type": "obs"
+  },
   "creation-mode-dropdown": {
     "active": true,
     "id": "0687-6b17-c156-c522",
@@ -1133,6 +1139,48 @@
     "status": "proposed",
     "type": "req"
   },
+  "menu-annotations": {
+    "active": true,
+    "id": "0f87-6b19-2f2e-0512",
+    "status": "proposed",
+    "type": "req"
+  },
+  "menu-bar": {
+    "active": true,
+    "id": "0f87-6b19-2f2e-b602",
+    "status": "proposed",
+    "type": "req"
+  },
+  "menu-constraints": {
+    "active": true,
+    "id": "0f87-6b19-2f2e-0150",
+    "status": "proposed",
+    "type": "req"
+  },
+  "menu-edit": {
+    "active": true,
+    "id": "0f87-6b19-2f2e-c8ee",
+    "status": "proposed",
+    "type": "req"
+  },
+  "menu-file": {
+    "active": true,
+    "id": "0f87-6b19-2f2e-351c",
+    "status": "proposed",
+    "type": "req"
+  },
+  "menu-geometry": {
+    "active": true,
+    "id": "0f87-6b19-2f2e-fe38",
+    "status": "proposed",
+    "type": "req"
+  },
+  "menu-view": {
+    "active": true,
+    "id": "0f87-6b19-2f2e-3f46",
+    "status": "proposed",
+    "type": "req"
+  },
   "mode-switching": {
     "active": true,
     "id": "0687-6b17-c156-3108",
@@ -1395,6 +1443,12 @@
     "active": true,
     "id": "0687-6b16-cc5f-e8b7",
     "status": "proposed",
+    "type": "req"
+  },
+  "print-deferred": {
+    "active": true,
+    "id": "0f87-6b19-2f2e-0e6c",
+    "status": "deferred",
     "type": "req"
   },
   "quantization-mode": {
@@ -1712,6 +1766,12 @@
   "view-anchor": {
     "active": true,
     "id": "0687-6b17-c156-2461",
+    "status": "proposed",
+    "type": "req"
+  },
+  "view-history": {
+    "active": true,
+    "id": "0f87-6b19-2f2e-5fe0",
     "status": "proposed",
     "type": "req"
   },
