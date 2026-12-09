@@ -161,6 +161,12 @@
     "status": "recorded",
     "type": "obs"
   },
+  "arc-feature": {
+    "active": true,
+    "id": "0f87-6b19-320e-6add",
+    "status": "proposed",
+    "type": "req"
+  },
   "arc-length-parameter": {
     "active": true,
     "id": "0f87-6b19-1b02-ddd5",
@@ -365,23 +371,47 @@
     "status": "proposed",
     "type": "req"
   },
+  "circle-arc-distinct": {
+    "active": true,
+    "id": "0f87-6b19-320e-ca61",
+    "status": "recorded",
+    "type": "dec"
+  },
   "circle-center-vertex": {
     "active": true,
     "id": "0f87-6b19-19ec-9962",
     "status": "proposed",
     "type": "req"
   },
+  "circle-cut-gives-arcs": {
+    "active": true,
+    "id": "0f87-6b19-320e-c4a3",
+    "status": "proposed",
+    "type": "req"
+  },
   "circle-distinct-from-arc": {
     "active": true,
     "id": "0f87-6b19-31ed-5858",
-    "status": "proposed",
+    "status": "accepted",
     "type": "ai"
+  },
+  "circle-feature": {
+    "active": true,
+    "id": "0f87-6b19-320e-fdbf",
+    "status": "proposed",
+    "type": "req"
   },
   "circle-vs-arc-open": {
     "active": true,
     "id": "0f87-6b19-31ed-7355",
     "status": "recorded",
     "type": "obs"
+  },
+  "circular-geometry-shared": {
+    "active": true,
+    "id": "0f87-6b19-320e-7795",
+    "status": "proposed",
+    "type": "req"
   },
   "command-consumes-selection": {
     "active": true,
@@ -1312,6 +1342,12 @@
     "id": "0f87-6b19-2dc1-24b8",
     "status": "recorded",
     "type": "dec"
+  },
+  "no-auto-arc-to-circle": {
+    "active": true,
+    "id": "0f87-6b19-320e-7b7a",
+    "status": "proposed",
+    "type": "nreq"
   },
   "no-curvature-continuity": {
     "active": true,
