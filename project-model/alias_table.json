@@ -2375,6 +2375,18 @@
     "status": "proposed",
     "type": "req"
   },
+  "solver-in-core": {
+    "active": true,
+    "id": "0f87-6b19-4377-c8dd",
+    "status": "proposed",
+    "type": "req"
+  },
+  "solver-in-core-dec": {
+    "active": true,
+    "id": "0f87-6b19-4376-0eab",
+    "status": "recorded",
+    "type": "dec"
+  },
   "split-at-clicked-locations": {
     "active": true,
     "id": "0f87-6b18-81d4-c34a",
