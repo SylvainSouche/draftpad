@@ -851,6 +851,12 @@
     "status": "recorded",
     "type": "dec"
   },
+  "edit-lease": {
+    "active": true,
+    "id": "0f87-6b19-3903-586c",
+    "status": "proposed",
+    "type": "req"
+  },
   "embedded-language-open": {
     "active": true,
     "id": "0f87-6b19-35ff-2616",
@@ -1391,6 +1397,24 @@
     "status": "recorded",
     "type": "dec"
   },
+  "lease-commit": {
+    "active": true,
+    "id": "0f87-6b19-3903-9a3e",
+    "status": "proposed",
+    "type": "req"
+  },
+  "lease-details-open": {
+    "active": true,
+    "id": "0f87-6b19-3903-5f89",
+    "status": "recorded",
+    "type": "obs"
+  },
+  "lease-extension": {
+    "active": true,
+    "id": "0f87-6b19-3903-600c",
+    "status": "proposed",
+    "type": "req"
+  },
   "line-params": {
     "active": true,
     "id": "0687-6b17-c156-9c43",
@@ -1496,6 +1520,12 @@
   "motivation-captured": {
     "active": true,
     "id": "0f87-6b18-4671-5876",
+    "status": "recorded",
+    "type": "dec"
+  },
+  "multi-client-lease": {
+    "active": true,
+    "id": "0f87-6b19-3903-80b7",
     "status": "recorded",
     "type": "dec"
   },
