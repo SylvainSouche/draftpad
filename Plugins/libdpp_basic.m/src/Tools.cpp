@@ -4,24 +4,33 @@
 
 #include <dp/Registry.h>
 
+#include <string>
+#include <vector>
+
 namespace dp::basic {
 
 namespace {
 
 using json = nlohmann::json;
 
-json form(json inputs, const char *type, json props = json::object())
+// Typed parameters, not json: a braced list of one element passed as
+// json is an array with some compilers and the element itself with
+// others (FreeBSD's clang 19).
+using Inputs = std::vector<std::string>;
+
+json form(Inputs inputs, const char *type, json props = json::object())
 {
-    return {{"inputs", std::move(inputs)}, {"type", type},
+    return {{"inputs", json(std::move(inputs))}, {"type", type},
             {"props", std::move(props)}};
 }
 
 json tool(const char *name, const char *label, const char *group,
-          const char *description, json forms, bool leader = false)
+          const char *description, std::vector<json> forms,
+          bool leader = false)
 {
     return {{"name", name},         {"label", label},
             {"group", group},       {"description", description},
-            {"forms", std::move(forms)}, {"leader", leader},
+            {"forms", json(std::move(forms))}, {"leader", leader},
             {"text", false}};
 }
 
@@ -31,7 +40,7 @@ json tool(const char *name, const char *label, const char *group,
 void registerTools(Registry &r)
 {
     const json on = {{"constraint", true}}, off = {{"constraint", false}};
-    const json pp = {"point", "point"};
+    const Inputs pp = {"point", "point"};
     // The constraint toolbar.
     r.addTool(tool("coincident", "Coincidence", "constraint",
                    "Two points at one place, or a point on a curve",
@@ -113,7 +122,7 @@ void registerTools(Registry &r)
     json text = tool("text", "Text", "annotation",
                      "A text, free where clicked, or with a leader to the "
                      "feature clicked first",
-                     {form(json::array(), "text"),
+                     {form(Inputs{}, "text"),
                       form({"feature"}, "text")});
     text["text"] = true;
     r.addTool(text);

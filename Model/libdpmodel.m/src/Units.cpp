@@ -3,6 +3,8 @@
 
 #include <cctype>
 #include <charconv>
+#include <locale>
+#include <sstream>
 #include <string>
 
 namespace dp {
@@ -37,6 +39,50 @@ std::string_view trim(std::string_view s)
     return s;
 }
 
+/// Reads the number at the start of s, in the C locale whatever the
+/// process's is (Qt sets the user's); end is where it stops. Returns
+/// false when s does not start with one.
+bool readNumber(std::string_view s, double &value, std::size_t &end)
+{
+#if defined(__cpp_lib_to_chars) && __cpp_lib_to_chars >= 201611L
+    auto [p, ec] = std::from_chars(s.data(), s.data() + s.size(), value);
+    end = static_cast<std::size_t>(p - s.data());
+    return ec == std::errc();
+#else
+    // No floating-point from_chars (libc++ before 20): find the
+    // number's extent, then read only that, so no letter of the unit
+    // reaches the stream.
+    auto digits = [&](std::size_t &i) {
+        std::size_t from = i;
+        while (i < s.size() && std::isdigit(static_cast<unsigned char>(s[i])))
+            ++i;
+        return i - from;
+    };
+    std::size_t i = 0;
+    if (i < s.size() && s[i] == '-')
+        ++i;
+    std::size_t n = digits(i);
+    if (i < s.size() && s[i] == '.') {
+        ++i;
+        n += digits(i);
+    }
+    if (n == 0)
+        return false;
+    if (i < s.size() && (s[i] == 'e' || s[i] == 'E')) {
+        std::size_t j = i + 1;
+        if (j < s.size() && (s[j] == '+' || s[j] == '-'))
+            ++j;
+        if (digits(j) > 0)
+            i = j;
+    }
+    std::istringstream in{std::string(s.substr(0, i))};
+    in.imbue(std::locale::classic());
+    in >> value;
+    end = i;
+    return !in.fail();
+#endif
+}
+
 } // namespace
 
 bool isLengthUnit(std::string_view unit)
@@ -58,13 +104,11 @@ double parseValue(std::string_view text, ValueKind kind,
 {
     std::string_view s = trim(text);
     double value = 0;
-    auto [end, ec] = std::from_chars(s.data(), s.data() + s.size(),
-                                     value);
-    if (ec != std::errc())
+    std::size_t end = 0;
+    if (!readNumber(s, value, end))
         throw Error("bad-value",
                     "not a number: '" + std::string(text) + "'");
-    std::string_view unit = trim(
-        s.substr(static_cast<std::size_t>(end - s.data())));
+    std::string_view unit = trim(s.substr(end));
     if (unit.empty())
         return value;
     switch (kind) {

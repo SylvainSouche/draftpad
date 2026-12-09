@@ -28,6 +28,13 @@ QT_QPA_PLATFORM=offscreen build/macos-arm64/bin/draftpad --selftest
 
 Build without `-j`: a clean parallel build fails in bmake-it.
 
+On FreeBSD (tested on 15.1, amd64): `pkg install qt6-base eigen
+nlohmann-json atf lua54`; OpenSSL and Kyua are in the base system. The
+`lua54` package is built as C, so build Lua 5.4 as C++ into a prefix
+of your own, as a library `liblua5.4-c++` with a `lua5.4-c++.pc`, and
+put its pkgconfig directory in `PKG_CONFIG_PATH`. The build goes to
+`build/freebsd-amd64`.
+
 ## Run
 
 ```sh

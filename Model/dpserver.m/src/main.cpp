@@ -32,6 +32,9 @@
 
 #if defined(__APPLE__)
 #include <mach-o/dyld.h>
+#elif defined(__FreeBSD__)
+#include <sys/types.h>
+#include <sys/sysctl.h>
 #endif
 
 namespace {
@@ -46,6 +49,12 @@ fs::path executableDir(const char *argv0)
     uint32_t size = sizeof buf;
     if (_NSGetExecutablePath(buf, &size) == 0)
         return fs::weakly_canonical(buf).parent_path();
+#elif defined(__FreeBSD__)
+    int mib[4] = {CTL_KERN, KERN_PROC, KERN_PROC_PATHNAME, -1};
+    char buf[4096];
+    size_t size = sizeof buf;
+    if (sysctl(mib, 4, buf, &size, nullptr, 0) == 0)
+        return fs::path(buf).parent_path();
 #elif defined(__linux__)
     std::error_code ec;
     fs::path p = fs::read_symlink("/proc/self/exe", ec);
