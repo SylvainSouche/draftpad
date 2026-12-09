@@ -857,6 +857,12 @@
     "status": "recorded",
     "type": "obs"
   },
+  "embedded-lua": {
+    "active": true,
+    "id": "0f87-6b19-3654-84ab",
+    "status": "proposed",
+    "type": "req"
+  },
   "empty-click-anonymous-point": {
     "active": true,
     "id": "0f87-6b18-4a5e-5ebf",
@@ -886,6 +892,12 @@
     "id": "0687-6b16-c77e-416a",
     "status": "recorded",
     "type": "obs"
+  },
+  "external-python": {
+    "active": true,
+    "id": "0f87-6b19-3654-6d89",
+    "status": "proposed",
+    "type": "req"
   },
   "feature-deletion": {
     "active": true,
@@ -1382,6 +1394,18 @@
   "line-params": {
     "active": true,
     "id": "0687-6b17-c156-9c43",
+    "status": "proposed",
+    "type": "req"
+  },
+  "lua-internal-python-external": {
+    "active": true,
+    "id": "0f87-6b19-3654-df8b",
+    "status": "recorded",
+    "type": "dec"
+  },
+  "macro-recording": {
+    "active": true,
+    "id": "0f87-6b19-3654-5e96",
     "status": "proposed",
     "type": "req"
   },
