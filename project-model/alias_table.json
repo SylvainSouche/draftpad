@@ -258,8 +258,14 @@
     "type": "req"
   },
   "c-length": {
-    "active": true,
+    "active": false,
     "id": "0f87-6b19-1b02-40e2",
+    "status": "superseded",
+    "type": "req"
+  },
+  "c-length-v2": {
+    "active": true,
+    "id": "0f87-6b19-1ccb-15fb",
     "status": "proposed",
     "type": "req"
   },
@@ -401,6 +407,12 @@
     "status": "recorded",
     "type": "dec"
   },
+  "constraint-grouping-3": {
+    "active": true,
+    "id": "0f87-6b19-1ccb-f6ce",
+    "status": "recorded",
+    "type": "dec"
+  },
   "constraint-on-vertex": {
     "active": true,
     "id": "0f87-6b19-19ec-a392",
@@ -426,8 +438,14 @@
     "type": "req"
   },
   "constraint-types-v2": {
-    "active": true,
+    "active": false,
     "id": "0f87-6b19-18ed-91a3",
+    "status": "superseded",
+    "type": "req"
+  },
+  "constraint-types-v3": {
+    "active": true,
+    "id": "0f87-6b19-1ccb-a248",
     "status": "proposed",
     "type": "req"
   },
