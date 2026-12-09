@@ -857,6 +857,12 @@
     "status": "proposed",
     "type": "req"
   },
+  "editing-states-branches": {
+    "active": true,
+    "id": "0f87-6b19-3b64-9ac7",
+    "status": "recorded",
+    "type": "dec"
+  },
   "embedded-language-open": {
     "active": true,
     "id": "0f87-6b19-35ff-2616",
@@ -1925,6 +1931,12 @@
     "status": "proposed",
     "type": "req"
   },
+  "reader-readonly-cue": {
+    "active": true,
+    "id": "0f87-6b19-3b64-1cad",
+    "status": "proposed",
+    "type": "req"
+  },
   "recurring-need": {
     "active": true,
     "id": "0687-6b16-c77e-caae",
@@ -2068,6 +2080,18 @@
     "id": "0f87-6b19-367d-259b",
     "status": "accepted",
     "type": "ai"
+  },
+  "state-alone": {
+    "active": true,
+    "id": "0f87-6b19-3b64-d209",
+    "status": "proposed",
+    "type": "req"
+  },
+  "state-requesters-waiting": {
+    "active": true,
+    "id": "0f87-6b19-3b64-8da4",
+    "status": "proposed",
+    "type": "req"
   },
   "status-bar": {
     "active": true,
@@ -2213,6 +2237,30 @@
     "status": "accepted",
     "type": "cand"
   },
+  "undo-branch": {
+    "active": true,
+    "id": "0f87-6b19-3b64-89c8",
+    "status": "proposed",
+    "type": "req"
+  },
+  "undo-committed-negative": {
+    "active": true,
+    "id": "0f87-6b19-3b64-1d2f",
+    "status": "proposed",
+    "type": "req"
+  },
+  "undo-needs-lease": {
+    "active": true,
+    "id": "0f87-6b19-3b64-dd70",
+    "status": "proposed",
+    "type": "req"
+  },
+  "undo-others-commits": {
+    "active": true,
+    "id": "0f87-6b19-3b64-1629",
+    "status": "recorded",
+    "type": "obs"
+  },
   "undo-transactions": {
     "active": false,
     "id": "0f87-6b19-35d3-e25f",
@@ -2220,9 +2268,9 @@
     "type": "req"
   },
   "undo-uncommitted": {
-    "active": true,
+    "active": false,
     "id": "0f87-6b19-39ec-7503",
-    "status": "proposed",
+    "status": "superseded",
     "type": "req"
   },
   "unit-choice": {
@@ -2318,6 +2366,12 @@
   "viewer-colors": {
     "active": true,
     "id": "0687-6b16-cc4a-a045",
+    "status": "proposed",
+    "type": "req"
+  },
+  "writer-branch": {
+    "active": true,
+    "id": "0f87-6b19-3b64-fbaa",
     "status": "proposed",
     "type": "req"
   },
