@@ -87,6 +87,23 @@ int runSelfTest(MainWindow &window, Core &core, const QString &grab)
     check("plugins", core.run("types.list").value_or(json()).dump().find(
                          "\"line\"") != std::string::npos);
 
+    // Select is the command on at the start, in its own toolbar.
+    QAction *selectCmd = window.toolAction(QString("select"));
+    auto *selBar = window.findChild<QToolBar *>("selection");
+    check("Select on by default",
+          v.tool() == Viewer::Tool::Select && selectCmd->isChecked() &&
+              selBar && selBar->actions().contains(selectCmd) &&
+              !selectCmd->icon().isNull());
+    window.toolAction(Viewer::Tool::Line)->trigger();
+    bool off = !selectCmd->isChecked();
+    key(&v, Qt::Key_Escape);
+    check("Select back after Escape", off && selectCmd->isChecked() &&
+                                          v.tool() == Viewer::Tool::Select);
+    window.toolAction(Viewer::Tool::Circle)->trigger();
+    selectCmd->trigger();
+    check("Select ends a command", v.tool() == Viewer::Tool::Select &&
+                                       selectCmd->isChecked());
+
     // A line from two clicks on empty space: two anonymous points.
     window.toolAction(Viewer::Tool::Line)->trigger();
     click(&v, v.toScreen({0, 0}));
@@ -507,6 +524,12 @@ int runSelfTest(MainWindow &window, Core &core, const QString &grab)
               std::abs(vg->position - 305) < 1e-9);
     drag(QPointF(drop.x(), 10), QPointF(drop.x() + 30, 12));
     check("dropped on the ruler: no guide", guides() == g0 + 2);
+    // A guide is dragged across, as geometry is.
+    std::string vgId = vg->id;
+    drag(v.toScreen({305, 290}), v.toScreen({308, 291}));
+    vg = core.shape(vgId);
+    check("drag a guide", vg && std::abs(vg->position - 308) < 1e-6);
+    core.run("edit.undo");
     // The overlay's x axis, taken by the angle tool.
     QPointF xAxis(Viewer::kRuler + 34 + 20, v.height() - 34);
     window.toolAction("tool:angle")->trigger();

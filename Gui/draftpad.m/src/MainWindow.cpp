@@ -266,6 +266,29 @@ void MainWindow::buildMenus()
     });
     view->addAction(tr("Se&ttings..."))->setEnabled(false);
 
+    // @impl 0f87-6b19-e55e-79df
+    // The Select command, in a toolbar of its own and the Edit menu:
+    // on by default, and again when another command ends; it selects
+    // and drags.
+    QToolBar *selecting = addToolBar(tr("Selection"));
+    selecting->setObjectName("selection");
+    QAction *selectAction = new QAction(tr("Select"), this);
+    selectAction->setObjectName("select");
+    selectAction->setIcon(dpIcon("select", IconStyle::Geometry));
+    selectAction->setCheckable(true);
+    selectAction->setChecked(true);
+    selectAction->setToolTip(tr("Select: click to select, shift or "
+                                "control to add; drag to move"));
+    selectAction->setStatusTip(selectAction->toolTip());
+    connect(selectAction, &QAction::triggered, this, [this] {
+        viewer_->setTool(Viewer::Tool::Select);
+        viewer_->setFocus();
+    });
+    selecting->addAction(selectAction);
+    edit->addSeparator();
+    edit->addAction(selectAction);
+    keyed_["select"] = selectAction;
+
     // @impl 0f87-6b19-a995-dd7a
     // The feature toolbar, and the Geometry menu with the same
     // commands: a click runs one once, a double click keeps it on.

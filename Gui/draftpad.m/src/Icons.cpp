@@ -73,6 +73,15 @@ void angleShape(QPainter &p)
 const std::map<QString, Draw> &drawings()
 {
     static const std::map<QString, Draw> d = {
+        {"select",
+         [](QPainter &p, const QColor &c) {
+             // The selection arrow.
+             QPolygonF arrow({QPointF(6, 3), QPointF(6, 19), QPointF(10, 15),
+                              QPointF(13, 21), QPointF(15.5, 20),
+                              QPointF(12.5, 14), QPointF(18, 14)});
+             p.setBrush(c);
+             p.drawPolygon(arrow);
+         }},
         {"point",
          [](QPainter &p, const QColor &) {
              p.drawLine(QPointF(7, 7), QPointF(17, 17));

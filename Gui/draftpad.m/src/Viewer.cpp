@@ -482,14 +482,17 @@ void Viewer::mouseMoveEvent(QMouseEvent *e)
     // mouse, and the rest follows as far as the constraints let it.
     if (gesture_ == Gesture::Click && tool_ == Tool::Select &&
         distance(mouse_, pressAt_) > 4) {
+        // Geometry and guides move; constraints and annotations do not.
+        auto movable = [](const Shape *s) {
+            return s && (s->role == "geometry" || s->role == "guide");
+        };
         std::string id = featureAt(pressAt_);
         const Shape *s = core_.shape(id);
-        if (s && s->role == "geometry") {
+        if (movable(s)) {
             dragIds_.clear();
             if (core_.selected(id)) {
                 for (const std::string &k : core_.selection())
-                    if (const Shape *g = core_.shape(k);
-                        g && g->role == "geometry")
+                    if (movable(core_.shape(k)))
                         dragIds_.push_back(k);
             } else {
                 dragIds_ = {id};

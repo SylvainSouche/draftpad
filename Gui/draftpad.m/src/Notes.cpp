@@ -94,6 +94,8 @@ QString Viewer::toolKey() const
         return "circle";
     case Tool::Plugin:
         return "tool:" + QString::fromStdString(plugin_.value("name", ""));
+    case Tool::Select:
+        return "select";
     default:
         return QString();
     }

@@ -56,9 +56,10 @@ check box, in the parameter editor or the right-click menu, turns a
 dimension into an annotation and back. While a leader is placed, the
 dimension follows the mouse; shift snaps it.
 
-With Select, drag a point or a line to move it: what is attached
-follows, as far as the constraints let it. Dragging a selected feature
-moves the whole selection; a drag is one step of Undo.
+Select (the arrow, on by default) selects and drags: drag a point, a
+line or a guide to move it, and what is attached follows, as far as
+the constraints let it. Dragging a selected feature moves the whole
+selection; a drag is one step of Undo.
 
 Drag from the top ruler to drop a horizontal guide, from the left one
 for a vertical guide (shift snaps it). The red axes in the lower-left
