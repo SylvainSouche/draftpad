@@ -1,3 +1,4 @@
+#include <dp/Document.h>
 #include <dp/Error.h>
 #include <dp/Script.h>
 #include <dp/Session.h>
@@ -356,12 +357,18 @@ json ScriptEngine::run(const std::string &code, const std::string &name)
     return {{"result", result}, {"output", r.output}};
 }
 
-std::string luaLiteral(const json &v)
+std::string luaLiteral(const json &v,
+                       const std::map<std::string, std::string> *names)
 {
     switch (v.type()) {
     case json::value_t::null:
         return "dp.null";
     case json::value_t::string: {
+        if (names) {
+            auto it = names->find(v.get_ref<const std::string &>());
+            if (it != names->end())
+                return it->second;
+        }
         std::string out = "\"";
         for (unsigned char c : v.get_ref<const std::string &>()) {
             switch (c) {
@@ -397,7 +404,7 @@ std::string luaLiteral(const json &v)
             return "dp.array{}";
         std::string out = "{";
         for (std::size_t i = 0; i < v.size(); ++i)
-            out += (i ? ", " : "") + luaLiteral(v[i]);
+            out += (i ? ", " : "") + luaLiteral(v[i], names);
         return out + "}";
     }
     case json::value_t::object: {
@@ -412,7 +419,7 @@ std::string luaLiteral(const json &v)
                     ident = false;
             out += first ? "" : ", ";
             out += ident ? key : "[" + luaLiteral(key) + "]";
-            out += " = " + luaLiteral(e);
+            out += " = " + luaLiteral(e, names);
             first = false;
         }
         return out + "}";
@@ -422,7 +429,8 @@ std::string luaLiteral(const json &v)
     }
 }
 
-std::string luaCall(const std::string &command, const json &params)
+std::string luaCall(const std::string &command, const json &params,
+                    const std::map<std::string, std::string> *names)
 {
     auto dot = command.find('.');
     bool ident = dot != std::string::npos;
@@ -432,9 +440,82 @@ std::string luaCall(const std::string &command, const json &params)
             ident = false;
     bool none = params.is_null() || params.empty();
     if (ident && command.find('.', dot + 1) == std::string::npos)
-        return "dp." + command + (none ? "()" : luaLiteral(params));
+        return "dp." + command + (none ? "()" : luaLiteral(params, names));
     return "dp.call(" + luaLiteral(command) +
-           (none ? "" : ", " + luaLiteral(params)) + ")";
+           (none ? "" : ", " + luaLiteral(params, names)) + ")";
+}
+
+// @impl 0f87-6b19-a2ea-c5da
+void MacroRecorder::record(const std::string &command, const json &params,
+                           const json &result, const Document &doc,
+                           const std::vector<Id> &created)
+{
+    std::string call = luaCall(command, params, &ids_);
+    std::size_t known = ids_.size();
+    std::string var = "r[" + std::to_string(results_ + 1) + "]";
+    learn(result, var);
+    // What the result does not give: an input of a feature it does.
+    for (bool progress = true; progress;) {
+        progress = false;
+        for (Id id : created) {
+            std::string sid = idToString(id);
+            if (ids_.count(sid))
+                continue;
+            for (const auto &[fid, f] : doc.features()) {
+                auto known = ids_.find(idToString(fid));
+                if (known == ids_.end())
+                    continue;
+                for (std::size_t k = 0; k < f.refs.size(); ++k)
+                    if (f.refs[k].id == id && f.refs[k].vertex.empty()) {
+                        ids_.emplace(sid, "dp.feature.get{id = " +
+                                              known->second + "}.refs[" +
+                                              std::to_string(k + 1) + "]");
+                        progress = true;
+                        break;
+                    }
+                if (ids_.count(sid))
+                    break;
+            }
+        }
+    }
+    if (ids_.size() == known) {
+        lines_.push_back(call);
+        return;
+    }
+    ++results_;
+    lines_.push_back(var + " = " + call);
+}
+
+void MacroRecorder::learn(const json &v, const std::string &path)
+{
+    if (v.is_string()) {
+        // An identifier: a long string of digits, new to the macro.
+        const std::string &s = v.get_ref<const std::string &>();
+        if (s.size() >= 10 &&
+            s.find_first_not_of("0123456789") == std::string::npos)
+            ids_.emplace(s, path);
+    } else if (v.is_array()) {
+        for (std::size_t i = 0; i < v.size(); ++i)
+            learn(v[i], path + "[" + std::to_string(i + 1) + "]");
+    } else if (v.is_object()) {
+        for (const auto &[key, e] : v.items()) {
+            bool ident = !key.empty() &&
+                         !std::isdigit(static_cast<unsigned char>(key[0]));
+            for (char c : key)
+                if (!std::isalnum(static_cast<unsigned char>(c)) && c != '_')
+                    ident = false;
+            if (ident) // not the keys of maps such as solve states
+                learn(e, path + "." + key);
+        }
+    }
+}
+
+std::string MacroRecorder::script() const
+{
+    std::string out = results_ > 0 ? "local r = {}\n" : "";
+    for (const std::string &line : lines_)
+        out += line + "\n";
+    return out;
 }
 
 } // namespace dp

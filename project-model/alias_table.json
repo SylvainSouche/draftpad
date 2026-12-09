@@ -1739,6 +1739,12 @@
     "status": "verified",
     "type": "impl"
   },
+  "impl-macro-refs": {
+    "active": true,
+    "id": "0f87-6b19-a2ea-c5da",
+    "status": "verified",
+    "type": "impl"
+  },
   "impl-plugin-loader": {
     "active": true,
     "id": "0f87-6b19-659a-cacf",
@@ -2054,6 +2060,12 @@
   "macro-recording-shape": {
     "active": true,
     "id": "0f87-6b19-993d-9661",
+    "status": "proposed",
+    "type": "ai"
+  },
+  "macro-refs-by-result": {
+    "active": true,
+    "id": "0f87-6b19-a2ea-65a2",
     "status": "proposed",
     "type": "ai"
   },

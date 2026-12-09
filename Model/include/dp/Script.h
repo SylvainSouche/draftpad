@@ -3,13 +3,17 @@
 #pragma once
 
 #include <dp/Export.h>
+#include <dp/Id.h>
 
 #include <nlohmann/json.hpp>
 
+#include <map>
 #include <string>
+#include <vector>
 
 namespace dp {
 
+class Document;
 class Session;
 
 /// The limits a script runs under.
@@ -50,10 +54,37 @@ private:
 };
 
 /// A Lua literal for a JSON value, as macros write command parameters.
-DP_API std::string luaLiteral(const nlohmann::json &value);
+/// Strings found in names are written as the Lua expression they map to.
+DP_API std::string luaLiteral(
+    const nlohmann::json &value,
+    const std::map<std::string, std::string> *names = nullptr);
 
 /// The Lua line that runs a command with its parameters.
-DP_API std::string luaCall(const std::string &command,
-                           const nlohmann::json &params);
+DP_API std::string luaCall(
+    const std::string &command, const nlohmann::json &params,
+    const std::map<std::string, std::string> *names = nullptr);
+
+/// Records commands as a Lua macro. A feature a recorded command made,
+/// named or not, is referred to afterwards through that command's
+/// result (r[3].refs[1]) rather than by its identifier, so that the
+/// macro replays on another drawing.
+class DP_API MacroRecorder {
+public:
+    /// Records a command that succeeded, with what it returned and the
+    /// features it created: those its result does not give are reached
+    /// through the inputs of one it does.
+    void record(const std::string &command, const nlohmann::json &params,
+                const nlohmann::json &result, const Document &doc,
+                const std::vector<Id> &created);
+    /// The macro.
+    std::string script() const;
+
+private:
+    void learn(const nlohmann::json &v, const std::string &path);
+
+    std::vector<std::string> lines_;
+    std::map<std::string, std::string> ids_;
+    int results_ = 0;
+};
 
 } // namespace dp

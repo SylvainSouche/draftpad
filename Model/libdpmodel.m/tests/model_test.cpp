@@ -711,10 +711,12 @@ ATF_TEST_CASE_BODY(lua_macros)
     s.execute("document.info", nullptr); // reading is not recorded
     std::string macro = s.execute("macro.stop", nullptr)["script"];
     ATF_REQUIRE_EQ(macro,
-                   "dp.feature.create{name = \"A\", params = {1, 2}, "
-                   "type = \"pt\"}\n"
+                   "local r = {}\n"
+                   "r[1] = dp.feature.create{name = \"A\", "
+                   "params = {1, 2}, type = \"pt\"}\n"
                    "dp.feature.set{id = \"A\", params = {3, \"1 cm\"}}\n"
-                   "dp.feature.create{name = \"B\", type = \"pt\"}\n");
+                   "r[2] = dp.feature.create{name = \"B\", "
+                   "type = \"pt\"}\n");
     // Replayed on a new drawing, it does the same.
     Session other(*reg);
     other.execute("script.run", {{"code", macro}});

@@ -7,6 +7,7 @@
 #include <dp/DrawingFile.h>
 #include <dp/Export.h>
 #include <dp/Journal.h>
+#include <dp/Script.h>
 #include <dp/Solver.h>
 
 #include <nlohmann/json.hpp>
@@ -256,7 +257,7 @@ private:
     std::map<ClientId, std::vector<nlohmann::json>> outbox_;
     int depth_ = 0;       // commands running, one inside another
     bool readOnly_ = false;
-    std::map<ClientId, std::vector<std::string>> macros_;
+    std::map<ClientId, MacroRecorder> macros_;
 };
 
 /// The JSON form of a solve report.

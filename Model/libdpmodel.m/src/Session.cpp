@@ -344,6 +344,20 @@ void Session::resetDrawing()
     changedMain();
 }
 
+namespace {
+
+/// The features a document has that a snapshot of it did not.
+std::vector<Id> createdBetween(const Snapshot &before, const Document &doc)
+{
+    std::vector<Id> v;
+    for (const auto &[id, f] : doc.features())
+        if (!before.features.count(id))
+            v.push_back(id);
+    return v;
+}
+
+} // namespace
+
 // @impl 0f87-6b19-993d-5d2a
 // A command a script runs: part of the script's one transaction, so it
 // is not recorded on its own, and the history and leases stay out of
@@ -374,7 +388,8 @@ nlohmann::json Session::nestedCommand(const Command &command,
         solved_ = solvedBefore || solved_;
         auto macro = macros_.find(current_);
         if (macro != macros_.end())
-            macro->second.push_back(luaCall(name, p));
+            macro->second.record(name, p, result, doc,
+                                 createdBetween(before, doc));
         return result;
     } catch (...) {
         Operation::between({}, before, Snapshot::of(doc)).apply(doc, false);
@@ -383,16 +398,14 @@ nlohmann::json Session::nestedCommand(const Command &command,
     }
 }
 
-void Session::startMacro() { macros_[current_].clear(); }
+void Session::startMacro() { macros_[current_] = MacroRecorder(); }
 
 std::string Session::stopMacro()
 {
     auto it = macros_.find(current_);
     if (it == macros_.end())
         throw Error("not-recording", "no macro is being recorded");
-    std::string script;
-    for (const std::string &line : it->second)
-        script += line + "\n";
+    std::string script = it->second.script();
     macros_.erase(it);
     return script;
 }
@@ -437,10 +450,12 @@ nlohmann::json Session::execute(const std::string &name,
     if (lease_->scope == LeaseScope::Gui)
         throw Error("no-lease", "the lease does not cover the model");
     if (!command->modifiesModel()) {
+        Snapshot before = Snapshot::of(document());
         nlohmann::json result = command->run(*this, p);
         auto macro = macros_.find(client);
         if (macro != macros_.end())
-            macro->second.push_back(luaCall(name, p));
+            macro->second.record(name, p, result, document(),
+                                 createdBetween(before, document()));
         return result;
     }
 
@@ -448,8 +463,9 @@ nlohmann::json Session::execute(const std::string &name,
     Snapshot before = Snapshot::of(doc);
     nlohmann::json result;
     auto recording = macros_.find(client);
-    std::size_t recorded =
-        recording == macros_.end() ? 0 : recording->second.size();
+    std::optional<MacroRecorder> recorded;
+    if (recording != macros_.end())
+        recorded = recording->second;
     try {
         solved_ = false;
         result = command->run(*this, p);
@@ -457,15 +473,16 @@ nlohmann::json Session::execute(const std::string &name,
             solve();
     } catch (...) {
         Operation::between({}, before, Snapshot::of(doc)).apply(doc, false);
-        if (recording != macros_.end()) // what a failed script did
-            recording->second.resize(recorded);
+        if (recorded) // forget what a failed script did
+            recording->second = *recorded;
         throw;
     }
     // @impl 0f87-6b19-993d-5d2a
     // A macro records what a script did, not the script.
     auto macro = macros_.find(client);
     if (macro != macros_.end() && name.rfind("script.", 0) != 0)
-        macro->second.push_back(luaCall(name, p));
+        macro->second.record(name, p, result, doc,
+                             createdBetween(before, doc));
     Operation op = Operation::between(name, before, Snapshot::of(doc));
     if (op.empty())
         return result;

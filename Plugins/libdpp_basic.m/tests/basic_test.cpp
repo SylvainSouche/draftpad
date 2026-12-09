@@ -917,6 +917,41 @@ ATF_TEST_CASE_BODY(delete_cutter_reassign)
                    "unknown-feature");
 }
 
+// macro-replays-unnamed-refs: what a macro made, it refers to through
+// results, so it replays on another drawing.
+ATF_TEST_CASE_WITHOUT_HEAD(macro_unnamed_features);
+ATF_TEST_CASE_BODY(macro_unnamed_features)
+{
+    Fixture fx;
+    fx.run("macro.start");
+    json l = fx.create({{"type", "line"}, {"refs", {{0, 0}, {10, 0}}}});
+    std::string a = l["refs"][0], b = l["refs"][1]; // anonymous points
+    fx.create({{"type", "line"}, {"refs", {b, {10, 10}}}});
+    json parts = fx.run("geometry.split",
+                        {{"id", l["id"]}, {"at", {{4, 0}}}});
+    std::string cutPoint = fx.run(
+        "feature.get", {{"id", parts["parts"][0]["id"]}})["refs"][2];
+    fx.create({{"type", "fixed"}, {"refs", {cutPoint}}});
+    fx.run("feature.set", {{"id", a}, {"params", {-5, 0}}});
+    std::string macro = fx.run("macro.stop")["script"];
+    ATF_REQUIRE(macro.find(a) == std::string::npos); // no raw ids
+    ATF_REQUIRE(macro.find(cutPoint) == std::string::npos);
+
+    // Replayed on a drawing that already has other features.
+    Fixture other;
+    segment(other, "X", "X1", {50, 50}, "X2", {60, 60});
+    json r = other.run("script.run", {{"code", macro}});
+    ATF_REQUIRE(r.contains("output"));
+    json lines = other.run("feature.list", {{"type", "line"}});
+    ATF_REQUIRE_EQ(lines.size(), 5u); // X, the second line, two parts
+    bool fixedFound = false;
+    for (const json &f : other.run("feature.list", {{"type", "fixed"}})) {
+        json p = other.run("feature.get", {{"id", f["refs"][0]}});
+        fixedFound = near(p["params"][0], 4) && near(p["params"][1], 0);
+    }
+    ATF_REQUIRE(fixedFound);
+}
+
 // The use case uc-split-distance-vertical, scripted through the API.
 ATF_TEST_CASE_WITHOUT_HEAD(uc_split_distance_vertical);
 ATF_TEST_CASE_BODY(uc_split_distance_vertical)
@@ -1001,5 +1036,6 @@ ATF_INIT_TEST_CASES(tcs)
     ATF_ADD_TEST_CASE(tcs, delete_reassign_and_cascade);
     ATF_ADD_TEST_CASE(tcs, delete_cutter_reassign);
     ATF_ADD_TEST_CASE(tcs, cut_arcs);
+    ATF_ADD_TEST_CASE(tcs, macro_unnamed_features);
     ATF_ADD_TEST_CASE(tcs, uc_split_distance_vertical);
 }
