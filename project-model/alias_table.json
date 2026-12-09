@@ -1481,6 +1481,18 @@
     "status": "recorded",
     "type": "dec"
   },
+  "lease-classes": {
+    "active": true,
+    "id": "0f87-6b19-4036-a03a",
+    "status": "proposed",
+    "type": "req"
+  },
+  "lease-classes-named": {
+    "active": true,
+    "id": "0f87-6b19-4036-4f6d",
+    "status": "recorded",
+    "type": "dec"
+  },
   "lease-commit": {
     "active": false,
     "id": "0f87-6b19-3903-9a3e",
