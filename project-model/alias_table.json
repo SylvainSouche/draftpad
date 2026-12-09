@@ -173,6 +173,24 @@
     "status": "proposed",
     "type": "req"
   },
+  "c-coincidence-point-curve": {
+    "active": true,
+    "id": "0f87-6b19-19ec-44e1",
+    "status": "proposed",
+    "type": "req"
+  },
+  "c-concentric": {
+    "active": true,
+    "id": "0f87-6b19-19ec-d48b",
+    "status": "proposed",
+    "type": "req"
+  },
+  "c-curve-parameter": {
+    "active": true,
+    "id": "0f87-6b19-19ec-7d54",
+    "status": "proposed",
+    "type": "req"
+  },
   "c-distance": {
     "active": true,
     "id": "0687-6b17-c4a8-6414",
@@ -251,6 +269,12 @@
     "status": "proposed",
     "type": "req"
   },
+  "circle-center-vertex": {
+    "active": true,
+    "id": "0f87-6b19-19ec-9962",
+    "status": "proposed",
+    "type": "req"
+  },
   "command-consumes-selection": {
     "active": true,
     "id": "0687-6b16-cc60-e480",
@@ -296,6 +320,18 @@
   "constraint-flag-ui": {
     "active": true,
     "id": "0f87-6b19-175b-daaf",
+    "status": "proposed",
+    "type": "req"
+  },
+  "constraint-grouping-1": {
+    "active": true,
+    "id": "0f87-6b19-19ec-5f70",
+    "status": "recorded",
+    "type": "dec"
+  },
+  "constraint-on-vertex": {
+    "active": true,
+    "id": "0f87-6b19-19ec-a392",
     "status": "proposed",
     "type": "req"
   },
