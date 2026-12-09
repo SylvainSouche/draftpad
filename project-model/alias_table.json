@@ -1013,6 +1013,12 @@
     "status": "recorded",
     "type": "obs"
   },
+  "first-class-not-gui-only": {
+    "active": true,
+    "id": "0f87-6b19-4064-65a6",
+    "status": "recorded",
+    "type": "dec"
+  },
   "freebsd-platform-gap": {
     "active": false,
     "id": "0687-6b16-c7e2-39b8",
@@ -1337,6 +1343,12 @@
     "status": "proposed",
     "type": "nreq"
   },
+  "headless-first-class": {
+    "active": true,
+    "id": "0f87-6b19-4064-5272",
+    "status": "proposed",
+    "type": "req"
+  },
   "hover-decode": {
     "active": true,
     "id": "0687-6b16-cc60-1b53",
@@ -1482,9 +1494,9 @@
     "type": "dec"
   },
   "lease-classes": {
-    "active": true,
+    "active": false,
     "id": "0f87-6b19-4036-a03a",
-    "status": "proposed",
+    "status": "superseded",
     "type": "req"
   },
   "lease-classes-named": {
@@ -1492,6 +1504,12 @@
     "id": "0f87-6b19-4036-4f6d",
     "status": "recorded",
     "type": "dec"
+  },
+  "lease-classes-v2": {
+    "active": true,
+    "id": "0f87-6b19-4064-4b90",
+    "status": "proposed",
+    "type": "req"
   },
   "lease-commit": {
     "active": false,
