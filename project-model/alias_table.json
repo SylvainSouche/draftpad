@@ -491,6 +491,12 @@
     "status": "proposed",
     "type": "req"
   },
+  "client-notifications": {
+    "active": true,
+    "id": "0f87-6b19-975f-1162",
+    "status": "proposed",
+    "type": "ai"
+  },
   "client-server": {
     "active": true,
     "id": "0f87-6b19-3443-907c",
@@ -1691,6 +1697,12 @@
     "status": "verified",
     "type": "impl"
   },
+  "impl-local-socket": {
+    "active": true,
+    "id": "0f87-6b19-975f-282f",
+    "status": "verified",
+    "type": "impl"
+  },
   "impl-plugin-loader": {
     "active": true,
     "id": "0f87-6b19-659a-cacf",
@@ -2752,6 +2764,12 @@
     "id": "0687-6b16-c77e-1ebe",
     "status": "proposed",
     "type": "req"
+  },
+  "socket-gaps": {
+    "active": true,
+    "id": "0f87-6b19-975f-93dd",
+    "status": "recorded",
+    "type": "obs"
   },
   "solve-after-edit-unspecified": {
     "active": true,

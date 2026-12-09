@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <utility>
 
 namespace dp {
 
@@ -61,7 +62,32 @@ Session::solve(const std::set<Id> &held, const std::vector<Id> &preferred,
     return lastSolve_;
 }
 
-ClientId Session::connect() { return nextClient_++; }
+ClientId Session::connect()
+{
+    ClientId c = nextClient_++;
+    outbox_[c];
+    return c;
+}
+
+// @impl 0f87-6b19-975f-282f
+void Session::notify(ClientId client, const std::string &method,
+                     nlohmann::json params)
+{
+    auto it = outbox_.find(client);
+    if (it == outbox_.end())
+        return; // not connected: nobody to tell
+    it->second.push_back({{"jsonrpc", "2.0"},
+                          {"method", method},
+                          {"params", std::move(params)}});
+}
+
+std::vector<nlohmann::json> Session::takeNotifications(ClientId client)
+{
+    auto it = outbox_.find(client);
+    if (it == outbox_.end())
+        return {};
+    return std::exchange(it->second, {});
+}
 
 void Session::disconnect(ClientId client)
 {
@@ -69,6 +95,7 @@ void Session::disconnect(ClientId client)
     std::erase_if(queue_,
                   [&](const Waiting &w) { return w.client == client; });
     branches_.erase(client);
+    outbox_.erase(client);
     if (lease_ && lease_->client == client) {
         lease_.reset();
         grantNext();
@@ -91,7 +118,9 @@ void Session::expire()
 {
     // An expired lease is gone; a servant's changes stay on its branch.
     if (lease_ && clock_() >= lease_->expires) {
+        ClientId holder = lease_->client;
         lease_.reset();
+        notify(holder, "lease.expired", nlohmann::json::object());
         grantNext();
     }
 }
@@ -112,6 +141,10 @@ void Session::grantNext()
     Waiting w = queue_.front();
     queue_.pop_front();
     grant(w.client, w.kind, w.scope);
+    notify(w.client, "lease.granted",
+           {{"class", leaseClassName(w.kind)},
+            {"scope", leaseScopeName(w.scope)},
+            {"seconds", leaseConfig_.seconds}});
 }
 
 bool Session::requestLease(LeaseClass kind, LeaseScope scope)
@@ -218,7 +251,13 @@ std::vector<ClientId> Session::waiting() const
     return v;
 }
 
-void Session::changedMain() { ++version_; }
+void Session::changedMain()
+{
+    ++version_;
+    for (auto &[client, box] : outbox_)
+        if (client != current_)
+            notify(client, "drawing.changed", {{"version", version_}});
+}
 
 std::size_t Session::negatives(const Branch &b) const
 {

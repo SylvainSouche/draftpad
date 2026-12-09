@@ -7,6 +7,7 @@
 #include <dp/Error.h>
 #include <dp/Evaluator.h>
 #include <dp/Journal.h>
+#include <dp/LocalServer.h>
 #include <dp/Plugin.h>
 #include <dp/Registry.h>
 #include <dp/RpcServer.h>
@@ -15,6 +16,14 @@
 #include <dp/Units.h>
 
 #include <cmath>
+#include <cstring>
+#include <thread>
+
+#include <poll.h>
+#include <sys/socket.h>
+#include <sys/stat.h>
+#include <sys/un.h>
+#include <unistd.h>
 #include <fstream>
 #include <set>
 
@@ -483,10 +492,142 @@ ATF_TEST_CASE_BODY(rpc_clients)
     ATF_REQUIRE(ok.contains("result"));
 }
 
+namespace {
+
+/// A test client of a local socket.
+struct SocketClient {
+    int fd = -1;
+    std::string buffer;
+    int next = 1;
+
+    explicit SocketClient(const std::string &path)
+    {
+        fd = socket(AF_UNIX, SOCK_STREAM, 0);
+        sockaddr_un a{};
+        a.sun_family = AF_UNIX;
+        std::strncpy(a.sun_path, path.c_str(), sizeof a.sun_path - 1);
+        if (connect(fd, reinterpret_cast<sockaddr *>(&a), sizeof a) != 0)
+            ATF_FAIL("cannot connect");
+    }
+    ~SocketClient() { close(fd); }
+
+    /// The next message, or null after 5 s.
+    json receive()
+    {
+        for (;;) {
+            auto nl = buffer.find('\n');
+            if (nl != std::string::npos) {
+                json j = json::parse(buffer.substr(0, nl));
+                buffer.erase(0, nl + 1);
+                return j;
+            }
+            pollfd p{fd, POLLIN, 0};
+            if (poll(&p, 1, 5000) <= 0)
+                return nullptr;
+            char buf[4096];
+            ssize_t n = read(fd, buf, sizeof buf);
+            if (n <= 0)
+                return nullptr;
+            buffer.append(buf, static_cast<std::size_t>(n));
+        }
+    }
+    /// Calls a method; notifications that come first are kept aside.
+    json call(const std::string &method, json params = json::object())
+    {
+        int id = next++;
+        std::string line = json{{"jsonrpc", "2.0"}, {"id", id},
+                                {"method", method}, {"params", params}}
+                               .dump() + "\n";
+        ATF_REQUIRE(write(fd, line.data(), line.size()) ==
+                    static_cast<ssize_t>(line.size()));
+        for (json j = receive(); !j.is_null(); j = receive()) {
+            if (j.contains("id") && j["id"] == id)
+                return j;
+            notes.push_back(j);
+        }
+        return nullptr;
+    }
+    /// The notification of a method, waiting for it if needed.
+    json note(const std::string &method)
+    {
+        for (;;) {
+            for (auto it = notes.begin(); it != notes.end(); ++it)
+                if ((*it)["method"] == method) {
+                    json j = *it;
+                    notes.erase(it);
+                    return j;
+                }
+            json j = receive();
+            if (j.is_null())
+                return nullptr;
+            notes.push_back(j);
+        }
+    }
+    std::vector<json> notes;
+};
+
+} // namespace
+
+ATF_TEST_CASE_WITHOUT_HEAD(local_socket_clients);
+ATF_TEST_CASE_BODY(local_socket_clients)
+{
+    auto reg = makeRegistry();
+    Session s(*reg);
+    char dir[] = "/tmp/dpsockXXXXXX";
+    ATF_REQUIRE(mkdtemp(dir));
+    std::string path = std::string(dir) + "/s.sock";
+    auto server = std::make_unique<LocalServer>(s, path, false);
+    struct stat st;
+    ATF_REQUIRE(stat(path.c_str(), &st) == 0);
+    ATF_REQUIRE_EQ(st.st_mode & 0777, 0600u);
+    // A second server on a live socket is refused.
+    ATF_REQUIRE_EQ(errorCode([&] { LocalServer again(s, path, false); }),
+                   "socket-in-use");
+    std::thread loop([&] { server->run(); });
+    {
+        SocketClient gui(path), agent(path);
+        json r = gui.call("feature.create", {{"type", "pt"}});
+        ATF_REQUIRE(r.contains("result"));
+        // The other client hears that the drawing changed.
+        json n = agent.note("drawing.changed");
+        ATF_REQUIRE(!n.is_null() && n["params"]["version"] == 1);
+        r = agent.call("lease.request", {{"class", "servant"}});
+        ATF_REQUIRE(r["result"]["granted"] == false);
+        gui.call("lease.release");
+        // The lease comes to the one that waited, and it is told.
+        n = agent.note("lease.granted");
+        ATF_REQUIRE(!n.is_null() && n["params"]["class"] == "servant");
+        r = agent.call("feature.create", {{"type", "pt"}});
+        ATF_REQUIRE(r.contains("result"));
+        r = gui.call("document.info");
+        ATF_REQUIRE(r["result"]["features"] == 1); // not committed yet
+        agent.call("lease.commit");
+        ATF_REQUIRE(!gui.note("drawing.changed").is_null());
+        r = gui.call("document.info");
+        ATF_REQUIRE(r["result"]["features"] == 2);
+    }
+    server->stop();
+    loop.join();
+    server.reset();
+    ATF_REQUIRE(stat(path.c_str(), &st) != 0); // the socket is removed
+    rmdir(dir);
+    // A directory open to others is refused.
+    char wide[] = "/tmp/dpsockXXXXXX";
+    ATF_REQUIRE(mkdtemp(wide));
+    chmod(wide, 0755);
+    ATF_REQUIRE_EQ(errorCode([&] {
+                       LocalServer bad(s, std::string(wide) + "/s.sock",
+                                       false);
+                   }),
+                   "bad-socket-dir");
+    rmdir(wide);
+}
+
 ATF_INIT_TEST_CASES(tcs)
 {
     ATF_ADD_TEST_CASE(tcs, leases_and_branches);
     ATF_ADD_TEST_CASE(tcs, rpc_clients);
+    ATF_ADD_TEST_CASE(tcs, local_socket_clients);
     ATF_ADD_TEST_CASE(tcs, ids_unique_and_ordered);
     ATF_ADD_TEST_CASE(tcs, units);
     ATF_ADD_TEST_CASE(tcs, document_names_and_refs);

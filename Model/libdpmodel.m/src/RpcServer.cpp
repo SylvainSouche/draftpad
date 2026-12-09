@@ -134,6 +134,14 @@ RpcServer::RpcServer(Session &session)
 {
 }
 
+std::vector<std::string> RpcServer::notifications()
+{
+    std::vector<std::string> lines;
+    for (const json &n : session_.takeNotifications(client_))
+        lines.push_back(n.dump());
+    return lines;
+}
+
 RpcServer::~RpcServer() { session_.disconnect(client_); }
 
 void RpcServer::serve(std::istream &in, std::ostream &out)
@@ -144,7 +152,10 @@ void RpcServer::serve(std::istream &in, std::ostream &out)
             continue;
         std::string reply = handle(line);
         if (!reply.empty())
-            out << reply << '\n' << std::flush;
+            out << reply << '\n';
+        for (const std::string &n : notifications())
+            out << n << '\n';
+        out << std::flush;
     }
 }
 

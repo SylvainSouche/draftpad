@@ -127,12 +127,24 @@ public:
                            const nlohmann::json &params,
                            ClientId client = kLocalClient);
 
-    /// A new client identifier, for a new connection.
+    /// A new client identifier, for a new connection. A connected client
+    /// receives notifications.
     ClientId connect();
     /// Forgets a client: its lease, its place in line and its branch.
     void disconnect(ClientId client);
     /// The client the running command is for.
     ClientId currentClient() const { return current_; }
+
+    /// Takes the notifications waiting for a client, oldest first, as
+    /// JSON-RPC notifications: "lease.granted" when the lease comes to a
+    /// client that waited for it, "lease.expired" to a holder whose
+    /// lease ran out, "drawing.changed" with the new version to every
+    /// other client when the main branch changes.
+    std::vector<nlohmann::json> takeNotifications(ClientId client);
+
+    /// Lets time pass: expires a lease that ran out. A server calls it
+    /// between requests.
+    void tick() { expire(); }
 
     /// @name Leases
     /// @{
@@ -197,6 +209,8 @@ private:
     void grantNext();
     std::size_t negatives(const Branch &b) const;
     void changedMain();
+    void notify(ClientId client, const std::string &method,
+                nlohmann::json params);
 
     const Registry *registry_;
     Document doc_;
@@ -214,6 +228,7 @@ private:
     std::optional<Lease> lease_;
     std::deque<Waiting> queue_;
     std::map<ClientId, Branch> branches_;
+    std::map<ClientId, std::vector<nlohmann::json>> outbox_;
 };
 
 /// The JSON form of a solve report.

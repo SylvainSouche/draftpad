@@ -7,6 +7,7 @@
 
 #include <iosfwd>
 #include <string>
+#include <vector>
 
 namespace dp {
 
@@ -32,6 +33,8 @@ public:
     /// @return the response line, or empty for a notification
     std::string handle(const std::string &line);
 
+    /// The notifications waiting for this client, as lines.
+    std::vector<std::string> notifications();
     /// Serves messages read from in until it ends, answering on out.
     void serve(std::istream &in, std::ostream &out);
 

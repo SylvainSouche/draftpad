@@ -1,15 +1,22 @@
 // dpserver: the headless draftpad server. It speaks JSON-RPC 2.0, and
 // MCP, on stdin and stdout, one message per line; diagnostics go to
-// stderr. An MCP client starts it as a subprocess.
+// stderr. An MCP client starts it as a subprocess. With --listen or
+// --socket it also serves other local clients of the same user on a
+// Unix domain socket, each with its own lease and branch.
 //
-// Usage: dpserver [--plugins DIR]... [--no-default-plugins] [FILE]
+// Usage: dpserver [--plugins DIR]... [--no-default-plugins]
+//                 [--listen | --socket PATH] [--no-stdio]
+//                 [--lease-seconds S] [--lease-extensions N] [FILE]
 #include <dp/Error.h>
+#include <dp/LocalServer.h>
 #include <dp/Plugin.h>
 #include <dp/Registry.h>
 #include <dp/RpcServer.h>
 #include <dp/Session.h>
 
+#include <csignal>
 #include <cstdlib>
+#include <optional>
 #include <filesystem>
 #include <iostream>
 #include <string>
@@ -43,7 +50,18 @@ fs::path executableDir(const char *argv0)
 void usage()
 {
     std::cerr << "usage: dpserver [--plugins DIR]... "
-                 "[--no-default-plugins] [FILE]\n";
+                 "[--no-default-plugins]\n"
+                 "                [--listen | --socket PATH] [--no-stdio]\n"
+                 "                [--lease-seconds S] "
+                 "[--lease-extensions N] [FILE]\n";
+}
+
+dp::LocalServer *running = nullptr;
+
+extern "C" void onSignal(int)
+{
+    if (running)
+        running->stop();
 }
 
 } // namespace
@@ -54,10 +72,24 @@ int main(int argc, char **argv)
     std::vector<std::string> dirs;
     bool defaults = true;
     std::string file;
+    std::optional<std::string> socketPath;
+    bool listen = false, stdio = true;
+    std::optional<double> leaseSeconds;
+    std::optional<int> leaseExtensions;
     for (int i = 1; i < argc; ++i) {
         std::string a = argv[i];
         if (a == "--plugins" && i + 1 < argc)
             dirs.push_back(argv[++i]);
+        else if (a == "--socket" && i + 1 < argc)
+            socketPath = argv[++i];
+        else if (a == "--listen")
+            listen = true;
+        else if (a == "--no-stdio")
+            stdio = false;
+        else if (a == "--lease-seconds" && i + 1 < argc)
+            leaseSeconds = std::atof(argv[++i]);
+        else if (a == "--lease-extensions" && i + 1 < argc)
+            leaseExtensions = std::atoi(argv[++i]);
         else if (a == "--no-default-plugins")
             defaults = false;
         else if (a == "-h" || a == "--help") {
@@ -98,14 +130,43 @@ int main(int argc, char **argv)
         }
 
     dp::Session session(registry);
+    if (leaseSeconds && *leaseSeconds > 0)
+        session.leaseConfig().seconds = *leaseSeconds;
+    if (leaseExtensions && *leaseExtensions >= 0)
+        session.leaseConfig().maxExtensions = *leaseExtensions;
     if (!file.empty()) {
         try {
             session.execute("document.open", {{"path", file}});
+            session.execute("lease.release", nullptr);
         } catch (const dp::Error &e) {
             std::cerr << "dpserver: " << e.what() << "\n";
             return 1;
         }
     }
-    dp::RpcServer(session).serve(std::cin, std::cout);
+    if (!listen && !socketPath) {
+        if (!stdio) {
+            usage();
+            return 2;
+        }
+        dp::RpcServer(session).serve(std::cin, std::cout);
+        return 0;
+    }
+    // @impl 0f87-6b19-975f-282f
+    try {
+        if (!socketPath)
+            socketPath = dp::LocalServer::defaultSocketPath();
+        dp::LocalServer server(session, socketPath, stdio);
+        std::cerr << "dpserver: listening on " << server.socketPath()
+                  << "\n";
+        running = &server;
+        std::signal(SIGINT, onSignal);
+        std::signal(SIGTERM, onSignal);
+        std::signal(SIGPIPE, SIG_IGN);
+        server.run();
+        running = nullptr;
+    } catch (const dp::Error &e) {
+        std::cerr << "dpserver: " << e.what() << "\n";
+        return 1;
+    }
     return 0;
 }
