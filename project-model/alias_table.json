@@ -2340,8 +2340,14 @@
     "type": "obs"
   },
   "not-yet-implemented-core-3": {
-    "active": true,
+    "active": false,
     "id": "0f87-6b19-79c7-bfb6",
+    "status": "superseded",
+    "type": "obs"
+  },
+  "not-yet-implemented-core-4": {
+    "active": true,
+    "id": "0f87-6b19-a537-f42d",
     "status": "recorded",
     "type": "obs"
   },
