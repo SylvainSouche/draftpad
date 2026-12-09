@@ -1,0 +1,458 @@
+// The core's own commands. Feature types, and the commands specific to
+// them, come from plugins; these act on any feature.
+#include <dp/CommandArgs.h>
+#include <dp/Document.h>
+#include <dp/Error.h>
+#include <dp/Evaluator.h>
+#include <dp/Registry.h>
+#include <dp/Serializer.h>
+#include <dp/Session.h>
+
+#include <set>
+
+namespace dp {
+
+namespace {
+
+using json = nlohmann::json;
+
+json schema(json properties, json requiredKeys = json::array())
+{
+    return {{"type", "object"},
+            {"properties", std::move(properties)},
+            {"required", std::move(requiredKeys)}};
+}
+
+const json kString = {{"type", "string"}};
+const json kBool = {{"type", "boolean"}};
+const json kAny = json::object();
+const json kStrings = {{"type", "array"}, {"items", kString}};
+
+json describe(const Session &s, const Feature &f)
+{
+    const Document &doc = s.document();
+    const FeatureType &t = doc.typeOf(f);
+    json j = featureToJson(f);
+    j["role"] = roleName(t.role(f));
+    json names = json::array();
+    for (const ParamSpec &p : t.params(f))
+        names.push_back(p.name);
+    j["paramNames"] = names;
+    auto st = s.lastSolve().states.find(f.id);
+    if (st != s.lastSolve().states.end())
+        j["state"] = dofStateName(st->second);
+    Evaluator ev(doc);
+    try {
+        if (auto m = t.measure(f, ev))
+            j["measure"] = *m;
+        json vertices = json::object();
+        for (const std::string &v : t.vertices(f)) {
+            Vec2 p = t.vertex(f, v, ev);
+            vertices[v] = {p.x, p.y};
+        }
+        if (!vertices.empty())
+            j["vertices"] = vertices;
+    } catch (const Error &) {
+        // degenerate geometry: nothing to measure
+    }
+    return j;
+}
+
+json solveSummary(const Session &s)
+{
+    const SolveReport &r = s.lastSolve();
+    json over = json::array();
+    for (Id id : r.overConstraints)
+        over.push_back(idToString(id));
+    return {{"converged", r.converged},
+            {"dof", r.dof},
+            {"overConstraints", over}};
+}
+
+/// Reads params given as an array or an object by name.
+std::vector<double> paramsArg(const Document &doc, const Feature &f,
+                              const json &arg)
+{
+    std::vector<ParamSpec> specs = doc.typeOf(f).params(f);
+    std::vector<double> v = f.params;
+    v.resize(specs.size(), 0.0);
+    if (arg.is_array()) {
+        if (arg.size() != specs.size())
+            throw Error("bad-params",
+                        "a " + f.type + " takes " +
+                            std::to_string(specs.size()) + " params");
+        for (std::size_t i = 0; i < specs.size(); ++i)
+            v[i] = valueArg(arg[i], specs[i].kind, doc.unit());
+    } else if (arg.is_object()) {
+        for (const auto &[key, value] : arg.items()) {
+            std::size_t i = 0;
+            while (i < specs.size() && specs[i].name != key)
+                ++i;
+            if (i == specs.size())
+                throw Error("bad-params",
+                            "a " + f.type + " has no param " + key);
+            v[i] = valueArg(value, specs[i].kind, doc.unit());
+        }
+    } else if (!arg.is_null()) {
+        throw Error("bad-params", "params are an array or an object");
+    }
+    return v;
+}
+
+json propsArg(const Document &doc, const Feature &f, const json &arg)
+{
+    if (!arg.is_object())
+        throw Error("bad-params", "props are an object");
+    json props = f.props;
+    for (const auto &[key, value] : arg.items())
+        props[key] = value;
+    if (props.contains("value") && props["value"].is_string())
+        props["value"] = valueArg(props["value"],
+                                  doc.typeOf(f).valueKind(f), doc.unit());
+    return props;
+}
+
+std::vector<Ref> refsArg(const Document &doc, const json &arg)
+{
+    std::vector<Ref> refs;
+    if (!arg.is_array())
+        throw Error("bad-params", "refs are an array");
+    for (const json &r : arg)
+        refs.push_back(refArg(doc, r));
+    return refs;
+}
+
+std::set<Id> idsArg(const Document &doc, const json &params)
+{
+    std::set<Id> ids;
+    const json &arg = required(params, "ids");
+    if (!arg.is_array())
+        throw Error("bad-params", "ids are an array");
+    for (const json &i : arg)
+        ids.insert(featureArg(doc, i));
+    return ids;
+}
+
+std::set<Id> withDependents(const Document &doc, std::set<Id> ids)
+{
+    std::vector<Id> stack(ids.begin(), ids.end());
+    while (!stack.empty()) {
+        Id id = stack.back();
+        stack.pop_back();
+        for (Id d : doc.dependents(id))
+            if (ids.insert(d).second)
+                stack.push_back(d);
+    }
+    return ids;
+}
+
+std::optional<Vec2> intersect(const Line &a, const Line &b)
+{
+    Vec2 da = a.q - a.p, db = b.q - b.p;
+    double den = da.cross(db);
+    if (std::abs(den) < 1e-12)
+        return std::nullopt;
+    double t = (b.p - a.p).cross(db) / den;
+    return a.p + da * t;
+}
+
+void addDocumentCommands(Registry &r)
+{
+    r.addCommand(std::make_unique<SimpleCommand>(
+        "document.new", "Starts a new, empty drawing",
+        schema({{"unit", kString}}), false,
+        [](Session &s, const json &p) {
+            s.setFile(nullptr);
+            s.document().clear();
+            s.document().setUnit(p.value("unit", kDefaultUnit));
+            s.journal().clear();
+            s.solve();
+            return json{{"unit", s.document().unit()}};
+        }));
+    r.addCommand(std::make_unique<SimpleCommand>(
+        "document.open",
+        "Opens a drawing file; a file in use can be opened read-only",
+        schema({{"path", kString}, {"readOnly", kBool}}, {"path"}),
+        false, [](Session &s, const json &p) {
+            auto file = DrawingFile::open(required(p, "path"),
+                                          p.value("readOnly", false));
+            documentFromJson(s.document(), file->read());
+            s.setFile(std::move(file));
+            s.journal().clear();
+            s.solve();
+            return json{{"path", s.file()->path()},
+                        {"readOnly", s.file()->readOnly()},
+                        {"features", s.document().features().size()}};
+        }));
+    r.addCommand(std::make_unique<SimpleCommand>(
+        "document.save",
+        "Saves the drawing; with a path, saves it as that file",
+        schema({{"path", kString}, {"force", kBool}}), false,
+        [](Session &s, const json &p) {
+            if (p.contains("path")) {
+                auto file = DrawingFile::create(p.at("path"));
+                file->write(documentToJson(s.document()), true);
+                s.setFile(std::move(file));
+            } else {
+                if (!s.file())
+                    throw Error("no-file",
+                                "the drawing has no file: give a path");
+                s.file()->write(documentToJson(s.document()),
+                                p.value("force", false));
+            }
+            return json{{"path", s.file()->path()}};
+        }));
+    r.addCommand(std::make_unique<SimpleCommand>(
+        "document.close", "Closes the drawing", schema(json::object()),
+        false, [](Session &s, const json &) {
+            s.setFile(nullptr);
+            s.document().clear();
+            s.journal().clear();
+            s.solve();
+            return json::object();
+        }));
+    r.addCommand(std::make_unique<SimpleCommand>(
+        "document.info", "Describes the drawing", schema(json::object()),
+        false, [](Session &s, const json &) {
+            json j = {{"unit", s.document().unit()},
+                      {"features", s.document().features().size()},
+                      {"canUndo", s.journal().canUndo()},
+                      {"canRedo", s.journal().canRedo()},
+                      {"solve", solveReportToJson(s.lastSolve())}};
+            if (s.file()) {
+                j["path"] = s.file()->path();
+                j["readOnly"] = s.file()->readOnly();
+            }
+            return j;
+        }));
+    // @impl 0f87-6b19-659a-5e4b
+    r.addCommand(std::make_unique<SimpleCommand>(
+        "document.setUnit",
+        "Sets the drawing's length unit; values are not converted",
+        schema({{"unit", kString}}, {"unit"}), true,
+        [](Session &s, const json &p) {
+            s.document().setUnit(required(p, "unit"));
+            return json{{"unit", s.document().unit()}};
+        }));
+}
+
+void addEditCommands(Registry &r)
+{
+    r.addCommand(std::make_unique<SimpleCommand>(
+        "edit.undo", "Undoes the last operation", schema(json::object()),
+        false, [](Session &s, const json &) {
+            std::string label = s.journal().undo(s.document());
+            s.solve();
+            return json{{"undone", label}};
+        }));
+    r.addCommand(std::make_unique<SimpleCommand>(
+        "edit.redo", "Redoes the last undone operation",
+        schema(json::object()), false, [](Session &s, const json &) {
+            std::string label = s.journal().redo(s.document());
+            s.solve();
+            return json{{"redone", label}};
+        }));
+}
+
+void addFeatureCommands(Registry &r)
+{
+    r.addCommand(std::make_unique<SimpleCommand>(
+        "feature.create",
+        "Creates a feature of any type: geometry, constraint, "
+        "annotation or guide",
+        schema({{"type", kString},
+                {"name", kString},
+                {"anonymous", kBool},
+                {"construction", kBool},
+                {"params", kAny},
+                {"refs", {{"type", "array"}}},
+                {"props", {{"type", "object"}}}},
+               {"type"}),
+        true, [](Session &s, const json &p) {
+            Document &doc = s.document();
+            Feature f;
+            f.type = required(p, "type").get<std::string>();
+            doc.typeOf(f);
+            f.name = p.value("name", std::string());
+            f.anonymous = p.value("anonymous", false);
+            f.construction = p.value("construction", false);
+            if (p.contains("refs"))
+                f.refs = refsArg(doc, p.at("refs"));
+            if (p.contains("props"))
+                f.props = propsArg(doc, f, p.at("props"));
+            f.params = paramsArg(doc, f, p.value("params", json()));
+            doc.typeOf(f).complete(f, Evaluator(doc));
+            Id id = doc.add(std::move(f));
+            s.solve();
+            json j = describe(s, doc.get(id));
+            j["solve"] = solveSummary(s);
+            return j;
+        }));
+    r.addCommand(std::make_unique<SimpleCommand>(
+        "feature.get", "Describes a feature",
+        schema({{"id", kString}}, {"id"}), false,
+        [](Session &s, const json &p) {
+            Id id = featureArg(s.document(), required(p, "id"));
+            return describe(s, s.document().get(id));
+        }));
+    r.addCommand(std::make_unique<SimpleCommand>(
+        "feature.list", "Lists the features, in creation order",
+        schema({{"type", kString}, {"role", kString}}), false,
+        [](Session &s, const json &p) {
+            const Document &doc = s.document();
+            json list = json::array();
+            for (const auto &[id, f] : doc.features()) {
+                if (p.contains("type") && p.at("type") != f.type)
+                    continue;
+                const char *role = roleName(doc.typeOf(f).role(f));
+                if (p.contains("role") && p.at("role") != role)
+                    continue;
+                list.push_back(describe(s, f));
+            }
+            return list;
+        }));
+    // @impl 0f87-6b19-659a-5e4b
+    r.addCommand(std::make_unique<SimpleCommand>(
+        "feature.set",
+        "Changes a feature's name, params, refs, props or flags; an "
+        "anonymous point that is changed becomes a real point",
+        schema({{"id", kString},
+                {"name", kString},
+                {"params", kAny},
+                {"refs", {{"type", "array"}}},
+                {"props", {{"type", "object"}}},
+                {"construction", kBool},
+                {"active", kBool}},
+               {"id"}),
+        true, [](Session &s, const json &p) {
+            Document &doc = s.document();
+            Feature f = doc.get(featureArg(doc, required(p, "id")));
+            bool changed = false;
+            if (p.contains("refs")) {
+                f.refs = refsArg(doc, p.at("refs"));
+                changed = true;
+            }
+            if (p.contains("props")) {
+                f.props = propsArg(doc, f, p.at("props"));
+                changed = true;
+            }
+            if (p.contains("params") || p.contains("refs")) {
+                f.params = paramsArg(doc, f, p.value("params", json()));
+                changed = true;
+            }
+            if (p.contains("construction"))
+                f.construction = p.at("construction");
+            if (p.contains("active"))
+                f.active = p.at("active");
+            if (p.contains("name")) {
+                f.name = p.at("name");
+                changed = true;
+            }
+            if (f.anonymous && changed) {
+                f.anonymous = false;
+                if (f.name.empty())
+                    f.name = doc.uniqueName(f.type);
+            }
+            doc.replace(f);
+            // @impl 0f87-6b19-659a-5e4b
+            s.solve({f.id}); // the rest follows what was edited
+            json j = describe(s, doc.get(f.id));
+            j["solve"] = solveSummary(s);
+            return j;
+        }));
+    r.addCommand(std::make_unique<SimpleCommand>(
+        "feature.deleteCheck",
+        "Lists the conflicts that deleting features would leave to "
+        "resolve: the features depending on them",
+        schema({{"ids", kStrings}}, {"ids"}), false,
+        [](Session &s, const json &p) {
+            const Document &doc = s.document();
+            std::set<Id> ids = idsArg(doc, p);
+            json conflicts = json::array();
+            for (Id id : ids)
+                for (Id d : doc.dependents(id))
+                    if (!ids.count(d))
+                        conflicts.push_back(
+                            {{"id", idToString(d)},
+                             {"name", doc.get(d).name},
+                             {"type", doc.get(d).type},
+                             {"dependsOn", idToString(id)}});
+            return json{{"conflicts", conflicts}};
+        }));
+    // @impl 0f87-6b19-659a-5e4b
+    r.addCommand(std::make_unique<SimpleCommand>(
+        "feature.delete",
+        "Deletes features; with cascade, the features depending on them "
+        "too, otherwise fails with the conflicts",
+        schema({{"ids", kStrings}, {"cascade", kBool}}, {"ids"}), true,
+        [](Session &s, const json &p) {
+            Document &doc = s.document();
+            std::set<Id> ids = idsArg(doc, p);
+            if (p.value("cascade", false))
+                ids = withDependents(doc, ids);
+            doc.remove(ids);
+            json deleted = json::array();
+            for (Id id : ids)
+                deleted.push_back(idToString(id));
+            return json{{"deleted", deleted}};
+        }));
+}
+
+void addQueryCommands(Registry &r)
+{
+    // @impl 0f87-6b19-659a-0017
+    r.addCommand(std::make_unique<SimpleCommand>(
+        "vertex.eval",
+        "Evaluates a vertex by its call: center, start or end of one "
+        "feature, or intersect of two lines",
+        schema({{"call", kString}, {"args", kStrings}},
+               {"call", "args"}),
+        false, [](Session &s, const json &p) {
+            const Document &doc = s.document();
+            Evaluator ev(doc);
+            std::string call = required(p, "call");
+            const json &args = required(p, "args");
+            Vec2 v;
+            if (call == "intersect") {
+                if (args.size() != 2)
+                    throw Error("bad-params", "intersect takes 2 lines");
+                auto at = intersect(ev.line(refArg(doc, args[0])),
+                                    ev.line(refArg(doc, args[1])));
+                if (!at)
+                    throw Error("no-intersection",
+                                "the lines are parallel");
+                v = *at;
+            } else {
+                if (args.size() != 1)
+                    throw Error("bad-params", call + " takes 1 feature");
+                v = ev.point(Ref{featureArg(doc, args[0]), call});
+            }
+            return json{{"x", v.x}, {"y", v.y}};
+        }));
+    r.addCommand(std::make_unique<SimpleCommand>(
+        "solver.solve", "Solves the constraints and reports the state",
+        schema(json::object()), true, [](Session &s, const json &) {
+            return solveReportToJson(s.solve());
+        }));
+    r.addCommand(std::make_unique<SimpleCommand>(
+        "types.list", "Lists the feature types the plugins provide",
+        schema(json::object()), false, [](Session &s, const json &) {
+            json list = json::array();
+            for (const FeatureType *t : s.registry().featureTypes())
+                list.push_back({{"name", t->name()},
+                                {"description", t->description()}});
+            return list;
+        }));
+}
+
+} // namespace
+
+void registerCoreCommands(Registry &registry)
+{
+    addDocumentCommands(registry);
+    addEditCommands(registry);
+    addFeatureCommands(registry);
+    addQueryCommands(registry);
+}
+
+} // namespace dp

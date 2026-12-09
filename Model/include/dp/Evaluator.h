@@ -1,0 +1,52 @@
+/// @file Evaluator.h
+/// Read access to the current geometry of a document, by reference.
+#pragma once
+
+#include <dp/Export.h>
+#include <dp/Feature.h>
+#include <dp/FeatureType.h>
+#include <dp/Geometry.h>
+
+namespace dp {
+
+class Document;
+
+/// Resolves references into geometry. Feature types use it to reach the
+/// features they reference, whatever plugin those come from.
+class DP_API Evaluator {
+public:
+    /// An evaluator over the current state of a document.
+    explicit Evaluator(const Document &doc) : doc_(doc) {}
+
+    /// The document evaluated.
+    const Document &document() const { return doc_; }
+
+    /// The feature with an identifier.
+    /// @throws dp::Error "unknown-feature"
+    const Feature &feature(Id id) const;
+
+    /// The type of a feature.
+    /// @throws dp::Error "unknown-type"
+    const FeatureType &typeOf(const Feature &f) const;
+
+    /// How a reference can be used: a vertex or the origin is a point,
+    /// an axis is a line, otherwise it is the referenced feature's shape.
+    Shape shape(const Ref &ref) const;
+
+    /// The position a reference designates.
+    /// @throws dp::Error "bad-ref" when it is not a point
+    Vec2 point(const Ref &ref) const;
+
+    /// The line a reference designates.
+    /// @throws dp::Error "bad-ref" when it is not a line
+    Line line(const Ref &ref) const;
+
+    /// The circle a reference designates.
+    /// @throws dp::Error "bad-ref" when it is not a circle
+    Circle circle(const Ref &ref) const;
+
+private:
+    const Document &doc_;
+};
+
+} // namespace dp

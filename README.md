@@ -1,0 +1,38 @@
+# draftpad
+
+A simple, free 2D parametric drafting application. The specification
+lives in `project-model/` (discovery-driven-dev); code links to it with
+`@impl` markers (`python3 scripts/check_impl.py --src Model`).
+
+## Layout
+
+| Framework  | Holds |
+|------------|-------|
+| `External` | third-party headers: Eigen, nlohmann/json |
+| `Model`    | `libdpmodel`, the core (no Qt): document, solver, undo, JSON files, commands, plugin loader, JSON-RPC/MCP server; `dpserver`, the headless server |
+| `Plugins`  | `libdpp_basic`: point, line, circle, arc, guide, text, constraints and dimensions |
+| `Gui`      | (to come) the Qt 6 GUI |
+
+## Build and test
+
+Needs [bmake-it](https://github.com/SylvainSouche/bmake-it), a C++20
+compiler, Eigen, nlohmann/json, and ATF/Kyua for the tests.
+
+```sh
+bmake            # build everything
+bmake test       # run the unit tests
+```
+
+## Run
+
+```sh
+build/macos-arm64/bin/dpserver [FILE]
+```
+
+It reads JSON-RPC 2.0 messages on stdin, one per line, and answers on
+stdout. Each command is a method (`feature.create`, `edit.undo`, ...);
+it is also an MCP server (`initialize`, `tools/list`, `tools/call`).
+
+```json
+{"jsonrpc":"2.0","id":1,"method":"feature.create","params":{"type":"point","params":[0,"1 cm"]}}
+```

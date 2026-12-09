@@ -1,0 +1,382 @@
+// Unit tests of the core library, with a minimal feature type of their
+// own: the real types come from plugins, tested in their framework.
+#include <atf-c++.hpp>
+
+#include <dp/Document.h>
+#include <dp/DrawingFile.h>
+#include <dp/Error.h>
+#include <dp/Evaluator.h>
+#include <dp/Journal.h>
+#include <dp/Plugin.h>
+#include <dp/Registry.h>
+#include <dp/RpcServer.h>
+#include <dp/Serializer.h>
+#include <dp/Session.h>
+#include <dp/Units.h>
+
+#include <cmath>
+#include <fstream>
+#include <set>
+
+using namespace dp;
+
+namespace {
+
+/// A point with x, y.
+class TestPoint : public FeatureType {
+public:
+    std::string name() const override { return "pt"; }
+    std::string description() const override { return "test point"; }
+    Role role(const Feature &) const override { return Role::Geometry; }
+    std::vector<ParamSpec> params(const Feature &) const override
+    {
+        return {{"x", ValueKind::Length}, {"y", ValueKind::Length}};
+    }
+    Shape shape(const Feature &) const override { return Shape::Point; }
+    Vec2 point(const Feature &f, const Evaluator &) const override
+    {
+        return {f.params[0], f.params[1]};
+    }
+};
+
+/// Links any number of features; puts its first point at x = value.
+class TestLink : public FeatureType {
+public:
+    std::string name() const override { return "link"; }
+    std::string description() const override { return "test link"; }
+    Role role(const Feature &) const override
+    {
+        return Role::Constraint;
+    }
+    std::vector<ParamSpec> params(const Feature &) const override
+    {
+        return {};
+    }
+    int equationCount(const Feature &f,
+                      const Evaluator &) const override
+    {
+        return f.props.contains("value") ? 1 : 0;
+    }
+    void residuals(const Feature &f, const Evaluator &ev,
+                   double *out) const override
+    {
+        out[0] = ev.point(f.refs[0]).x - f.props["value"].get<double>();
+    }
+};
+
+void registerTestTypes(Registry *r)
+{
+    r->addFeatureType(std::make_unique<TestPoint>());
+    r->addFeatureType(std::make_unique<TestLink>());
+}
+
+std::unique_ptr<Registry> makeRegistry()
+{
+    auto r = std::make_unique<Registry>();
+    registerTestTypes(r.get());
+    registerCoreCommands(*r);
+    return r;
+}
+
+Feature point(double x, double y, bool anonymous = false)
+{
+    Feature f;
+    f.type = "pt";
+    f.anonymous = anonymous;
+    f.params = {x, y};
+    return f;
+}
+
+Feature link(std::vector<Id> ids)
+{
+    Feature f;
+    f.type = "link";
+    for (Id id : ids)
+        f.refs.push_back(Ref{id, {}});
+    return f;
+}
+
+template <typename F> std::string errorCode(F f)
+{
+    try {
+        f();
+    } catch (const Error &e) {
+        return e.code();
+    }
+    return "none";
+}
+
+} // namespace
+
+ATF_TEST_CASE_WITHOUT_HEAD(ids_unique_and_ordered);
+ATF_TEST_CASE_BODY(ids_unique_and_ordered)
+{
+    Id last = 0;
+    std::set<Id> seen;
+    for (int i = 0; i < 10000; ++i) {
+        Id id = IdGenerator::next();
+        ATF_REQUIRE(id > last);
+        ATF_REQUIRE(seen.insert(id).second);
+        last = id;
+    }
+    ATF_REQUIRE_EQ(idFromString(idToString(last)), last);
+    ATF_REQUIRE_EQ(errorCode([] { idFromString("12a"); }), "bad-id");
+    ATF_REQUIRE_EQ(errorCode([] { idFromString(""); }), "bad-id");
+}
+
+ATF_TEST_CASE_WITHOUT_HEAD(units);
+ATF_TEST_CASE_BODY(units)
+{
+    ATF_REQUIRE_EQ(parseValue("12", ValueKind::Length, "mm"), 12.0);
+    ATF_REQUIRE_EQ(parseValue("2 cm", ValueKind::Length, "mm"), 20.0);
+    ATF_REQUIRE_EQ(parseValue("1in", ValueKind::Length, "mm"), 25.4);
+    ATF_REQUIRE_EQ(parseValue("10 mm", ValueKind::Length, "cm"), 1.0);
+    ATF_REQUIRE_EQ(parseValue("30 deg", ValueKind::Angle, "mm"), 30.0);
+    ATF_REQUIRE(std::abs(parseValue("3.14159265358979 rad",
+                                    ValueKind::Angle, "mm") -
+                         180) < 1e-9);
+    ATF_REQUIRE_EQ(errorCode([] {
+                       parseValue("3 parsecs", ValueKind::Length, "mm");
+                   }),
+                   "unknown-unit");
+    ATF_REQUIRE_EQ(errorCode([] {
+                       parseValue("abc", ValueKind::Length, "mm");
+                   }),
+                   "bad-value");
+    ATF_REQUIRE_EQ(errorCode([] {
+                       parseValue("2 cm", ValueKind::Scalar, "mm");
+                   }),
+                   "bad-value");
+}
+
+ATF_TEST_CASE_WITHOUT_HEAD(document_names_and_refs);
+ATF_TEST_CASE_BODY(document_names_and_refs)
+{
+    auto reg = makeRegistry();
+    Document doc(*reg);
+    Id a = doc.add(point(0, 0));
+    Id b = doc.add(point(1, 0));
+    ATF_REQUIRE_EQ(doc.get(a).name, "Pt1");
+    ATF_REQUIRE_EQ(doc.get(b).name, "Pt2");
+    Feature dup = point(2, 2);
+    dup.name = "Pt1";
+    ATF_REQUIRE_EQ(errorCode([&] { doc.add(dup); }), "duplicate-name");
+    ATF_REQUIRE_EQ(errorCode([&] { doc.add(link({12345})); }),
+                   "unknown-feature");
+    Feature bad = point(0, 0);
+    bad.params.pop_back();
+    ATF_REQUIRE_EQ(errorCode([&] { doc.add(bad); }), "bad-feature");
+    Id l = doc.add(link({a, b}));
+    ATF_REQUIRE(doc.dependsOn(l, a));
+    ATF_REQUIRE(!doc.dependsOn(a, l));
+    // A reference back to a dependent would make a cycle.
+    Feature cyc = doc.get(a);
+    cyc.refs.push_back(Ref{l, {}});
+    ATF_REQUIRE_EQ(errorCode([&] { doc.replace(cyc); }), "cycle");
+}
+
+ATF_TEST_CASE_WITHOUT_HEAD(delete_reports_dependents);
+ATF_TEST_CASE_BODY(delete_reports_dependents)
+{
+    auto reg = makeRegistry();
+    Document doc(*reg);
+    Id a = doc.add(point(0, 0));
+    Id l = doc.add(link({a}));
+    try {
+        doc.remove({a});
+        ATF_FAIL("deleted a feature that has dependents");
+    } catch (const Error &e) {
+        ATF_REQUIRE_EQ(e.code(), "has-dependents");
+        ATF_REQUIRE_EQ(e.data().size(), 1u);
+        ATF_REQUIRE_EQ(e.data()[0]["id"], idToString(l));
+    }
+    doc.remove({a, l});
+    ATF_REQUIRE(doc.features().empty());
+}
+
+ATF_TEST_CASE_WITHOUT_HEAD(anonymous_points_shared);
+ATF_TEST_CASE_BODY(anonymous_points_shared)
+{
+    auto reg = makeRegistry();
+    Document doc(*reg);
+    Id p = doc.add(point(0, 0, true));
+    ATF_REQUIRE(doc.get(p).name.empty());
+    Id l1 = doc.add(link({p}));
+    Id l2 = doc.add(link({p}));
+    ATF_REQUIRE_EQ(doc.referenceCount(p), 2u);
+    doc.remove({l1});
+    ATF_REQUIRE(doc.find(p) != nullptr); // still referenced by l2
+    // Editing l2 away from the point releases it: it is destroyed.
+    Id q = doc.add(point(5, 5));
+    Feature f = doc.get(l2);
+    f.refs = {Ref{q, {}}};
+    doc.replace(f);
+    ATF_REQUIRE(doc.find(p) == nullptr);
+    ATF_REQUIRE(doc.find(q) != nullptr); // named points are kept
+}
+
+ATF_TEST_CASE_WITHOUT_HEAD(journal_undo_redo);
+ATF_TEST_CASE_BODY(journal_undo_redo)
+{
+    auto reg = makeRegistry();
+    Session s(*reg);
+    s.execute("feature.create", {{"type", "pt"}, {"params", {1, 2}}});
+    s.execute("feature.set", {{"id", "Pt1"}, {"params", {3, 4}}});
+    ATF_REQUIRE_EQ(s.document().findByName("Pt1")->params[0], 3.0);
+    s.execute("edit.undo", nullptr);
+    ATF_REQUIRE_EQ(s.document().findByName("Pt1")->params[0], 1.0);
+    s.execute("edit.undo", nullptr);
+    ATF_REQUIRE(s.document().features().empty());
+    ATF_REQUIRE_EQ(errorCode([&] { s.execute("edit.undo", nullptr); }),
+                   "nothing-to-undo");
+    s.execute("edit.redo", nullptr);
+    s.execute("edit.redo", nullptr);
+    ATF_REQUIRE_EQ(s.document().findByName("Pt1")->params[0], 3.0);
+    // A failing command leaves no trace.
+    ATF_REQUIRE_EQ(errorCode([&] {
+                       s.execute("feature.create",
+                                 {{"type", "link"}, {"refs", {"Nope"}}});
+                   }),
+                   "unknown-feature");
+    ATF_REQUIRE_EQ(s.document().features().size(), 1u);
+}
+
+ATF_TEST_CASE_WITHOUT_HEAD(solver_moves_and_reports);
+ATF_TEST_CASE_BODY(solver_moves_and_reports)
+{
+    auto reg = makeRegistry();
+    Session s(*reg);
+    s.execute("feature.create", {{"type", "pt"}, {"params", {1, 2}}});
+    s.execute("feature.create",
+              {{"type", "link"}, {"refs", {"Pt1"}}, {"props",
+                                                     {{"value", 7}}}});
+    const Feature *p = s.document().findByName("Pt1");
+    ATF_REQUIRE(std::abs(p->params[0] - 7) < 1e-9);
+    ATF_REQUIRE_EQ(p->params[1], 2.0); // the minimum-norm step
+    ATF_REQUIRE_EQ(s.lastSolve().dof, 1);
+    // A second, conflicting link cannot be satisfied: nothing moves.
+    s.execute("feature.create",
+              {{"type", "link"}, {"refs", {"Pt1"}}, {"props",
+                                                     {{"value", 9}}}});
+    ATF_REQUIRE(!s.lastSolve().converged);
+    ATF_REQUIRE_EQ(s.lastSolve().overConstraints.size(), 2u);
+    ATF_REQUIRE(std::abs(p->params[0] - 7) < 1e-9);
+}
+
+ATF_TEST_CASE_WITHOUT_HEAD(serializer_roundtrip);
+ATF_TEST_CASE_BODY(serializer_roundtrip)
+{
+    auto reg = makeRegistry();
+    Document doc(*reg);
+    doc.setUnit("cm");
+    Id a = doc.add(point(1.5, -2));
+    doc.add(point(0, 0, true));
+    doc.add(link({a}));
+    nlohmann::json j = documentToJson(doc);
+    ATF_REQUIRE_EQ(j["schema_version"], kSchemaVersion);
+    ATF_REQUIRE(j["features"][0]["id"].is_string());
+    Document copy(*reg);
+    documentFromJson(copy, j);
+    ATF_REQUIRE(copy.features() == doc.features());
+    ATF_REQUIRE_EQ(copy.unit(), "cm");
+    j["schema_version"] = kSchemaVersion + 1;
+    ATF_REQUIRE_EQ(errorCode([&] { documentFromJson(copy, j); }),
+                   "unsupported-schema");
+}
+
+ATF_TEST_CASE_WITHOUT_HEAD(file_lock_and_change);
+ATF_TEST_CASE_BODY(file_lock_and_change)
+{
+    auto first = DrawingFile::create("drawing.json");
+    first->write({{"format", "draftpad"}}, false);
+    ATF_REQUIRE_EQ(errorCode([] { DrawingFile::open("drawing.json",
+                                                    false); }),
+                   "file-in-use");
+    auto reader = DrawingFile::open("drawing.json", true);
+    ATF_REQUIRE_EQ(reader->read()["format"], "draftpad");
+    ATF_REQUIRE_EQ(errorCode([&] { reader->write({}, true); }),
+                   "read-only");
+    {
+        std::ofstream other("drawing.json", std::ios::app);
+        other << "\n\n";
+    }
+    ATF_REQUIRE(first->changedOnDisk());
+    ATF_REQUIRE_EQ(errorCode([&] { first->write({}, false); }),
+                   "file-changed");
+    first->write({{"format", "draftpad"}}, true);
+    ATF_REQUIRE(!first->changedOnDisk());
+    first.reset(); // releases the lock
+    ATF_REQUIRE(DrawingFile::open("drawing.json", false) != nullptr);
+}
+
+ATF_TEST_CASE_WITHOUT_HEAD(plugin_abi_check);
+ATF_TEST_CASE_BODY(plugin_abi_check)
+{
+    Registry reg;
+    DpPluginInfo good = {DP_PLUGIN_API_VERSION, DP_ABI_FINGERPRINT,
+                         "test", "1", registerTestTypes};
+    ATF_REQUIRE_EQ(PluginLoader::mismatch(good), "");
+    DpPluginInfo oldApi = good;
+    oldApi.apiVersion = DP_PLUGIN_API_VERSION + 1;
+    ATF_REQUIRE(!PluginLoader::registerPlugin(oldApi, reg).loaded);
+    DpPluginInfo otherAbi = good;
+    otherAbi.abi = "gcc 3.4; libstdc++; c++98";
+    PluginLoadResult r = PluginLoader::registerPlugin(otherAbi, reg);
+    ATF_REQUIRE(!r.loaded);
+    ATF_REQUIRE(r.error.find("ABI") != std::string::npos);
+    ATF_REQUIRE(reg.featureType("pt") == nullptr);
+    ATF_REQUIRE(PluginLoader::registerPlugin(good, reg).loaded);
+    ATF_REQUIRE(reg.featureType("pt") != nullptr);
+    PluginLoadResult missing = PluginLoader::load("nowhere.dylib", reg);
+    ATF_REQUIRE(!missing.loaded);
+}
+
+ATF_TEST_CASE_WITHOUT_HEAD(rpc_and_mcp);
+ATF_TEST_CASE_BODY(rpc_and_mcp)
+{
+    auto reg = makeRegistry();
+    Session s(*reg);
+    RpcServer server(s);
+    using nlohmann::json;
+    json init = json::parse(server.handle(
+        R"({"jsonrpc":"2.0","id":1,"method":"initialize"})"));
+    ATF_REQUIRE(init["result"].contains("protocolVersion"));
+    ATF_REQUIRE_EQ(server.handle(
+                       R"({"jsonrpc":"2.0","method":"notifications/x"})"),
+                   "");
+    json tools = json::parse(server.handle(
+        R"({"jsonrpc":"2.0","id":2,"method":"tools/list"})"));
+    bool found = false;
+    for (const json &t : tools["result"]["tools"])
+        found = found || t["name"] == "feature_create";
+    ATF_REQUIRE(found);
+    json call = json::parse(server.handle(
+        R"({"jsonrpc":"2.0","id":3,"method":"tools/call","params":)"
+        R"({"name":"feature_create","arguments":)"
+        R"({"type":"pt","params":[1,2]}}})"));
+    ATF_REQUIRE_EQ(call["result"]["isError"], false);
+    json err = json::parse(server.handle(
+        R"({"jsonrpc":"2.0","id":4,"method":"feature.get",)"
+        R"("params":{"id":"Nope"}})"));
+    ATF_REQUIRE_EQ(err["error"]["data"]["code"], "unknown-feature");
+    json none = json::parse(server.handle(
+        R"({"jsonrpc":"2.0","id":5,"method":"no.such"})"));
+    ATF_REQUIRE_EQ(none["error"]["code"], -32601);
+    json bad = json::parse(server.handle("{not json"));
+    ATF_REQUIRE_EQ(bad["error"]["code"], -32700);
+}
+
+ATF_INIT_TEST_CASES(tcs)
+{
+    ATF_ADD_TEST_CASE(tcs, ids_unique_and_ordered);
+    ATF_ADD_TEST_CASE(tcs, units);
+    ATF_ADD_TEST_CASE(tcs, document_names_and_refs);
+    ATF_ADD_TEST_CASE(tcs, delete_reports_dependents);
+    ATF_ADD_TEST_CASE(tcs, anonymous_points_shared);
+    ATF_ADD_TEST_CASE(tcs, journal_undo_redo);
+    ATF_ADD_TEST_CASE(tcs, solver_moves_and_reports);
+    ATF_ADD_TEST_CASE(tcs, serializer_roundtrip);
+    ATF_ADD_TEST_CASE(tcs, file_lock_and_change);
+    ATF_ADD_TEST_CASE(tcs, plugin_abi_check);
+    ATF_ADD_TEST_CASE(tcs, rpc_and_mcp);
+}

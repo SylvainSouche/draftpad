@@ -1,0 +1,71 @@
+#include <dp/Error.h>
+#include <dp/FeatureType.h>
+
+namespace dp {
+
+namespace {
+
+[[noreturn]] void notA(const Feature &f, const char *what)
+{
+    throw Error("bad-ref", "a " + f.type + " is not " + what);
+}
+
+} // namespace
+
+FeatureType::~FeatureType() = default;
+
+ValueKind FeatureType::valueKind(const Feature &) const
+{
+    return ValueKind::Length;
+}
+
+void FeatureType::validate(const Feature &, const Evaluator &) const {}
+
+Shape FeatureType::shape(const Feature &) const { return Shape::None; }
+
+Vec2 FeatureType::point(const Feature &f, const Evaluator &) const
+{
+    notA(f, "a point");
+}
+
+Line FeatureType::line(const Feature &f, const Evaluator &) const
+{
+    notA(f, "a line");
+}
+
+Circle FeatureType::circle(const Feature &f, const Evaluator &) const
+{
+    notA(f, "a circle");
+}
+
+std::vector<std::string> FeatureType::vertices(const Feature &) const
+{
+    return {};
+}
+
+Vec2 FeatureType::vertex(const Feature &f, const std::string &which,
+                         const Evaluator &) const
+{
+    throw Error("unknown-vertex",
+                "a " + f.type + " has no vertex '" + which + "'");
+}
+
+int FeatureType::equationCount(const Feature &, const Evaluator &) const
+{
+    return 0;
+}
+
+void FeatureType::complete(Feature &, const Evaluator &) const {}
+
+void FeatureType::residuals(const Feature &, const Evaluator &,
+                            double *) const
+{
+}
+
+std::optional<double> FeatureType::measure(const Feature &,
+                                           const Evaluator &) const
+{
+    return std::nullopt;
+}
+
+} // namespace dp

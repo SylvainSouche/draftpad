@@ -1,0 +1,36 @@
+/// @file RpcServer.h
+/// The server protocol: JSON-RPC 2.0, MCP-compatible.
+#pragma once
+
+#include <dp/Export.h>
+
+#include <iosfwd>
+#include <string>
+
+namespace dp {
+
+class Session;
+
+/// Serves a session's commands over JSON-RPC 2.0, one message per line.
+///
+/// Every command is a method of its own name. The MCP methods are served
+/// too (initialize, tools/list, tools/call, ping), each command being a
+/// tool whose name has its dots turned into underscores, so that an MCP
+/// client can start the server and drive it over stdio.
+class DP_API RpcServer {
+public:
+    /// A server for a session.
+    explicit RpcServer(Session &session) : session_(session) {}
+
+    /// Handles one message.
+    /// @return the response line, or empty for a notification
+    std::string handle(const std::string &line);
+
+    /// Serves messages read from in until it ends, answering on out.
+    void serve(std::istream &in, std::ostream &out);
+
+private:
+    Session &session_;
+};
+
+} // namespace dp

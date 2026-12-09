@@ -233,6 +233,12 @@
     "status": "proposed",
     "type": "req"
   },
+  "bmakeit-header-only-libs": {
+    "active": true,
+    "id": "0f87-6b19-65b8-2c47",
+    "status": "recorded",
+    "type": "obs"
+  },
   "build-bmake": {
     "active": false,
     "id": "0f87-6b19-2fad-7349",
@@ -1415,6 +1421,12 @@
     "status": "proposed",
     "type": "req"
   },
+  "held-edit-solve": {
+    "active": true,
+    "id": "0f87-6b19-65b8-41b2",
+    "status": "proposed",
+    "type": "ai"
+  },
   "hover-decode": {
     "active": true,
     "id": "0687-6b16-cc60-1b53",
@@ -1451,11 +1463,113 @@
     "status": "proposed",
     "type": "nreq"
   },
+  "impl-basic-constraints": {
+    "active": true,
+    "id": "0f87-6b19-659b-6bf6",
+    "status": "verified",
+    "type": "impl"
+  },
+  "impl-basic-geometry": {
+    "active": true,
+    "id": "0f87-6b19-659b-a7c4",
+    "status": "verified",
+    "type": "impl"
+  },
+  "impl-basic-plugin": {
+    "active": true,
+    "id": "0f87-6b19-659b-c8b0",
+    "status": "verified",
+    "type": "impl"
+  },
+  "impl-build": {
+    "active": true,
+    "id": "0f87-6b19-659b-6168",
+    "status": "verified",
+    "type": "impl"
+  },
+  "impl-command-api": {
+    "active": true,
+    "id": "0f87-6b19-659a-1f4f",
+    "status": "verified",
+    "type": "impl"
+  },
+  "impl-core-commands": {
+    "active": true,
+    "id": "0f87-6b19-659a-5e4b",
+    "status": "verified",
+    "type": "impl"
+  },
+  "impl-document": {
+    "active": true,
+    "id": "0f87-6b19-659a-e014",
+    "status": "verified",
+    "type": "impl"
+  },
+  "impl-dpserver": {
+    "active": true,
+    "id": "0f87-6b19-659b-9c7b",
+    "status": "verified",
+    "type": "impl"
+  },
+  "impl-file-lock": {
+    "active": true,
+    "id": "0f87-6b19-659a-10e1",
+    "status": "verified",
+    "type": "impl"
+  },
+  "impl-ids": {
+    "active": true,
+    "id": "0f87-6b19-6599-2274",
+    "status": "verified",
+    "type": "impl"
+  },
+  "impl-journal": {
+    "active": true,
+    "id": "0f87-6b19-659a-8415",
+    "status": "verified",
+    "type": "impl"
+  },
+  "impl-json-file": {
+    "active": true,
+    "id": "0f87-6b19-659a-330f",
+    "status": "verified",
+    "type": "impl"
+  },
   "impl-language-cpp": {
     "active": true,
     "id": "0f87-6b19-306c-dad4",
     "status": "proposed",
     "type": "req"
+  },
+  "impl-plugin-loader": {
+    "active": true,
+    "id": "0f87-6b19-659a-cacf",
+    "status": "verified",
+    "type": "impl"
+  },
+  "impl-rpc-server": {
+    "active": true,
+    "id": "0f87-6b19-659a-3363",
+    "status": "verified",
+    "type": "impl"
+  },
+  "impl-solver": {
+    "active": true,
+    "id": "0f87-6b19-659a-32d5",
+    "status": "verified",
+    "type": "impl"
+  },
+  "impl-units": {
+    "active": true,
+    "id": "0f87-6b19-659a-0807",
+    "status": "verified",
+    "type": "impl"
+  },
+  "impl-vertex-refs": {
+    "active": true,
+    "id": "0f87-6b19-659a-0017",
+    "status": "verified",
+    "type": "impl"
   },
   "import-export-formats": {
     "active": true,
@@ -1739,6 +1853,12 @@
     "status": "proposed",
     "type": "req"
   },
+  "min-norm-failsafe-solve": {
+    "active": true,
+    "id": "0f87-6b19-65b8-e489",
+    "status": "proposed",
+    "type": "ai"
+  },
   "mode-switching": {
     "active": true,
     "id": "0687-6b17-c156-3108",
@@ -1880,6 +2000,12 @@
   "non-geometric-meaning-open": {
     "active": true,
     "id": "0f87-6b18-4671-190a",
+    "status": "recorded",
+    "type": "obs"
+  },
+  "not-yet-implemented-core": {
+    "active": true,
+    "id": "0f87-6b19-65b8-8130",
     "status": "recorded",
     "type": "obs"
   },
@@ -2374,6 +2500,12 @@
     "id": "0687-6b16-c77e-1ebe",
     "status": "proposed",
     "type": "req"
+  },
+  "solve-after-edit-unspecified": {
+    "active": true,
+    "id": "0f87-6b19-65b8-da00",
+    "status": "recorded",
+    "type": "obs"
   },
   "solver-in-core": {
     "active": true,

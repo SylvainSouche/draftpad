@@ -1,0 +1,75 @@
+/// @file Feature.h
+/// The data of a feature, the one kind of entity of a drawing.
+#pragma once
+
+#include <dp/Export.h>
+#include <dp/Id.h>
+
+#include <nlohmann/json.hpp>
+
+#include <string>
+#include <vector>
+
+namespace dp {
+
+/// What a feature is to the application.
+enum class Role {
+    Geometry,   ///< Drawing geometry: points, lines, circles, arcs.
+    Constraint, ///< An equation the solver keeps satisfied.
+    Annotation, ///< Shown, measured, never constraining.
+    Guide       ///< A non-primitive helper dragged from a ruler.
+};
+
+/// The name of a role, as used in JSON.
+DP_API const char *roleName(Role role);
+
+/// A reference from a feature to an entity it uses as input.
+///
+/// With an empty vertex it designates the entity itself. With a vertex
+/// it designates a point computed from the entity, such as the center of
+/// a circle or the start of a line: vertices have no identifier and are
+/// addressed this way. Identifier zero designates the fixed frame:
+/// vertex "origin", or "x-axis" and "y-axis" for its axes.
+struct DP_API Ref {
+    Id id = 0;          ///< The referenced entity, zero for the frame.
+    std::string vertex; ///< Empty, or the name of a vertex of it.
+
+    /// Equality of target and vertex.
+    bool operator==(const Ref &) const = default;
+};
+
+/// One feature: a point, a line, a constraint, an annotation, a guide.
+///
+/// A feature is data only. Its behaviour comes from its FeatureType,
+/// provided by a plugin and found in the Registry by the type name.
+struct DP_API Feature {
+    Id id = 0;                 ///< Stable identifier, zero until added.
+    std::string type;          ///< Name of its FeatureType.
+    std::string name;          ///< Unique name; empty when anonymous.
+    bool anonymous = false;    ///< Created implicitly, with no name.
+    bool construction = false; ///< A construction entity.
+    bool active = true;        ///< Inactive features are ignored.
+    std::vector<double> params; ///< Solver variables, in type order.
+    std::vector<Ref> refs;     ///< Inputs, in type order.
+    nlohmann::json props = nlohmann::json::object(); ///< Type settings.
+
+    /// Equality of every field.
+    bool operator==(const Feature &) const = default;
+};
+
+/// Serializes a reference: "<id>", {"id": "<id>", "vertex": "..."} or
+/// {"frame": "origin" | "x-axis" | "y-axis"}.
+DP_API nlohmann::json refToJson(const Ref &ref);
+
+/// Reads a reference written as refToJson writes it.
+/// @throws dp::Error "bad-ref"
+DP_API Ref refFromJson(const nlohmann::json &j);
+
+/// Serializes a feature, its identifiers as strings.
+DP_API nlohmann::json featureToJson(const Feature &feature);
+
+/// Reads a feature written by featureToJson.
+/// @throws dp::Error "bad-feature"
+DP_API Feature featureFromJson(const nlohmann::json &j);
+
+} // namespace dp

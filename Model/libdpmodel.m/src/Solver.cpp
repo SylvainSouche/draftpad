@@ -1,0 +1,289 @@
+#include <dp/Document.h>
+#include <dp/Error.h>
+#include <dp/Evaluator.h>
+#include <dp/FeatureType.h>
+#include <dp/Solver.h>
+
+#include <Eigen/Dense>
+#include <Eigen/SVD>
+
+#include <cmath>
+#include <functional>
+#include <set>
+
+namespace dp {
+
+const char *dofStateName(DofState state)
+{
+    switch (state) {
+    case DofState::Under:
+        return "under";
+    case DofState::Full:
+        return "full";
+    case DofState::Over:
+        return "over";
+    }
+    return "unknown";
+}
+
+namespace {
+
+using Eigen::MatrixXd;
+using Eigen::VectorXd;
+
+/// The equations of a document over its variables. Evaluating moves
+/// the document's params, so the problem works on a document it may
+/// change; analyze() restores every value it touched.
+class Problem {
+public:
+    Problem(Document &doc, const std::set<Id> &held) : doc_(doc)
+    {
+        Evaluator ev(doc);
+        for (const auto &[id, f] : doc.features()) {
+            if (!f.active)
+                continue;
+            const FeatureType &t = doc.typeOf(f);
+            Role role = t.role(f);
+            if ((role == Role::Geometry || role == Role::Guide) &&
+                !held.count(id))
+                for (std::size_t k = 0; k < f.params.size(); ++k)
+                    vars_.push_back({id, k});
+            int n = t.equationCount(f, ev);
+            if (n > 0) {
+                eqs_.push_back({id, n});
+                m_ += n;
+            }
+        }
+    }
+
+    int n() const { return static_cast<int>(vars_.size()); }
+    int m() const { return m_; }
+
+    /// The feature owning variable i.
+    Id varOwner(int i) const { return vars_[i].first; }
+
+    /// The constraint owning equation row e.
+    Id eqOwner(int e) const
+    {
+        for (const auto &[id, count] : eqs_) {
+            if (e < count)
+                return id;
+            e -= count;
+        }
+        return 0;
+    }
+
+    VectorXd x() const
+    {
+        VectorXd v(n());
+        for (int i = 0; i < n(); ++i)
+            v[i] = doc_.get(vars_[i].first).params[vars_[i].second];
+        return v;
+    }
+
+    void set(const VectorXd &v)
+    {
+        for (int i = 0; i < n(); ++i)
+            setVar(i, v[i]);
+    }
+
+    void setVar(int i, double value)
+    {
+        auto [id, k] = vars_[i];
+        std::vector<double> p = doc_.get(id).params;
+        p[k] = value;
+        doc_.setParams(id, p);
+    }
+
+    VectorXd residuals() const
+    {
+        VectorXd r(m_);
+        Evaluator ev(doc_);
+        int row = 0;
+        for (const auto &[id, count] : eqs_) {
+            const Feature &f = doc_.get(id);
+            doc_.typeOf(f).residuals(f, ev, r.data() + row);
+            row += count;
+        }
+        return r;
+    }
+
+    /// The Jacobian, by central differences.
+    MatrixXd jacobian()
+    {
+        MatrixXd j(m_, n());
+        VectorXd x0 = x();
+        for (int i = 0; i < n(); ++i) {
+            double h = 1e-7 * std::max(1.0, std::abs(x0[i]));
+            setVar(i, x0[i] + h);
+            VectorXd plus = residuals();
+            setVar(i, x0[i] - h);
+            VectorXd minus = residuals();
+            setVar(i, x0[i]);
+            j.col(i) = (plus - minus) / (2 * h);
+        }
+        return j;
+    }
+
+private:
+    Document &doc_;
+    std::vector<std::pair<Id, std::size_t>> vars_;
+    std::vector<std::pair<Id, int>> eqs_;
+    int m_ = 0;
+};
+
+double maxAbs(const VectorXd &v)
+{
+    return v.size() ? v.lpNorm<Eigen::Infinity>() : 0.0;
+}
+
+// @impl 0f87-6b19-659a-32d5
+void analyse(Problem &p, const Document &doc, const SolveOptions &opt,
+             SolveReport &report)
+{
+    report.variables = p.n();
+    report.equations = p.m();
+    std::vector<bool> determined(p.n(), false);
+    std::set<Id> over;
+    if (p.n() > 0 && p.m() > 0) {
+        MatrixXd j = p.jacobian();
+        Eigen::BDCSVD<MatrixXd> svd(j, Eigen::ComputeFullU |
+                                           Eigen::ComputeFullV);
+        const VectorXd &sv = svd.singularValues();
+        double cut = 1e-8 * std::max(1.0, sv.size() ? sv[0] : 0.0);
+        int rank = 0;
+        while (rank < sv.size() && sv[rank] > cut)
+            ++rank;
+        report.dof = p.n() - rank;
+        MatrixXd null = svd.matrixV().rightCols(p.n() - rank);
+        for (int i = 0; i < p.n(); ++i)
+            determined[i] = null.row(i).norm() < 1e-6;
+        MatrixXd leftNull = svd.matrixU().rightCols(p.m() - rank);
+        for (int e = 0; e < p.m(); ++e)
+            if (leftNull.row(e).norm() > 1e-6)
+                over.insert(p.eqOwner(e));
+    } else {
+        report.dof = p.n();
+    }
+    if (!report.converged) {
+        VectorXd r = p.residuals();
+        for (int e = 0; e < p.m(); ++e)
+            if (std::abs(r[e]) > opt.tolerance)
+                over.insert(p.eqOwner(e));
+    }
+    report.overConstraints.assign(over.begin(), over.end());
+
+    std::map<Id, bool> ownFull;
+    for (int i = 0; i < p.n(); ++i) {
+        auto [it, fresh] = ownFull.emplace(p.varOwner(i), true);
+        it->second = it->second && determined[i];
+    }
+    std::set<Id> overGeometry;
+    for (Id c : over)
+        for (const Ref &r : doc.get(c).refs)
+            if (r.id != 0)
+                overGeometry.insert(r.id);
+
+    std::map<Id, DofState> &states = report.states;
+    std::set<Id> visiting;
+    std::function<DofState(Id)> state = [&](Id id) -> DofState {
+        if (auto it = states.find(id); it != states.end())
+            return it->second;
+        if (!visiting.insert(id).second)
+            return DofState::Under; // a cycle cannot be determined
+        const Feature &f = doc.get(id);
+        Role role = doc.typeOf(f).role(f);
+        bool geometry = role == Role::Geometry || role == Role::Guide;
+        bool full = !ownFull.count(id) || ownFull[id];
+        bool anyOver = false;
+        for (const Ref &r : f.refs) {
+            if (r.id == 0)
+                continue;
+            DofState s = state(r.id);
+            full = full && s == DofState::Full;
+            anyOver = anyOver || s == DofState::Over;
+        }
+        DofState s = full ? DofState::Full : DofState::Under;
+        if (over.count(id) || overGeometry.count(id) ||
+            (geometry && anyOver))
+            s = DofState::Over;
+        states[id] = s;
+        return s;
+    };
+    for (const auto &[id, f] : doc.features())
+        if (f.active)
+            state(id);
+}
+
+} // namespace
+
+// @impl 0f87-6b19-659a-32d5
+SolveReport Solver::solve(Document &doc, const SolveOptions &opt)
+{
+    if (!opt.held.empty()) {
+        Document before = doc;
+        SolveReport held = solveOnce(doc, opt, opt.held);
+        if (held.converged) {
+            // States are those of the drawing, held features included.
+            SolveReport full = analyze(doc, opt);
+            full.iterations = held.iterations;
+            return full;
+        }
+        doc = before;
+    }
+    return solveOnce(doc, opt, {});
+}
+
+SolveReport Solver::solveOnce(Document &doc, const SolveOptions &opt,
+                              const std::set<Id> &held)
+{
+    Problem p(doc, held);
+    SolveReport report;
+    VectorXd x0 = p.x();
+    VectorXd r = p.residuals();
+    while (maxAbs(r) > opt.tolerance &&
+           report.iterations < opt.maxIterations) {
+        ++report.iterations;
+        MatrixXd j = p.jacobian();
+        Eigen::CompleteOrthogonalDecomposition<MatrixXd> cod(j);
+        VectorXd dx = cod.solve(-r); // minimum-norm step
+        VectorXd x = p.x();
+        double before = r.squaredNorm();
+        bool improved = false;
+        for (double step = 1; step > 1e-4; step /= 2) {
+            p.set(x + step * dx);
+            VectorXd trial = p.residuals();
+            if (trial.squaredNorm() < before) {
+                r = trial;
+                improved = true;
+                break;
+            }
+        }
+        if (!improved) {
+            p.set(x);
+            break;
+        }
+    }
+    report.residual = maxAbs(r);
+    report.converged = report.residual <= opt.tolerance;
+    // Analysed where the solve stopped, so that a conflict shows in the
+    // residuals; then a failed solve gives the geometry back.
+    analyse(p, doc, opt, report);
+    if (!report.converged)
+        p.set(x0);
+    return report;
+}
+
+SolveReport Solver::analyze(const Document &doc, const SolveOptions &opt)
+{
+    // Analysis perturbs values to differentiate, and puts them back.
+    Document &mutableDoc = const_cast<Document &>(doc);
+    Problem p(mutableDoc, {});
+    SolveReport report;
+    report.residual = maxAbs(p.residuals());
+    report.converged = report.residual <= opt.tolerance;
+    analyse(p, doc, opt, report);
+    return report;
+}
+
+} // namespace dp
