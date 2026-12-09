@@ -905,6 +905,12 @@
     "status": "recorded",
     "type": "obs"
   },
+  "expired-lease-keeps-branch": {
+    "active": true,
+    "id": "0f87-6b19-3bae-a0d7",
+    "status": "recorded",
+    "type": "dec"
+  },
   "external-python": {
     "active": true,
     "id": "0f87-6b19-3654-6d89",
@@ -1367,6 +1373,12 @@
     "status": "recorded",
     "type": "obs"
   },
+  "invalid-branch-fate": {
+    "active": true,
+    "id": "0f87-6b19-3bae-adf2",
+    "status": "recorded",
+    "type": "obs"
+  },
   "lang-c-or-cpp-bmake": {
     "active": false,
     "id": "0f87-6b19-2fac-067f",
@@ -1410,8 +1422,14 @@
     "type": "dec"
   },
   "lease-commit": {
-    "active": true,
+    "active": false,
     "id": "0f87-6b19-3903-9a3e",
+    "status": "superseded",
+    "type": "req"
+  },
+  "lease-commit-v2": {
+    "active": true,
+    "id": "0f87-6b19-3bae-301e",
     "status": "proposed",
     "type": "req"
   },
@@ -1937,6 +1955,12 @@
     "status": "proposed",
     "type": "req"
   },
+  "recommit-needs-lease": {
+    "active": true,
+    "id": "0f87-6b19-3bae-e06c",
+    "status": "proposed",
+    "type": "req"
+  },
   "recurring-need": {
     "active": true,
     "id": "0687-6b16-c77e-caae",
@@ -2072,6 +2096,12 @@
   "split-command": {
     "active": true,
     "id": "0687-6b17-cbd2-3630",
+    "status": "proposed",
+    "type": "req"
+  },
+  "stale-branch-invalid": {
+    "active": true,
+    "id": "0f87-6b19-3bae-35b7",
     "status": "proposed",
     "type": "req"
   },
