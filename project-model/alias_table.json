@@ -527,6 +527,24 @@
     "status": "recorded",
     "type": "obs"
   },
+  "construction-3d-bom-later": {
+    "active": true,
+    "id": "0f87-6b19-324a-6510",
+    "status": "deferred",
+    "type": "req"
+  },
+  "construction-annotation-like": {
+    "active": true,
+    "id": "0f87-6b19-324a-dd46",
+    "status": "proposed",
+    "type": "req"
+  },
+  "construction-in-solver": {
+    "active": true,
+    "id": "0f87-6b19-324a-197e",
+    "status": "recorded",
+    "type": "obs"
+  },
   "construction-non-geometric": {
     "active": true,
     "id": "0f87-6b18-4671-01c5",
@@ -1366,6 +1384,12 @@
     "id": "0687-6b16-cc4a-169d",
     "status": "proposed",
     "type": "req"
+  },
+  "non-geometric-is-annotation-like": {
+    "active": true,
+    "id": "0f87-6b19-324a-b6a5",
+    "status": "recorded",
+    "type": "dec"
   },
   "non-geometric-meaning-open": {
     "active": true,
