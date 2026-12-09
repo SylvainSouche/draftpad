@@ -32,6 +32,29 @@ namespace {
 using Eigen::MatrixXd;
 using Eigen::VectorXd;
 
+// @impl 0f87-6b19-76fd-6e93
+/// What the solver never moves besides guides: construction entities,
+/// and the geometry they are built on.
+std::set<Id> fixedByConstruction(const Document &doc)
+{
+    std::set<Id> fixed;
+    std::vector<Id> stack;
+    for (const auto &[id, f] : doc.features())
+        if (f.construction)
+            stack.push_back(id);
+    while (!stack.empty()) {
+        Id id = stack.back();
+        stack.pop_back();
+        const Feature *f = doc.find(id);
+        if (!f || !fixed.insert(id).second)
+            continue;
+        for (const Ref &r : f->refs)
+            if (r.id != 0)
+                stack.push_back(r.id);
+    }
+    return fixed;
+}
+
 /// The signed distance from a point to a line or circle.
 double offCurve(Vec2 p, const Ref &curve, const Evaluator &ev)
 {
@@ -76,6 +99,7 @@ public:
             for (const Ref &r : f->anchors)
                 stack.push_back(r.id);
         }
+        std::set<Id> fixed = fixedByConstruction(doc);
         for (const auto &[id, f] : doc.features()) {
             if (!used.count(id))
                 continue;
@@ -83,7 +107,8 @@ public:
             Role role = t.role(f);
             // @impl 0f87-6b19-6a10-24bd
             // Guides are inputs only: the solver never moves them.
-            if (role == Role::Geometry && (!free || free->count(id))) {
+            if (role == Role::Geometry && !fixed.count(id) &&
+                (!free || free->count(id))) {
                 std::vector<double> w = t.displacementWeights(f, ev);
                 for (std::size_t k = 0; k < f.params.size(); ++k) {
                     if (heldParams && heldParams->count({id, k}))
@@ -287,7 +312,7 @@ std::vector<Id> moveOrder(const Document &doc, const SolveOptions &opt,
                           bool hold)
 {
     std::vector<Id> order;
-    std::set<Id> seen;
+    std::set<Id> seen = fixedByConstruction(doc);
     auto movable = [&](Id id) {
         const Feature *f = doc.find(id);
         return f && !f->params.empty() &&

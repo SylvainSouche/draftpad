@@ -601,6 +601,27 @@ ATF_TEST_CASE_BODY(duplicate_copy_paste)
                 "line");
 }
 
+ATF_TEST_CASE_WITHOUT_HEAD(construction_is_fixed);
+ATF_TEST_CASE_BODY(construction_is_fixed)
+{
+    Fixture fx;
+    segment(fx, "C", "A", {0, 0}, "B", {10, 2});
+    fx.run("feature.set", {{"id", "C"}, {"construction", true}});
+    fx.create({{"type", "point"}, {"name", "P"}, {"params", {3, 5}}});
+    fx.create({{"type", "coincident"}, {"refs", {"P", "C"}}});
+    // The construction line, and its points, stay; P goes onto it.
+    ATF_REQUIRE(near(fx.at("A").x, 0) && near(fx.at("B").y, 2));
+    ATF_REQUIRE(near(fx.at("P").y, 0.2 * fx.at("P").x));
+    // A constraint on it alone cannot move it: it is in conflict.
+    json h = fx.create({{"type", "horizontal"}, {"refs", {"C"}}});
+    ATF_REQUIRE(!h["solve"]["converged"]);
+    ATF_REQUIRE(near(fx.at("B").y, 2));
+    fx.run("edit.undo");
+    // The user still moves it.
+    fx.run("feature.set", {{"id", "B"}, {"params", {10, 0}}});
+    ATF_REQUIRE(near(fx.at("B").y, 0) && near(fx.at("P").y, 0));
+}
+
 // The use case uc-split-distance-vertical, scripted through the API.
 ATF_TEST_CASE_WITHOUT_HEAD(uc_split_distance_vertical);
 ATF_TEST_CASE_BODY(uc_split_distance_vertical)
@@ -678,5 +699,6 @@ ATF_INIT_TEST_CASES(tcs)
     ATF_ADD_TEST_CASE(tcs, cut_circle_gives_arcs);
     ATF_ADD_TEST_CASE(tcs, symmetry_feature);
     ATF_ADD_TEST_CASE(tcs, duplicate_copy_paste);
+    ATF_ADD_TEST_CASE(tcs, construction_is_fixed);
     ATF_ADD_TEST_CASE(tcs, uc_split_distance_vertical);
 }

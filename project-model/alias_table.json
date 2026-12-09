@@ -629,6 +629,12 @@
     "status": "proposed",
     "type": "req"
   },
+  "construction-fixed-dec": {
+    "active": true,
+    "id": "0f87-6b19-76ea-fd87",
+    "status": "recorded",
+    "type": "dec"
+  },
   "construction-in-solver": {
     "active": true,
     "id": "0f87-6b19-324a-197e",
@@ -638,6 +644,12 @@
   "construction-non-geometric": {
     "active": true,
     "id": "0f87-6b18-4671-01c5",
+    "status": "proposed",
+    "type": "req"
+  },
+  "construction-not-moved-by-solver": {
+    "active": true,
+    "id": "0f87-6b19-76ea-daf9",
     "status": "proposed",
     "type": "req"
   },
@@ -688,6 +700,12 @@
     "id": "0687-6b17-dcca-8d22",
     "status": "proposed",
     "type": "req"
+  },
+  "cut-follow-pending-dec": {
+    "active": true,
+    "id": "0f87-6b19-76eb-8788",
+    "status": "recorded",
+    "type": "dec"
   },
   "cut-line-by-circle": {
     "active": true,
@@ -1553,6 +1571,12 @@
     "status": "verified",
     "type": "impl"
   },
+  "impl-construction-fixed": {
+    "active": true,
+    "id": "0f87-6b19-76fd-6e93",
+    "status": "verified",
+    "type": "impl"
+  },
   "impl-core-commands": {
     "active": true,
     "id": "0f87-6b19-659a-5e4b",
@@ -1658,6 +1682,12 @@
   "impl-symmetry": {
     "active": true,
     "id": "0f87-6b19-72c5-7b11",
+    "status": "verified",
+    "type": "impl"
+  },
+  "impl-text-no-constraint": {
+    "active": true,
+    "id": "0f87-6b19-76fd-a884",
     "status": "verified",
     "type": "impl"
   },
@@ -2147,6 +2177,12 @@
     "status": "proposed",
     "type": "req"
   },
+  "paste-as-is-dec": {
+    "active": true,
+    "id": "0f87-6b19-76eb-23f9",
+    "status": "recorded",
+    "type": "dec"
+  },
   "paste-behaviour": {
     "active": false,
     "id": "0f87-6b19-2f76-7e41",
@@ -2501,10 +2537,16 @@
     "status": "proposed",
     "type": "req"
   },
+  "relimit-same-dec": {
+    "active": true,
+    "id": "0f87-6b19-76eb-7fa0",
+    "status": "recorded",
+    "type": "dec"
+  },
   "relimit-same-model": {
     "active": true,
     "id": "0687-6b17-dccb-d789",
-    "status": "proposed",
+    "status": "accepted",
     "type": "ai"
   },
   "resolver-constraint-state": {
@@ -2752,6 +2794,18 @@
     "id": "0f87-6b19-72c6-e11c",
     "status": "proposed",
     "type": "test"
+  },
+  "text-annotation-not-constraint": {
+    "active": true,
+    "id": "0f87-6b19-76eb-c9ab",
+    "status": "proposed",
+    "type": "nreq"
+  },
+  "text-no-constraint-dec": {
+    "active": true,
+    "id": "0f87-6b19-76ea-7800",
+    "status": "recorded",
+    "type": "dec"
   },
   "three-frameworks": {
     "active": true,
