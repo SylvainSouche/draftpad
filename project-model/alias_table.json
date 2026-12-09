@@ -1673,6 +1673,12 @@
     "status": "proposed",
     "type": "req"
   },
+  "max-80-columns": {
+    "active": true,
+    "id": "0f87-6b19-420f-8cb8",
+    "status": "proposed",
+    "type": "req"
+  },
   "mcp-compatible": {
     "active": true,
     "id": "0f87-6b19-3443-70f3",
