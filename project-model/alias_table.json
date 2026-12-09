@@ -1451,6 +1451,12 @@
     "status": "proposed",
     "type": "req"
   },
+  "lease-full-control": {
+    "active": true,
+    "id": "0f87-6b19-3be2-60d7",
+    "status": "proposed",
+    "type": "req"
+  },
   "lease-whole-drawing": {
     "active": true,
     "id": "0f87-6b19-39ec-4e4d",
@@ -1607,6 +1613,12 @@
     "status": "proposed",
     "type": "nreq"
   },
+  "no-change-attribution": {
+    "active": true,
+    "id": "0f87-6b19-3be2-737a",
+    "status": "proposed",
+    "type": "nreq"
+  },
   "no-curvature-continuity": {
     "active": true,
     "id": "0f87-6b19-1b02-0313",
@@ -1630,6 +1642,12 @@
     "id": "0687-6b16-cc4a-169d",
     "status": "proposed",
     "type": "req"
+  },
+  "no-user-attribution": {
+    "active": true,
+    "id": "0f87-6b19-3be2-0738",
+    "status": "recorded",
+    "type": "dec"
   },
   "non-geometric-is-annotation-like": {
     "active": true,
@@ -2273,6 +2291,12 @@
     "status": "proposed",
     "type": "req"
   },
+  "undo-commit-dependents": {
+    "active": true,
+    "id": "0f87-6b19-3be2-1179",
+    "status": "recorded",
+    "type": "obs"
+  },
   "undo-committed-negative": {
     "active": true,
     "id": "0f87-6b19-3b64-1d2f",
@@ -2286,9 +2310,9 @@
     "type": "req"
   },
   "undo-others-commits": {
-    "active": true,
+    "active": false,
     "id": "0f87-6b19-3b64-1629",
-    "status": "recorded",
+    "status": "superseded",
     "type": "obs"
   },
   "undo-transactions": {
