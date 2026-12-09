@@ -34,6 +34,11 @@ public:
     /// back if it throws.
     virtual bool modifiesModel() const;
 
+    /// Whether the command changes the drawing, so that it needs the
+    /// lease: every command that modifies the model, and those that
+    /// manage the history themselves (undo, redo, open, new, close).
+    virtual bool changesDrawing() const;
+
     /// Runs the command.
     /// @param session the session it acts on
     /// @param params  its parameters, an object
@@ -68,6 +73,10 @@ public:
     std::string description() const override;
     nlohmann::json inputSchema() const override;
     bool modifiesModel() const override;
+    bool changesDrawing() const override;
+    /// Marks a command that changes the drawing without being recorded
+    /// as one operation, such as undo.
+    SimpleCommand &setChangesDrawing(bool changes);
     nlohmann::json run(Session &session,
                        const nlohmann::json &params) const override;
 
@@ -76,6 +85,7 @@ private:
     std::string description_;
     nlohmann::json schema_;
     bool modifies_;
+    bool changes_;
     Function function_;
 };
 

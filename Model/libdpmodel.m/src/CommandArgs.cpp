@@ -14,9 +14,17 @@ SimpleCommand::SimpleCommand(std::string name, std::string description,
                              nlohmann::json schema, bool modifies,
                              Function function)
     : name_(std::move(name)), description_(std::move(description)),
-      schema_(std::move(schema)), modifies_(modifies),
+      schema_(std::move(schema)), modifies_(modifies), changes_(modifies),
       function_(std::move(function))
 {
+}
+
+bool SimpleCommand::changesDrawing() const { return changes_; }
+
+SimpleCommand &SimpleCommand::setChangesDrawing(bool changes)
+{
+    changes_ = changes;
+    return *this;
 }
 
 std::string SimpleCommand::name() const { return name_; }

@@ -10,6 +10,8 @@ nlohmann::json Command::inputSchema() const
     return {{"type", "object"}};
 }
 
+bool Command::changesDrawing() const { return modifiesModel(); }
+
 bool Command::modifiesModel() const { return true; }
 
 Registry::Registry() = default;

@@ -156,34 +156,43 @@ std::optional<Vec2> intersect(const Line &a, const Line &b)
     return a.p + da * t;
 }
 
+/// A command that changes the drawing without being one recorded
+/// operation: it needs the lease.
+std::unique_ptr<SimpleCommand> changing(std::unique_ptr<SimpleCommand> c)
+{
+    c->setChangesDrawing(true);
+    return c;
+}
+
 void addDocumentCommands(Registry &r)
 {
-    r.addCommand(std::make_unique<SimpleCommand>(
+    r.addCommand(changing(std::make_unique<SimpleCommand>(
         "document.new", "Starts a new, empty drawing",
         schema({{"unit", kString}}), false,
         [](Session &s, const json &p) {
+            s.resetDrawing();
             s.setFile(nullptr);
             s.document().clear();
             s.document().setUnit(p.value("unit", kDefaultUnit));
-            s.journal().clear();
             s.solve();
             return json{{"unit", s.document().unit()}};
-        }));
-    r.addCommand(std::make_unique<SimpleCommand>(
+        })));
+    r.addCommand(changing(std::make_unique<SimpleCommand>(
         "document.open",
         "Opens a drawing file; a file in use can be opened read-only",
         schema({{"path", kString}, {"readOnly", kBool}}, {"path"}),
         false, [](Session &s, const json &p) {
             auto file = DrawingFile::open(required(p, "path"),
                                           p.value("readOnly", false));
-            documentFromJson(s.document(), file->read());
+            json content = file->read();
+            s.resetDrawing();
+            documentFromJson(s.document(), content);
             s.setFile(std::move(file));
-            s.journal().clear();
             s.solve();
             return json{{"path", s.file()->path()},
                         {"readOnly", s.file()->readOnly()},
                         {"features", s.document().features().size()}};
-        }));
+        })));
     r.addCommand(std::make_unique<SimpleCommand>(
         "document.save",
         "Saves the drawing; with a path, saves it as that file",
@@ -191,33 +200,34 @@ void addDocumentCommands(Registry &r)
         [](Session &s, const json &p) {
             if (p.contains("path")) {
                 auto file = DrawingFile::create(p.at("path"));
-                file->write(documentToJson(s.document()), true);
+                file->write(documentToJson(s.mainDocument()), true);
                 s.setFile(std::move(file));
             } else {
                 if (!s.file())
                     throw Error("no-file",
                                 "the drawing has no file: give a path");
-                s.file()->write(documentToJson(s.document()),
+                s.file()->write(documentToJson(s.mainDocument()),
                                 p.value("force", false));
             }
             return json{{"path", s.file()->path()}};
         }));
-    r.addCommand(std::make_unique<SimpleCommand>(
+    r.addCommand(changing(std::make_unique<SimpleCommand>(
         "document.close", "Closes the drawing", schema(json::object()),
         false, [](Session &s, const json &) {
+            s.resetDrawing();
             s.setFile(nullptr);
             s.document().clear();
-            s.journal().clear();
             s.solve();
             return json::object();
-        }));
+        })));
     r.addCommand(std::make_unique<SimpleCommand>(
         "document.info", "Describes the drawing", schema(json::object()),
         false, [](Session &s, const json &) {
             json j = {{"unit", s.document().unit()},
                       {"features", s.document().features().size()},
-                      {"canUndo", s.journal().canUndo()},
-                      {"canRedo", s.journal().canRedo()},
+                      {"canUndo", s.canUndo()},
+                      {"canRedo", s.canRedo()},
+                      {"version", s.version()},
                       {"solve", solveReportToJson(s.lastSolve())}};
             if (s.file()) {
                 j["path"] = s.file()->path();
@@ -238,20 +248,20 @@ void addDocumentCommands(Registry &r)
 
 void addEditCommands(Registry &r)
 {
-    r.addCommand(std::make_unique<SimpleCommand>(
+    r.addCommand(changing(std::make_unique<SimpleCommand>(
         "edit.undo", "Undoes the last operation", schema(json::object()),
         false, [](Session &s, const json &) {
-            std::string label = s.journal().undo(s.document());
+            std::string label = s.undo();
             s.solve();
             return json{{"undone", label}};
-        }));
-    r.addCommand(std::make_unique<SimpleCommand>(
+        })));
+    r.addCommand(changing(std::make_unique<SimpleCommand>(
         "edit.redo", "Redoes the last undone operation",
         schema(json::object()), false, [](Session &s, const json &) {
-            std::string label = s.journal().redo(s.document());
+            std::string label = s.redo();
             s.solve();
             return json{{"redone", label}};
-        }));
+        })));
 }
 
 void addFeatureCommands(Registry &r)
@@ -460,8 +470,83 @@ void addQueryCommands(Registry &r)
 
 } // namespace
 
+json leaseStatus(Session &s)
+{
+    json j = {{"client", s.currentClient()}, {"version", s.version()}};
+    if (const auto &l = s.lease())
+        j["lease"] = {{"client", l->client},
+                      {"class", leaseClassName(l->kind)},
+                      {"scope", leaseScopeName(l->scope)},
+                      {"extensions", l->extensions},
+                      {"mine", l->client == s.currentClient()}};
+    else
+        j["lease"] = nullptr;
+    j["waiting"] = s.waiting();
+    if (const Branch *b = s.branch())
+        j["branch"] = {{"pending", b->pending.size()},
+                       {"stale", s.stale(*b)}};
+    return j;
+}
+
+// @impl 0f87-6b19-952a-7acb
+void addLeaseCommands(Registry &r)
+{
+    r.addCommand(std::make_unique<SimpleCommand>(
+        "lease.request",
+        "Asks for the lease to change the drawing: first class works on "
+        "the main branch, committing each change; servant works on its "
+        "own branch until lease.commit. Granted at once if free, "
+        "otherwise queued, first in, first out",
+        schema({{"class", kString}, {"scope", kString}}), false,
+        [](Session &s, const json &p) {
+            bool granted = s.requestLease(
+                leaseClassFromName(p.value("class", "first")),
+                leaseScopeFromName(p.value("scope", "model")));
+            json j = leaseStatus(s);
+            j["granted"] = granted;
+            return j;
+        }));
+    r.addCommand(std::make_unique<SimpleCommand>(
+        "lease.extend",
+        "Extends the lease; refused past the configured number of "
+        "extensions while others wait",
+        schema(json::object()), false, [](Session &s, const json &) {
+            s.extendLease();
+            return leaseStatus(s);
+        }));
+    r.addCommand(std::make_unique<SimpleCommand>(
+        "lease.release",
+        "Gives the lease up; uncommitted changes stay on the branch",
+        schema(json::object()), false, [](Session &s, const json &) {
+            s.releaseLease();
+            return leaseStatus(s);
+        }));
+    r.addCommand(std::make_unique<SimpleCommand>(
+        "lease.commit",
+        "Commits the branch's changes to the main branch; refused when "
+        "the main branch changed since the branch started",
+        schema(json::object()), false, [](Session &s, const json &) {
+            std::size_t n = s.commit();
+            json j = leaseStatus(s);
+            j["committed"] = n;
+            return j;
+        }));
+    r.addCommand(std::make_unique<SimpleCommand>(
+        "lease.discard", "Drops the branch's uncommitted changes",
+        schema(json::object()), false, [](Session &s, const json &) {
+            s.discard();
+            return leaseStatus(s);
+        }));
+    r.addCommand(std::make_unique<SimpleCommand>(
+        "lease.status",
+        "Who holds the lease, who waits, and this client's branch",
+        schema(json::object()), false,
+        [](Session &s, const json &) { return leaseStatus(s); }));
+}
+
 void registerCoreCommands(Registry &registry)
 {
+    addLeaseCommands(registry);
     addDocumentCommands(registry);
     addEditCommands(registry);
     addFeatureCommands(registry);

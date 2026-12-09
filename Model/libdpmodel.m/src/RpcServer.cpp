@@ -56,12 +56,12 @@ json toolsList(const Session &s)
     return {{"tools", tools}};
 }
 
-json toolsCall(Session &s, const json &params)
+json toolsCall(Session &s, const json &params, ClientId client)
 {
     std::string name = commandName(s, params.at("name"));
     json args = params.value("arguments", json::object());
     try {
-        json result = s.execute(name, args);
+        json result = s.execute(name, args, client);
         return {{"content", {{{"type", "text"}, {"text", result.dump()}}}},
                 {"structuredContent",
                  result.is_object() ? result : json{{"result", result}}},
@@ -113,12 +113,12 @@ std::string RpcServer::handle(const std::string &line)
         else if (method == "tools/list")
             response["result"] = toolsList(session_);
         else if (method == "tools/call")
-            response["result"] = toolsCall(session_, params);
+            response["result"] = toolsCall(session_, params, client_);
         else if (!session_.registry().command(method))
             response["error"] = errorObject(-32601,
                                             "no method " + method);
         else
-            response["result"] = session_.execute(method, params);
+            response["result"] = session_.execute(method, params, client_);
     } catch (const Error &e) {
         response["error"] = errorObject(-32000, e.what(), errorData(e));
     } catch (const std::exception &e) {
@@ -128,6 +128,13 @@ std::string RpcServer::handle(const std::string &line)
         return {};
     return response.dump();
 }
+
+RpcServer::RpcServer(Session &session)
+    : session_(session), client_(session.connect())
+{
+}
+
+RpcServer::~RpcServer() { session_.disconnect(client_); }
 
 void RpcServer::serve(std::istream &in, std::ostream &out)
 {

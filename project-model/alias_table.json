@@ -1685,6 +1685,12 @@
     "status": "proposed",
     "type": "req"
   },
+  "impl-leases": {
+    "active": true,
+    "id": "0f87-6b19-952a-7acb",
+    "status": "verified",
+    "type": "impl"
+  },
   "impl-plugin-loader": {
     "active": true,
     "id": "0f87-6b19-659a-cacf",
@@ -1793,6 +1799,12 @@
     "status": "recorded",
     "type": "obs"
   },
+  "invalid-branch-discard": {
+    "active": true,
+    "id": "0f87-6b19-952a-172f",
+    "status": "proposed",
+    "type": "ai"
+  },
   "invalid-branch-fate": {
     "active": true,
     "id": "0f87-6b19-3bae-adf2",
@@ -1846,6 +1858,12 @@
     "id": "0687-6b16-c8d4-71a6",
     "status": "recorded",
     "type": "dec"
+  },
+  "lease-api-details": {
+    "active": true,
+    "id": "0f87-6b19-952a-7ac3",
+    "status": "proposed",
+    "type": "ai"
   },
   "lease-classes": {
     "active": false,
@@ -1913,6 +1931,12 @@
     "status": "recorded",
     "type": "dec"
   },
+  "lease-on-the-fly": {
+    "active": true,
+    "id": "0f87-6b19-952a-b5ae",
+    "status": "proposed",
+    "type": "ai"
+  },
   "lease-scope": {
     "active": false,
     "id": "0f87-6b19-3ef0-f9df",
@@ -1930,6 +1954,12 @@
     "id": "0f87-6b19-39ec-4e4d",
     "status": "proposed",
     "type": "req"
+  },
+  "leases-gaps": {
+    "active": true,
+    "id": "0f87-6b19-952a-57e4",
+    "status": "recorded",
+    "type": "obs"
   },
   "line-params": {
     "active": true,

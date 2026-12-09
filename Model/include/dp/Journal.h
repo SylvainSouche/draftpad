@@ -63,6 +63,12 @@ public:
     /// True when there is an operation to redo.
     bool canRedo() const { return done_ < ops_.size(); }
 
+    /// The number of operations done, the others being undone.
+    std::size_t done() const { return done_; }
+
+    /// An operation, done or undone, by its place in the history.
+    const Operation &at(std::size_t i) const { return ops_.at(i); }
+
     /// Undoes the last operation.
     /// @return its label
     /// @throws dp::Error "nothing-to-undo"

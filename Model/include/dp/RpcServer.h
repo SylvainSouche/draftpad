@@ -3,6 +3,7 @@
 #pragma once
 
 #include <dp/Export.h>
+#include <dp/Session.h>
 
 #include <iosfwd>
 #include <string>
@@ -20,7 +21,12 @@ class Session;
 class DP_API RpcServer {
 public:
     /// A server for a session.
-    explicit RpcServer(Session &session) : session_(session) {}
+    /// A server for a session, as a new client of it.
+    explicit RpcServer(Session &session);
+    /// Forgets the client: its lease and its branch.
+    ~RpcServer();
+    /// The client this server is.
+    ClientId client() const { return client_; }
 
     /// Handles one message.
     /// @return the response line, or empty for a notification
@@ -31,6 +37,7 @@ public:
 
 private:
     Session &session_;
+    ClientId client_;
 };
 
 } // namespace dp

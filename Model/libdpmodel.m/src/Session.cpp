@@ -1,11 +1,19 @@
+#include <dp/Command.h>
 #include <dp/Error.h>
 #include <dp/Registry.h>
 #include <dp/Session.h>
 
+#include <algorithm>
+#include <chrono>
+
 namespace dp {
 
 Session::Session(const Registry &registry)
-    : registry_(&registry), doc_(registry)
+    : registry_(&registry), doc_(registry), clock_([] {
+          using namespace std::chrono;
+          return duration<double>(steady_clock::now().time_since_epoch())
+              .count();
+      })
 {
 }
 
@@ -16,6 +24,30 @@ void Session::setFile(std::unique_ptr<DrawingFile> file)
     file_ = std::move(file);
 }
 
+Branch *Session::ownBranch()
+{
+    auto it = branches_.find(current_);
+    return it == branches_.end() ? nullptr : &it->second;
+}
+
+const Branch *Session::branch() const
+{
+    auto it = branches_.find(current_);
+    return it == branches_.end() ? nullptr : &it->second;
+}
+
+Document &Session::document()
+{
+    Branch *b = ownBranch();
+    return b ? b->doc : doc_;
+}
+
+const Document &Session::document() const
+{
+    const Branch *b = branch();
+    return b ? b->doc : doc_;
+}
+
 const SolveReport &
 Session::solve(const std::set<Id> &held, const std::vector<Id> &preferred,
                const std::set<std::pair<Id, std::size_t>> &heldParams)
@@ -24,14 +56,257 @@ Session::solve(const std::set<Id> &held, const std::vector<Id> &preferred,
     opt.held = held;
     opt.preferred = preferred;
     opt.heldParams = heldParams;
-    lastSolve_ = Solver::solve(doc_, opt);
+    lastSolve_ = Solver::solve(document(), opt);
     solved_ = true;
     return lastSolve_;
 }
 
+ClientId Session::connect() { return nextClient_++; }
+
+void Session::disconnect(ClientId client)
+{
+    expire();
+    std::erase_if(queue_,
+                  [&](const Waiting &w) { return w.client == client; });
+    branches_.erase(client);
+    if (lease_ && lease_->client == client) {
+        lease_.reset();
+        grantNext();
+    }
+}
+
+// @impl 0f87-6b19-952a-7acb
+void Session::setClock(std::function<double()> clock)
+{
+    clock_ = std::move(clock);
+}
+
+const std::optional<Lease> &Session::lease()
+{
+    expire();
+    return lease_;
+}
+
+void Session::expire()
+{
+    // An expired lease is gone; a servant's changes stay on its branch.
+    if (lease_ && clock_() >= lease_->expires) {
+        lease_.reset();
+        grantNext();
+    }
+}
+
+void Session::grant(ClientId client, LeaseClass kind, LeaseScope scope)
+{
+    lease_ = Lease{client, kind, scope, clock_() + leaseConfig_.seconds, 0};
+    if (kind == LeaseClass::Servant && !branches_.count(client))
+        branches_.emplace(client, Branch{doc_, version_, {}, {}});
+    if (kind == LeaseClass::First)
+        branches_.erase(client); // a first-class client works on main
+}
+
+void Session::grantNext()
+{
+    if (lease_ || queue_.empty())
+        return;
+    Waiting w = queue_.front();
+    queue_.pop_front();
+    grant(w.client, w.kind, w.scope);
+}
+
+bool Session::requestLease(LeaseClass kind, LeaseScope scope)
+{
+    expire();
+    if (lease_ && lease_->client == current_) {
+        if (lease_->kind != kind)
+            throw Error("lease-held", "release the lease to change its "
+                                      "class");
+        lease_->scope = scope;
+        return true;
+    }
+    if (kind == LeaseClass::First) {
+        const Branch *b = branch();
+        if (b && !b->pending.empty())
+            throw Error("uncommitted", "commit or discard the branch "
+                                       "before working on main");
+    }
+    bool first = queue_.empty() || queue_.front().client == current_;
+    if (!lease_ && first) {
+        std::erase_if(queue_, [&](const Waiting &w) {
+            return w.client == current_;
+        });
+        grant(current_, kind, scope);
+        return true;
+    }
+    auto it = std::find_if(queue_.begin(), queue_.end(),
+                           [&](const Waiting &w) {
+                               return w.client == current_;
+                           });
+    if (it == queue_.end())
+        queue_.push_back({current_, kind, scope});
+    else
+        *it = {current_, kind, scope};
+    return false;
+}
+
+void Session::extendLease()
+{
+    expire();
+    if (!lease_ || lease_->client != current_)
+        throw Error("no-lease", "the lease is not held");
+    if (lease_->extensions >= leaseConfig_.maxExtensions &&
+        !queue_.empty())
+        throw Error("extension-refused",
+                    "others are waiting for the lease");
+    ++lease_->extensions;
+    lease_->expires = clock_() + leaseConfig_.seconds;
+}
+
+void Session::releaseLease()
+{
+    expire();
+    if (!lease_ || lease_->client != current_)
+        return;
+    lease_.reset();
+    grantNext();
+}
+
+std::size_t Session::commit()
+{
+    expire();
+    Branch *b = ownBranch();
+    if (!lease_ || lease_->client != current_)
+        throw Error("no-lease", "committing needs the lease");
+    if (!b)
+        return 0; // first class: everything is committed already
+    if (stale(*b))
+        throw Error("stale-branch", "the drawing changed since the "
+                                    "branch started: it cannot be "
+                                    "committed");
+    std::size_t n = b->pending.size();
+    for (const Branch::Entry &e : b->pending) {
+        if (e.negative) {
+            journal_.undo(doc_);
+        } else {
+            e.op.apply(doc_, true);
+            journal_.record(e.op);
+        }
+    }
+    if (n > 0)
+        changedMain();
+    *b = Branch{doc_, version_, {}, {}};
+    return n;
+}
+
+void Session::discard()
+{
+    expire();
+    Branch *b = ownBranch();
+    if (!b)
+        return;
+    if (lease_ && lease_->client == current_)
+        *b = Branch{doc_, version_, {}, {}};
+    else
+        branches_.erase(current_);
+}
+
+std::vector<ClientId> Session::waiting() const
+{
+    std::vector<ClientId> v;
+    for (const Waiting &w : queue_)
+        v.push_back(w.client);
+    return v;
+}
+
+void Session::changedMain() { ++version_; }
+
+std::size_t Session::negatives(const Branch &b) const
+{
+    return static_cast<std::size_t>(
+        std::count_if(b.pending.begin(), b.pending.end(),
+                      [](const Branch::Entry &e) { return e.negative; }));
+}
+
+bool Session::canUndo() const
+{
+    const Branch *b = branch();
+    if (!b)
+        return journal_.canUndo();
+    if (!b->pending.empty() && !b->pending.back().negative)
+        return true;
+    return !stale(*b) && journal_.done() > negatives(*b);
+}
+
+bool Session::canRedo() const
+{
+    const Branch *b = branch();
+    return b ? !b->undone.empty() : journal_.canRedo();
+}
+
+std::string Session::undo()
+{
+    Branch *b = ownBranch();
+    if (!b) {
+        std::string label = journal_.undo(doc_);
+        changedMain();
+        return label;
+    }
+    if (!b->pending.empty() && !b->pending.back().negative) {
+        Branch::Entry e = std::move(b->pending.back());
+        b->pending.pop_back();
+        e.op.apply(b->doc, false);
+        b->undone.push_back(e);
+        return e.op.label;
+    }
+    // Beyond the branch: a committed operation, undone by a negative
+    // operation that reaches the main branch with the next commit.
+    if (stale(*b))
+        throw Error("stale-branch", "the drawing changed since the branch "
+                                    "started");
+    std::size_t k = negatives(*b);
+    if (journal_.done() <= k)
+        throw Error("nothing-to-undo", "there is nothing to undo");
+    const Operation &op = journal_.at(journal_.done() - 1 - k);
+    op.apply(b->doc, false);
+    b->pending.push_back({op, true});
+    b->undone.push_back({op, true});
+    return op.label;
+}
+
+std::string Session::redo()
+{
+    Branch *b = ownBranch();
+    if (!b) {
+        std::string label = journal_.redo(doc_);
+        changedMain();
+        return label;
+    }
+    if (b->undone.empty())
+        throw Error("nothing-to-redo", "there is nothing to redo");
+    Branch::Entry e = std::move(b->undone.back());
+    b->undone.pop_back();
+    e.op.apply(b->doc, true);
+    std::string label = e.op.label;
+    if (e.negative)
+        b->pending.pop_back(); // the negative operation on top
+    else
+        b->pending.push_back(std::move(e));
+    return label;
+}
+
+void Session::resetDrawing()
+{
+    if (ownBranch())
+        throw Error("needs-first-class", "only a first-class lease "
+                                         "replaces the drawing");
+    journal_.clear();
+    changedMain();
+}
+
 // @impl 0f87-6b19-659a-1f4f
 nlohmann::json Session::execute(const std::string &name,
-                                const nlohmann::json &params)
+                                const nlohmann::json &params,
+                                ClientId client)
 {
     const Command *command = registry_->command(name);
     if (!command)
@@ -40,10 +315,30 @@ nlohmann::json Session::execute(const std::string &name,
                                         : params;
     if (!p.is_object())
         throw Error("bad-params", "parameters must be an object");
+    struct Current {
+        ClientId &slot, saved;
+        ~Current() { slot = saved; }
+    } restore{current_, current_};
+    current_ = client;
+    expire();
+    if (!command->changesDrawing())
+        return command->run(*this, p);
+
+    // @impl 0f87-6b19-952a-7acb
+    // Changing the drawing needs the lease; a free one is taken on the
+    // fly, first class.
+    if (!lease_ || lease_->client != client) {
+        if (lease_ || !requestLease(LeaseClass::First, LeaseScope::Model))
+            throw Error("no-lease", "another client holds the lease",
+                        {{"holder", lease_ ? lease_->client : 0}});
+    }
+    if (lease_->scope == LeaseScope::Gui)
+        throw Error("no-lease", "the lease does not cover the model");
     if (!command->modifiesModel())
         return command->run(*this, p);
 
-    Snapshot before = Snapshot::of(doc_);
+    Document &doc = document();
+    Snapshot before = Snapshot::of(doc);
     nlohmann::json result;
     try {
         solved_ = false;
@@ -51,13 +346,19 @@ nlohmann::json Session::execute(const std::string &name,
         if (!solved_) // a command may solve itself, to report the result
             solve();
     } catch (...) {
-        Operation::between({}, before, Snapshot::of(doc_))
-            .apply(doc_, false);
+        Operation::between({}, before, Snapshot::of(doc)).apply(doc, false);
         throw;
     }
-    Operation op = Operation::between(name, before, Snapshot::of(doc_));
-    if (!op.empty())
+    Operation op = Operation::between(name, before, Snapshot::of(doc));
+    if (op.empty())
+        return result;
+    if (Branch *b = ownBranch()) {
+        b->pending.push_back({std::move(op), false});
+        b->undone.clear();
+    } else {
         journal_.record(std::move(op));
+        changedMain();
+    }
     return result;
 }
 
@@ -77,6 +378,43 @@ nlohmann::json solveReportToJson(const SolveReport &r)
             {"dof", r.dof},
             {"states", states},
             {"overConstraints", over}};
+}
+
+std::string leaseClassName(LeaseClass kind)
+{
+    return kind == LeaseClass::First ? "first" : "servant";
+}
+
+std::string leaseScopeName(LeaseScope scope)
+{
+    switch (scope) {
+    case LeaseScope::Model:
+        return "model";
+    case LeaseScope::Gui:
+        return "gui";
+    default:
+        return "both";
+    }
+}
+
+LeaseClass leaseClassFromName(const std::string &name)
+{
+    if (name == "first")
+        return LeaseClass::First;
+    if (name == "servant")
+        return LeaseClass::Servant;
+    throw Error("bad-params", "a lease class is first or servant");
+}
+
+LeaseScope leaseScopeFromName(const std::string &name)
+{
+    if (name == "model")
+        return LeaseScope::Model;
+    if (name == "gui")
+        return LeaseScope::Gui;
+    if (name == "both")
+        return LeaseScope::Both;
+    throw Error("bad-params", "a lease scope is model, gui or both");
 }
 
 } // namespace dp

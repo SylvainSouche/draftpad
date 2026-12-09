@@ -366,8 +366,127 @@ ATF_TEST_CASE_BODY(rpc_and_mcp)
     ATF_REQUIRE_EQ(bad["error"]["code"], -32700);
 }
 
+using json = nlohmann::json;
+
+ATF_TEST_CASE_WITHOUT_HEAD(leases_and_branches);
+ATF_TEST_CASE_BODY(leases_and_branches)
+{
+    auto reg = makeRegistry();
+    Session s(*reg);
+    double t = 0;
+    s.setClock([&] { return t; });
+    s.leaseConfig() = {10, 1};
+    ClientId gui = s.connect(), agent = s.connect();
+    auto run = [&](ClientId c, const char *cmd, json p = json::object()) {
+        return s.execute(cmd, p, c);
+    };
+    auto code = [&](ClientId c, const char *cmd, json p = json::object()) {
+        return errorCode([&] { run(c, cmd, p); });
+    };
+    auto count = [&](ClientId c) {
+        return run(c, "document.info")["features"].get<std::size_t>();
+    };
+    // The GUI user takes the free lease on the fly, first class: each
+    // change is committed.
+    run(gui, "feature.create", {{"type", "pt"}, {"params", {1, 2}}});
+    ATF_REQUIRE_EQ(s.version(), 1u);
+    ATF_REQUIRE_EQ(count(agent), 1u); // anyone reads the last commit
+    ATF_REQUIRE_EQ(code(agent, "feature.create", {{"type", "pt"}}),
+                   "no-lease");
+    ATF_REQUIRE_EQ(code(agent, "edit.undo"), "no-lease");
+    json r = run(agent, "lease.request", {{"class", "servant"}});
+    ATF_REQUIRE(r["granted"] == false);
+    ATF_REQUIRE(r["waiting"] == json::array({agent}));
+    run(gui, "lease.extend");
+    ATF_REQUIRE_EQ(code(gui, "lease.extend"), "extension-refused");
+    run(gui, "lease.release");
+    r = run(agent, "lease.status");
+    ATF_REQUIRE(r["lease"]["mine"] == true);
+    ATF_REQUIRE(r["lease"]["class"] == "servant");
+
+    // The servant works on its branch, seen only by it.
+    run(agent, "feature.create", {{"type", "pt"}, {"params", {5, 5}}});
+    run(agent, "feature.set", {{"id", "Pt1"}, {"params", {9, 9}}});
+    ATF_REQUIRE_EQ(count(agent), 2u);
+    ATF_REQUIRE_EQ(count(gui), 1u);
+    ATF_REQUIRE_EQ(s.mainDocument().findByName("Pt1")->params[0], 1.0);
+    ATF_REQUIRE_EQ(s.version(), 1u);
+    ATF_REQUIRE_EQ(code(gui, "feature.create", {{"type", "pt"}}),
+                   "no-lease");
+    // Undo goes through its own changes, then committed ones (negative
+    // operations); redo comes back the same way.
+    run(agent, "edit.undo");
+    run(agent, "edit.undo");
+    ATF_REQUIRE_EQ(count(agent), 1u);
+    run(agent, "edit.undo"); // the GUI's committed creation
+    ATF_REQUIRE_EQ(count(agent), 0u);
+    ATF_REQUIRE_EQ(count(gui), 1u);
+    ATF_REQUIRE_EQ(code(agent, "edit.undo"), "nothing-to-undo");
+    run(agent, "edit.redo");
+    run(agent, "edit.redo");
+    ATF_REQUIRE_EQ(count(agent), 2u);
+    // Committing publishes the branch.
+    r = run(agent, "lease.commit");
+    ATF_REQUIRE_EQ(r["committed"], 1);
+    ATF_REQUIRE_EQ(count(gui), 2u);
+    ATF_REQUIRE_EQ(s.version(), 2u);
+    // Committed negative operations undo on the main branch.
+    run(agent, "edit.undo");
+    run(agent, "edit.undo");
+    run(agent, "lease.commit");
+    ATF_REQUIRE_EQ(count(gui), 0u);
+    ATF_REQUIRE(s.journal().canRedo());
+
+    // An expired lease leaves the branch; once main has changed, the
+    // branch cannot be committed, only discarded.
+    run(agent, "feature.create", {{"type", "pt"}, {"name", "Kept"}});
+    t += 11;
+    ATF_REQUIRE(!s.lease());
+    run(gui, "feature.create", {{"type", "pt"}, {"params", {3, 3}}});
+    ATF_REQUIRE_EQ(count(agent), 1u); // still its branch
+    ATF_REQUIRE(run(agent, "document.info")["features"] == 1);
+    ATF_REQUIRE_EQ(code(agent, "feature.create", {{"type", "pt"}}),
+                   "no-lease");
+    r = run(agent, "lease.request", {{"class", "servant"}});
+    ATF_REQUIRE(r["granted"] == false);
+    t += 11; // the GUI's lease expires: the agent's turn
+    r = run(agent, "lease.status");
+    ATF_REQUIRE(r["lease"]["mine"] == true);
+    ATF_REQUIRE(r["branch"]["stale"] == true);
+    ATF_REQUIRE_EQ(code(agent, "lease.commit"), "stale-branch");
+    run(agent, "lease.discard");
+    ATF_REQUIRE_EQ(count(agent), 1u); // the main branch again
+    ATF_REQUIRE_EQ(run(agent, "lease.commit")["committed"], 0);
+    // A servant does not replace the drawing.
+    ATF_REQUIRE_EQ(code(agent, "document.new"), "needs-first-class");
+}
+
+ATF_TEST_CASE_WITHOUT_HEAD(rpc_clients);
+ATF_TEST_CASE_BODY(rpc_clients)
+{
+    auto reg = makeRegistry();
+    Session s(*reg);
+    auto call = [](RpcServer &server, const char *method, json params) {
+        return json::parse(server.handle(
+            json{{"jsonrpc", "2.0"}, {"id", 1}, {"method", method},
+                 {"params", params}}
+                .dump()));
+    };
+    auto agent = std::make_unique<RpcServer>(s);
+    RpcServer other(s);
+    ATF_REQUIRE(agent->client() != other.client());
+    call(*agent, "feature.create", {{"type", "pt"}});
+    json refused = call(other, "feature.create", {{"type", "pt"}});
+    ATF_REQUIRE(refused["error"]["data"]["code"] == "no-lease");
+    agent.reset(); // a client that goes away gives its lease up
+    json ok = call(other, "feature.create", {{"type", "pt"}});
+    ATF_REQUIRE(ok.contains("result"));
+}
+
 ATF_INIT_TEST_CASES(tcs)
 {
+    ATF_ADD_TEST_CASE(tcs, leases_and_branches);
+    ATF_ADD_TEST_CASE(tcs, rpc_clients);
     ATF_ADD_TEST_CASE(tcs, ids_unique_and_ordered);
     ATF_ADD_TEST_CASE(tcs, units);
     ATF_ADD_TEST_CASE(tcs, document_names_and_refs);
