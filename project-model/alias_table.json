@@ -48,8 +48,14 @@
     "type": "req"
   },
   "annotation-constraint-pairing": {
-    "active": true,
+    "active": false,
     "id": "0f87-6b19-175b-65cb",
+    "status": "superseded",
+    "type": "obs"
+  },
+  "annotation-constraint-pairing-v2": {
+    "active": true,
+    "id": "0f87-6b19-18ed-67d4",
     "status": "recorded",
     "type": "obs"
   },
@@ -170,6 +176,12 @@
   "c-distance": {
     "active": true,
     "id": "0687-6b17-c4a8-6414",
+    "status": "proposed",
+    "type": "req"
+  },
+  "c-fixed-point": {
+    "active": true,
+    "id": "0f87-6b19-18ed-11a2",
     "status": "proposed",
     "type": "req"
   },
@@ -300,8 +312,14 @@
     "type": "req"
   },
   "constraint-types": {
-    "active": true,
+    "active": false,
     "id": "0687-6b17-c4a8-c516",
+    "status": "superseded",
+    "type": "req"
+  },
+  "constraint-types-v2": {
+    "active": true,
+    "id": "0f87-6b19-18ed-91a3",
     "status": "proposed",
     "type": "req"
   },
@@ -1282,5 +1300,11 @@
     "id": "0687-6b16-cc4a-a045",
     "status": "proposed",
     "type": "req"
+  },
+  "xy-fixed-point": {
+    "active": true,
+    "id": "0f87-6b19-18ed-3b1f",
+    "status": "recorded",
+    "type": "dec"
   }
 }
