@@ -228,9 +228,19 @@ ATF_TEST_CASE_BODY(guide_drives_anchored_points)
     fx.create({{"type", "guide"}, {"name", "G"}, {"params", {5}},
                {"props", {{"orientation", "horizontal"}}}});
     fx.create({{"type", "point"}, {"name", "P"}, {"params", {2, 4}}});
+    // The solver moves the point onto the guide, never the guide.
     fx.create({{"type", "coincident"}, {"refs", {"P", "G"}}});
-    double g = fx.run("feature.get", {{"id", "G"}})["params"][0];
-    ATF_REQUIRE(near(fx.at("P").y, g));
+    ATF_REQUIRE(near(fx.at("P").y, 5));
+    ATF_REQUIRE_EQ(fx.run("feature.get", {{"id", "G"}})["params"][0], 5.0);
+    ATF_REQUIRE_EQ(fx.state("G"), "full");
+    // A point fixed off the guide cannot be pulled onto it, and the
+    // guide does not give way: the anchoring is reported in conflict.
+    fx.create({{"type", "point"}, {"name", "Q"}, {"params", {0, 1}}});
+    fx.create({{"type", "fixed"}, {"refs", {"Q"}}});
+    json c = fx.create({{"type", "coincident"}, {"refs", {"Q", "G"}}});
+    ATF_REQUIRE(!c["solve"]["converged"]);
+    ATF_REQUIRE_EQ(fx.run("feature.get", {{"id", "G"}})["params"][0], 5.0);
+    fx.run("edit.undo");
     // Moving the guide moves the point, not the other way round.
     fx.run("feature.set", {{"id", "G"}, {"params", {8}}});
     ATF_REQUIRE(near(fx.at("P").y, 8));

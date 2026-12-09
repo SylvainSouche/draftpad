@@ -47,8 +47,9 @@ struct SolveReport {
 
 /// Solves the constraints of a document.
 ///
-/// The variables are the params of active geometry and guides, the
-/// equations those of active constraints. Each step is the minimum-norm
+/// The variables are the params of active geometry, the equations those
+/// of active constraints. Guides are never moved: their params are
+/// constants of the solve. Each step is the minimum-norm
 /// Gauss-Newton step, so an under-constrained drawing moves as little as
 /// it can. A solve that does not converge leaves the geometry unchanged.
 class DP_API Solver {

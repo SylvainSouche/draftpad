@@ -44,8 +44,9 @@ public:
                 continue;
             const FeatureType &t = doc.typeOf(f);
             Role role = t.role(f);
-            if ((role == Role::Geometry || role == Role::Guide) &&
-                !held.count(id))
+            // @impl 0f87-6b19-6a10-24bd
+            // Guides are inputs only: the solver never moves them.
+            if (role == Role::Geometry && !held.count(id))
                 for (std::size_t k = 0; k < f.params.size(); ++k)
                     vars_.push_back({id, k});
             int n = t.equationCount(f, ev);

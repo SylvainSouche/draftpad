@@ -1343,6 +1343,12 @@
     "status": "proposed",
     "type": "req"
   },
+  "guide-not-moved-by-solver": {
+    "active": true,
+    "id": "0f87-6b19-6a05-904d",
+    "status": "proposed",
+    "type": "req"
+  },
   "guide-removal-dependents": {
     "active": true,
     "id": "0f87-6b18-48a9-d4c1",
@@ -1414,6 +1420,12 @@
     "id": "0f87-6b18-4744-ce8c",
     "status": "proposed",
     "type": "nreq"
+  },
+  "guides-not-solved-dec": {
+    "active": true,
+    "id": "0f87-6b19-6a05-1fec",
+    "status": "recorded",
+    "type": "dec"
   },
   "headless-first-class": {
     "active": true,
@@ -1514,6 +1526,12 @@
   "impl-file-lock": {
     "active": true,
     "id": "0f87-6b19-659a-10e1",
+    "status": "verified",
+    "type": "impl"
+  },
+  "impl-guide-fixed-in-solve": {
+    "active": true,
+    "id": "0f87-6b19-6a10-24bd",
     "status": "verified",
     "type": "impl"
   },
