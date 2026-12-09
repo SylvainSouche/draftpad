@@ -647,6 +647,18 @@
     "status": "proposed",
     "type": "req"
   },
+  "doc-format-json": {
+    "active": true,
+    "id": "0f87-6b19-2dc2-4c6b",
+    "status": "proposed",
+    "type": "req"
+  },
+  "doc-ids-as-strings": {
+    "active": true,
+    "id": "0f87-6b19-2dc2-dcb5",
+    "status": "proposed",
+    "type": "req"
+  },
   "drag-sensitivity": {
     "active": true,
     "id": "0f87-6b19-1e09-52ef",
@@ -664,6 +676,12 @@
     "id": "0f87-6b19-1ca7-eb50",
     "status": "proposed",
     "type": "req"
+  },
+  "dxf-not-native": {
+    "active": true,
+    "id": "0f87-6b19-2dc2-ace7",
+    "status": "proposed",
+    "type": "nreq"
   },
   "empty-click-anonymous-point": {
     "active": true,
@@ -756,33 +774,33 @@
     "type": "req"
   },
   "ff-binary": {
-    "active": true,
+    "active": false,
     "id": "0f87-6b19-2383-945d",
-    "status": "open",
+    "status": "rejected",
     "type": "cand"
   },
   "ff-json": {
     "active": true,
     "id": "0f87-6b19-2383-1c5d",
-    "status": "open",
+    "status": "accepted",
     "type": "cand"
   },
   "ff-script": {
-    "active": true,
+    "active": false,
     "id": "0f87-6b19-2383-1f83",
-    "status": "open",
+    "status": "rejected",
     "type": "cand"
   },
   "ff-sqlite": {
-    "active": true,
+    "active": false,
     "id": "0f87-6b19-2383-d062",
-    "status": "open",
+    "status": "rejected",
     "type": "cand"
   },
   "ff-zip-json": {
     "active": true,
     "id": "0f87-6b19-2383-1b0b",
-    "status": "open",
+    "status": "deferred",
     "type": "cand"
   },
   "file-format-undefined": {
@@ -1112,6 +1130,12 @@
   "motivation-captured": {
     "active": true,
     "id": "0f87-6b18-4671-5876",
+    "status": "recorded",
+    "type": "dec"
+  },
+  "native-format-json": {
+    "active": true,
+    "id": "0f87-6b19-2dc1-24b8",
     "status": "recorded",
     "type": "dec"
   },
