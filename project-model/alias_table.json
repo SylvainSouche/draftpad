@@ -635,6 +635,12 @@
     "status": "proposed",
     "type": "req"
   },
+  "drag-sensitivity": {
+    "active": true,
+    "id": "0f87-6b19-1e09-52ef",
+    "status": "proposed",
+    "type": "req"
+  },
   "duplicate-behaviour": {
     "active": true,
     "id": "0f87-6b19-1ca7-1f13",
@@ -1121,11 +1127,23 @@
     "status": "proposed",
     "type": "req"
   },
+  "polyline-arc-preview": {
+    "active": true,
+    "id": "0f87-6b19-1e09-4611",
+    "status": "proposed",
+    "type": "req"
+  },
   "polyline-drag-arc": {
     "active": true,
     "id": "0f87-6b19-1d7e-b304",
     "status": "proposed",
     "type": "req"
+  },
+  "polyline-drag-clarified": {
+    "active": true,
+    "id": "0f87-6b19-1e09-c6b0",
+    "status": "recorded",
+    "type": "dec"
   },
   "polyline-drag-semantics": {
     "active": true,
@@ -1142,6 +1160,12 @@
   "polyline-segments": {
     "active": true,
     "id": "0f87-6b19-1d7e-9132",
+    "status": "proposed",
+    "type": "req"
+  },
+  "polyline-tangent-chain": {
+    "active": true,
+    "id": "0f87-6b19-1e09-e8a7",
     "status": "proposed",
     "type": "req"
   },
