@@ -1,0 +1,566 @@
+#include "Viewer.h"
+
+#include <dp/Units.h>
+
+#include <QKeyEvent>
+#include <QMouseEvent>
+#include <QPainter>
+#include <QPainterPath>
+#include <QWheelEvent>
+
+#include <algorithm>
+#include <cmath>
+
+using json = nlohmann::json;
+
+namespace {
+
+const QColor kBackground(0xf6, 0xf6, 0xf6);
+const QColor kGeometry(0x20, 0x20, 0x20);
+const QColor kConstruction(0x80, 0x80, 0x80);
+const QColor kGuide(0x7a, 0x9c, 0xc0);
+const QColor kOrigin(0xd0, 0x20, 0x20);
+const QColor kSnap(0x1e, 0x6f, 0xd9); // snaps are blue
+constexpr double kPick = 8;           // pixels
+
+double distance(QPointF a, QPointF b)
+{
+    return std::hypot(a.x() - b.x(), a.y() - b.y());
+}
+
+} // namespace
+
+Viewer::Viewer(Core &core, QWidget *parent) : QWidget(parent), core_(core)
+{
+    setMouseTracking(true);
+    setFocusPolicy(Qt::StrongFocus);
+    setMinimumSize(300, 200);
+    connect(&core_, &Core::changed, this, [this] {
+        hover_ = targetAt(mouse_);
+        update();
+    });
+}
+
+QPointF Viewer::toWorld(QPointF s) const
+{
+    return {view_.center.x() + (s.x() - width() / 2.0) / view_.scale,
+            view_.center.y() - (s.y() - height() / 2.0) / view_.scale};
+}
+
+QPointF Viewer::toScreen(QPointF w) const
+{
+    return {width() / 2.0 + (w.x() - view_.center.x()) * view_.scale,
+            height() / 2.0 - (w.y() - view_.center.y()) * view_.scale};
+}
+
+// @impl 0f87-6b19-a995-19de
+void Viewer::recordView()
+{
+    if (!undo_.empty() && undo_.back() == view_)
+        return;
+    undo_.push_back(view_);
+    if (undo_.size() > 200)
+        undo_.erase(undo_.begin());
+    redo_.clear();
+}
+
+void Viewer::setView(const ViewState &v, bool record)
+{
+    if (v == view_)
+        return;
+    if (record)
+        recordView();
+    view_ = v;
+    view_.scale = std::clamp(view_.scale, 1e-6, 1e7);
+    hover_ = targetAt(mouse_);
+    update();
+    emit viewChanged();
+}
+
+void Viewer::undoView()
+{
+    if (undo_.empty())
+        return;
+    redo_.push_back(view_);
+    view_ = undo_.back();
+    undo_.pop_back();
+    update();
+    emit viewChanged();
+}
+
+void Viewer::redoView()
+{
+    if (redo_.empty())
+        return;
+    undo_.push_back(view_);
+    view_ = redo_.back();
+    redo_.pop_back();
+    update();
+    emit viewChanged();
+}
+
+// @impl 0f87-6b19-a995-19de
+void Viewer::zoomAt(QPointF s, double factor, bool record)
+{
+    QPointF w = toWorld(s);
+    ViewState v = view_;
+    v.scale = std::clamp(view_.scale * factor, 1e-6, 1e7);
+    // The drawing point under s stays under s.
+    v.center = {w.x() - (s.x() - width() / 2.0) / v.scale,
+                w.y() + (s.y() - height() / 2.0) / v.scale};
+    setView(v, record);
+}
+
+void Viewer::reframe()
+{
+    double x0 = 1e300, y0 = 1e300, x1 = -1e300, y1 = -1e300;
+    auto add = [&](QPointF p) {
+        x0 = std::min(x0, p.x());
+        y0 = std::min(y0, p.y());
+        x1 = std::max(x1, p.x());
+        y1 = std::max(y1, p.y());
+    };
+    for (const Shape &s : core_.shapes()) {
+        if (!s.active)
+            continue;
+        switch (s.kind) {
+        case Shape::Kind::Point:
+            add(s.a);
+            break;
+        case Shape::Kind::Line:
+            add(s.a);
+            add(s.b);
+            break;
+        case Shape::Kind::Circle:
+        case Shape::Kind::Arc:
+            add(s.a - QPointF(s.radius, s.radius));
+            add(s.a + QPointF(s.radius, s.radius));
+            break;
+        default:
+            break;
+        }
+    }
+    ViewState v;
+    if (x0 <= x1) {
+        double w = std::max(x1 - x0, 1e-3), h = std::max(y1 - y0, 1e-3);
+        v.center = {(x0 + x1) / 2, (y0 + y1) / 2};
+        v.scale = 0.85 * std::min(width() / w, height() / h);
+    }
+    setView(v);
+}
+
+QString Viewer::scaleText() const
+{
+    // Pixels per drawing unit, against pixels per paper unit.
+    double mmPerUnit = 1;
+    try {
+        mmPerUnit = dp::unitInMm(core_.unit().toStdString());
+    } catch (...) {
+    }
+    double paper = logicalDpiX() / 25.4 * mmPerUnit;
+    double r = view_.scale / paper;
+    auto fmt = [](double x) {
+        return QString::number(x, 'g', x >= 100 ? 4 : 3);
+    };
+    return r >= 1 ? fmt(r) + ":1" : "1:" + fmt(1 / r);
+}
+
+void Viewer::setTool(Tool tool, bool persistent)
+{
+    tool_ = tool;
+    persistent_ = tool != Tool::Select && persistent;
+    inputs_.clear();
+    preview_.reset();
+    setCursor(tool == Tool::Select ? Qt::ArrowCursor : Qt::CrossCursor);
+    updatePrompt();
+    update();
+    emit toolChanged();
+}
+
+void Viewer::updatePrompt()
+{
+    QString what;
+    switch (tool_) {
+    case Tool::Select:
+        what = "";
+        break;
+    case Tool::Point:
+        what = tr("Point: click where it goes");
+        break;
+    case Tool::Line:
+        what = inputs_.empty() ? tr("Line: click its first point")
+                               : tr("Line: click its second point");
+        break;
+    case Tool::Circle:
+        what = inputs_.empty() ? tr("Circle: click its center")
+                               : tr("Circle: click a point on it");
+        break;
+    }
+    if (!what.isEmpty())
+        what += persistent_ ? tr(" (Escape ends)") : "";
+    emit prompt(what);
+}
+
+std::optional<PointTarget> Viewer::targetAt(QPointF s) const
+{
+    std::optional<PointTarget> best;
+    double bestD = kPick;
+    for (const PointTarget &t : core_.pointTargets()) {
+        double d = distance(toScreen(t.at), s);
+        if (d <= bestD) {
+            bestD = d;
+            best = t;
+        }
+    }
+    return best;
+}
+
+// @impl 0f87-6b19-a995-dd7a
+Viewer::Input Viewer::inputAt(QPointF s, bool quantize)
+{
+    if (auto t = targetAt(s))
+        return {t->at, t->input};
+    QPointF w = toWorld(s);
+    if (quantize) {
+        // The core decides where a quantized input lands.
+        json p = {{"at", {w.x(), w.y()}}};
+        if (tool_ == Tool::Line && !inputs_.empty())
+            p["from"] = {inputs_[0].at.x(), inputs_[0].at.y()};
+        if (auto r = core_.run("input.snap", p))
+            w = {(*r)["at"][0].get<double>(), (*r)["at"][1].get<double>()};
+    }
+    return {w, json::array({w.x(), w.y()})};
+}
+
+void Viewer::click(QPointF s, bool quantize)
+{
+    Input in = inputAt(s, quantize);
+    std::optional<json> made;
+    switch (tool_) {
+    case Tool::Select:
+        return;
+    case Tool::Point:
+        if (!in.value.is_array()) {
+            emit prompt(tr("A point is already there"));
+            return;
+        }
+        made = core_.run("feature.create",
+                         {{"type", "point"}, {"params", in.value}});
+        break;
+    case Tool::Line:
+        if (inputs_.empty()) {
+            inputs_.push_back(in);
+            updatePrompt();
+            return;
+        }
+        if (distance(toScreen(inputs_[0].at), toScreen(in.at)) < 1) {
+            emit prompt(tr("The two points of a line are apart"));
+            return;
+        }
+        made = core_.run("feature.create",
+                         {{"type", "line"},
+                          {"refs", {inputs_[0].value, in.value}}});
+        break;
+    case Tool::Circle: {
+        if (inputs_.empty()) {
+            inputs_.push_back(in);
+            updatePrompt();
+            return;
+        }
+        double r = distance(inputs_[0].at, in.at);
+        if (r * view_.scale < 1) {
+            emit prompt(tr("A circle has a radius"));
+            return;
+        }
+        made = core_.run("feature.create",
+                         {{"type", "circle"},
+                          {"refs", {inputs_[0].value}},
+                          {"params", {r}}});
+        break;
+    }
+    }
+    (void)made; // a failure is reported by the core's failed()
+    finish();
+}
+
+void Viewer::finish()
+{
+    if (persistent_) {
+        inputs_.clear();
+        preview_.reset();
+        updatePrompt();
+        update();
+    } else {
+        setTool(Tool::Select);
+    }
+}
+
+// @impl 0f87-6b19-a995-19de
+void Viewer::mousePressEvent(QMouseEvent *e)
+{
+    setFocus();
+    QPointF at = e->position();
+    Qt::MouseButtons b = e->buttons();
+    if ((b & Qt::MiddleButton) && (b & Qt::LeftButton)) {
+        // Middle held, left dragged vertically: zoom.
+        gesture_ = Gesture::Zoom;
+        zoomAnchor_ = at;
+        pressAt_ = at;
+        gestureStart_ = view_;
+    } else if ((b & Qt::MiddleButton) ||
+               (space_ && e->button() == Qt::LeftButton)) {
+        gesture_ = Gesture::Pan;
+        pressAt_ = at;
+        gestureStart_ = view_;
+        setCursor(Qt::ClosedHandCursor);
+    } else if (e->button() == Qt::LeftButton) {
+        gesture_ = Gesture::Click;
+        pressAt_ = at;
+    }
+}
+
+void Viewer::mouseMoveEvent(QMouseEvent *e)
+{
+    mouse_ = e->position();
+    shift_ = e->modifiers() & Qt::ShiftModifier;
+    if (gesture_ == Gesture::Pan) {
+        QPointF d = mouse_ - pressAt_;
+        ViewState v = gestureStart_;
+        v.center = {v.center.x() - d.x() / v.scale,
+                    v.center.y() + d.y() / v.scale};
+        setView(v, false);
+        return;
+    }
+    if (gesture_ == Gesture::Zoom) {
+        // Dragging down zooms in, up zooms out.
+        double dy = mouse_.y() - pressAt_.y();
+        pressAt_ = mouse_;
+        zoomAt(zoomAnchor_, std::exp(dy * 0.01), false);
+        return;
+    }
+    emit moved(toWorld(mouse_));
+    hover_ = targetAt(mouse_);
+    if (hover_)
+        emit hovered(hover_->label.isEmpty() ? tr("point") : hover_->label);
+    else
+        emit hovered(QString());
+    if (tool_ != Tool::Select && !inputs_.empty())
+        preview_ = inputAt(mouse_, shift_);
+    else
+        preview_.reset();
+    update();
+}
+
+void Viewer::mouseReleaseEvent(QMouseEvent *e)
+{
+    Gesture g = gesture_;
+    if (e->buttons() != Qt::NoButton && g == Gesture::Zoom)
+        return; // one of the two buttons is still held
+    gesture_ = Gesture::None;
+    if (g == Gesture::Pan || g == Gesture::Zoom) {
+        // One step of the view's history for the whole gesture.
+        if (!(gestureStart_ == view_)) {
+            undo_.push_back(gestureStart_);
+            redo_.clear();
+            emit viewChanged();
+        }
+        setCursor(tool_ == Tool::Select ? Qt::ArrowCursor : Qt::CrossCursor);
+        return;
+    }
+    if (g == Gesture::Click && e->button() == Qt::LeftButton)
+        click(e->position(), e->modifiers() & Qt::ShiftModifier);
+}
+
+void Viewer::wheelEvent(QWheelEvent *e)
+{
+    double steps = e->angleDelta().y() / 120.0;
+    if (steps == 0)
+        return;
+    // A run of wheel steps is one step of the view's history.
+    bool record = !wheelTimer_.isValid() || wheelTimer_.elapsed() > 500;
+    wheelTimer_.restart();
+    zoomAt(e->position(), std::pow(1.2, steps), record);
+}
+
+void Viewer::keyPressEvent(QKeyEvent *e)
+{
+    if (e->key() == Qt::Key_Escape) {
+        setTool(Tool::Select);
+    } else if (e->key() == Qt::Key_Space && !e->isAutoRepeat()) {
+        space_ = true;
+        setCursor(Qt::OpenHandCursor);
+    } else if (e->key() == Qt::Key_Shift) {
+        shift_ = true;
+        if (!inputs_.empty())
+            preview_ = inputAt(mouse_, true);
+        update();
+    } else {
+        QWidget::keyPressEvent(e);
+    }
+}
+
+void Viewer::keyReleaseEvent(QKeyEvent *e)
+{
+    if (e->key() == Qt::Key_Space && !e->isAutoRepeat()) {
+        space_ = false;
+        setCursor(tool_ == Tool::Select ? Qt::ArrowCursor : Qt::CrossCursor);
+    } else if (e->key() == Qt::Key_Shift) {
+        shift_ = false;
+        if (!inputs_.empty())
+            preview_ = inputAt(mouse_, false);
+        update();
+    } else {
+        QWidget::keyReleaseEvent(e);
+    }
+}
+
+// @impl 0f87-6b19-a995-19de
+void Viewer::drawGrid(QPainter &p)
+{
+    // Every decade step that is at least 6 pixels apart is drawn, the
+    // denser ones fainter: the grid adapts to the zoom.
+    QPointF w0 = toWorld({0, double(height())});
+    QPointF w1 = toWorld({double(width()), 0});
+    int k = int(std::floor(std::log10(6 / view_.scale)));
+    for (int level = k + 3; level >= k; --level) {
+        double step = std::pow(10.0, level);
+        double px = step * view_.scale;
+        if (px < 6)
+            continue;
+        int alpha = int(std::clamp((px - 6) / 60.0, 0.0, 1.0) * 50) + 12;
+        p.setPen(QPen(QColor(0, 0, 0, alpha), 0));
+        if ((w1.x() - w0.x()) / step > 2000)
+            continue;
+        for (double x = std::ceil(w0.x() / step) * step; x <= w1.x();
+             x += step) {
+            double sx = toScreen({x, 0}).x();
+            p.drawLine(QPointF(sx, 0), QPointF(sx, height()));
+        }
+        for (double y = std::ceil(w0.y() / step) * step; y <= w1.y();
+             y += step) {
+            double sy = toScreen({0, y}).y();
+            p.drawLine(QPointF(0, sy), QPointF(width(), sy));
+        }
+    }
+}
+
+void Viewer::drawShape(QPainter &p, const Shape &s)
+{
+    QPen pen(s.construction ? kConstruction : kGeometry, 1.5);
+    if (s.construction)
+        pen.setStyle(Qt::DashLine);
+    p.setPen(pen);
+    p.setBrush(Qt::NoBrush);
+    switch (s.kind) {
+    case Shape::Kind::Point: {
+        QPointF c = toScreen(s.a);
+        if (s.anonymous) {
+            p.setPen(Qt::NoPen);
+            p.setBrush(s.construction ? kConstruction : kGeometry);
+            p.drawEllipse(c, 2, 2);
+        } else {
+            p.setPen(QPen(pen.color(), 1.5));
+            p.drawLine(c + QPointF(-4, -4), c + QPointF(4, 4));
+            p.drawLine(c + QPointF(-4, 4), c + QPointF(4, -4));
+            p.drawText(c + QPointF(6, -6), s.name);
+        }
+        break;
+    }
+    case Shape::Kind::Line: {
+        QPointF a = toScreen(s.a), b = toScreen(s.b);
+        if (s.infinite) {
+            QPointF d = b - a;
+            double n = std::hypot(d.x(), d.y());
+            if (n < 1e-9)
+                break;
+            double far = 4 * (width() + height()) +
+                         std::hypot(a.x() - width() / 2.0,
+                                    a.y() - height() / 2.0);
+            d /= n;
+            a -= d * far;
+            b = a + d * (2 * far);
+        }
+        p.drawLine(a, b);
+        break;
+    }
+    case Shape::Kind::Circle:
+    case Shape::Kind::Arc: {
+        QPointF c = toScreen(s.a);
+        double r = s.radius * view_.scale;
+        QRectF box(c.x() - r, c.y() - r, 2 * r, 2 * r);
+        if (s.kind == Shape::Kind::Circle) {
+            p.drawEllipse(box);
+        } else {
+            QPainterPath path;
+            path.arcMoveTo(box, s.start);
+            path.arcTo(box, s.start, s.sweep);
+            p.drawPath(path);
+        }
+        break;
+    }
+    case Shape::Kind::Guide: {
+        p.setPen(QPen(kGuide, 1, Qt::DashLine));
+        if (s.vertical) {
+            double x = toScreen({s.position, 0}).x();
+            p.drawLine(QPointF(x, 0), QPointF(x, height()));
+        } else {
+            double y = toScreen({0, s.position}).y();
+            p.drawLine(QPointF(0, y), QPointF(width(), y));
+        }
+        break;
+    }
+    case Shape::Kind::Other:
+        break;
+    }
+}
+
+void Viewer::paintEvent(QPaintEvent *)
+{
+    QPainter p(this);
+    p.setRenderHint(QPainter::Antialiasing);
+    p.fillRect(rect(), kBackground);
+    drawGrid(p);
+
+    // @impl 0f87-6b19-a995-19de
+    // The origin reference, red.
+    QPointF o = toScreen({0, 0});
+    p.setPen(QPen(kOrigin, 1.5));
+    p.drawLine(o, o + QPointF(40, 0));
+    p.drawLine(o, o - QPointF(0, 40));
+    p.drawLine(o + QPointF(40, 0), o + QPointF(34, -3));
+    p.drawLine(o + QPointF(40, 0), o + QPointF(34, 3));
+    p.drawLine(o - QPointF(0, 40), o - QPointF(3, 34));
+    p.drawLine(o - QPointF(0, 40), o - QPointF(-3, 34));
+    p.drawText(o + QPointF(42, 4), "x");
+    p.drawText(o + QPointF(-3, -43), "y");
+
+    // Guides under the rest, points over it; inactive features hidden.
+    for (int pass = 0; pass < 3; ++pass)
+        for (const Shape &s : core_.shapes()) {
+            if (!s.active)
+                continue;
+            int want = s.kind == Shape::Kind::Guide   ? 0
+                       : s.kind == Shape::Kind::Point ? 2
+                                                      : 1;
+            if (want == pass)
+                drawShape(p, s);
+        }
+
+    // The command's preview and the snap, in blue.
+    p.setPen(QPen(kSnap, 1.2, Qt::DashLine));
+    p.setBrush(Qt::NoBrush);
+    if (preview_ && !inputs_.empty()) {
+        QPointF a = toScreen(inputs_[0].at), b = toScreen(preview_->at);
+        if (tool_ == Tool::Line) {
+            p.drawLine(a, b);
+        } else if (tool_ == Tool::Circle) {
+            double r = distance(a, b);
+            p.drawEllipse(a, r, r);
+        }
+    }
+    if (hover_ && tool_ != Tool::Select) {
+        p.setPen(QPen(kSnap, 1.5));
+        QPointF c = toScreen(hover_->at);
+        p.drawRect(QRectF(c.x() - 5, c.y() - 5, 10, 10));
+    }
+}

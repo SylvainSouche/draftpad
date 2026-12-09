@@ -11,21 +11,35 @@ lives in `project-model/` (discovery-driven-dev); code links to it with
 | `External` | third-party: Eigen, nlohmann/json, Lua, OpenSSL |
 | `Model`    | `libdpmodel`, the core (no Qt): document, solver, undo, JSON files, commands, plugin loader, JSON-RPC/MCP server; `dpserver`, the headless server |
 | `Plugins`  | `libdpp_basic`: point, line, circle, arc, guide, text, constraints and dimensions |
-| `Gui`      | (to come) the Qt 6 GUI |
+| `Gui`      | `draftpad`, the Qt 6 GUI: runs the core in-process, every action a command of its API |
 | `Clients`  | `python/draftpad`, the Python client |
 
 ## Build and test
 
 Needs [bmake-it](https://github.com/SylvainSouche/bmake-it), a C++20
-compiler, Eigen, nlohmann/json, Lua 5.4 (built as C++), OpenSSL 3, and
-ATF/Kyua for the tests.
+compiler, Eigen, nlohmann/json, Lua 5.4 (built as C++), OpenSSL 3, Qt 6
+(Widgets) and ATF/Kyua for the tests.
 
 ```sh
 bmake            # build everything
 bmake test       # run the unit tests
+QT_QPA_PLATFORM=offscreen build/macos-arm64/bin/draftpad --selftest
 ```
 
+Build without `-j`: a clean parallel build fails in bmake-it.
+
 ## Run
+
+```sh
+build/macos-arm64/bin/draftpad [FILE]
+```
+
+The GUI. A click on Point, Line or Circle runs the command once, a
+double click keeps it on until Escape; shift snaps to the grid and, for
+a line, to multiples of 45 degrees. The wheel zooms; the middle button,
+or space with the left one, pans; Alt+Left and Alt+Right undo and redo
+view changes.
+
 
 ```sh
 build/macos-arm64/bin/dpserver [FILE]

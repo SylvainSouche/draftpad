@@ -1373,6 +1373,18 @@
     "status": "proposed",
     "type": "req"
   },
+  "gui-slice1-gaps": {
+    "active": true,
+    "id": "0f87-6b19-a99c-3c63",
+    "status": "recorded",
+    "type": "obs"
+  },
+  "gui-through-command-api": {
+    "active": true,
+    "id": "0f87-6b19-a99c-0ee6",
+    "status": "proposed",
+    "type": "ai"
+  },
   "gui-user-first-class": {
     "active": true,
     "id": "0f87-6b19-401b-2567",
@@ -1682,6 +1694,24 @@
   "impl-fixed-feature": {
     "active": true,
     "id": "0f87-6b19-7ad3-4d88",
+    "status": "verified",
+    "type": "impl"
+  },
+  "impl-gui-creation": {
+    "active": true,
+    "id": "0f87-6b19-a995-dd7a",
+    "status": "verified",
+    "type": "impl"
+  },
+  "impl-gui-shell": {
+    "active": true,
+    "id": "0f87-6b19-a995-59a9",
+    "status": "verified",
+    "type": "impl"
+  },
+  "impl-gui-viewer": {
+    "active": true,
+    "id": "0f87-6b19-a995-19de",
     "status": "verified",
     "type": "impl"
   },
@@ -3027,6 +3057,12 @@
     "active": true,
     "id": "0f87-6b19-9bac-35ab",
     "status": "proposed",
+    "type": "test"
+  },
+  "test-gui-selftest": {
+    "active": true,
+    "id": "0f87-6b19-a995-5566",
+    "status": "passing",
     "type": "test"
   },
   "test-script-full-lease": {
