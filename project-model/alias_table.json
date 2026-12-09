@@ -1379,6 +1379,12 @@
     "status": "recorded",
     "type": "obs"
   },
+  "invalid-copy-not-saved": {
+    "active": true,
+    "id": "0f87-6b19-3e2b-aedd",
+    "status": "recorded",
+    "type": "dec"
+  },
   "lang-c-or-cpp-bmake": {
     "active": false,
     "id": "0f87-6b19-2fac-067f",
@@ -1642,6 +1648,12 @@
     "id": "0f87-6b19-3e11-daba",
     "status": "recorded",
     "type": "dec"
+  },
+  "no-save-invalid-copy": {
+    "active": true,
+    "id": "0f87-6b19-3e2b-7c2c",
+    "status": "proposed",
+    "type": "nreq"
   },
   "no-script-on-open": {
     "active": true,
