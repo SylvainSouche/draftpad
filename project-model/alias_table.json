@@ -179,6 +179,12 @@
     "status": "proposed",
     "type": "req"
   },
+  "build-bmake": {
+    "active": true,
+    "id": "0f87-6b19-2fad-7349",
+    "status": "proposed",
+    "type": "req"
+  },
   "c-angle": {
     "active": true,
     "id": "0687-6b17-c4a8-c549",
@@ -1109,16 +1115,22 @@
     "status": "recorded",
     "type": "obs"
   },
+  "lang-c-or-cpp-bmake": {
+    "active": true,
+    "id": "0f87-6b19-2fac-067f",
+    "status": "recorded",
+    "type": "dec"
+  },
   "lang-cpp": {
     "active": true,
     "id": "0687-6b16-c858-076b",
-    "status": "deferred",
+    "status": "open",
     "type": "cand"
   },
   "lang-functional": {
-    "active": true,
+    "active": false,
     "id": "0687-6b16-c858-58db",
-    "status": "deferred",
+    "status": "rejected",
     "type": "cand"
   },
   "lang-preference-and-skill": {
@@ -1130,7 +1142,7 @@
   "lang-pure-c": {
     "active": true,
     "id": "0687-6b16-c858-e45e",
-    "status": "deferred",
+    "status": "open",
     "type": "cand"
   },
   "language-choice-deferred": {
