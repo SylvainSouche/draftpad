@@ -1007,17 +1007,41 @@
     "status": "deferred",
     "type": "cand"
   },
+  "file-changed-warning": {
+    "active": true,
+    "id": "0f87-6b19-40e5-3a95",
+    "status": "proposed",
+    "type": "req"
+  },
   "file-format-undefined": {
     "active": true,
     "id": "0f87-6b19-2383-9489",
     "status": "recorded",
     "type": "obs"
   },
+  "file-in-use-readonly": {
+    "active": true,
+    "id": "0f87-6b19-40e5-ba4a",
+    "status": "proposed",
+    "type": "req"
+  },
+  "file-lock-accepted": {
+    "active": true,
+    "id": "0f87-6b19-40e5-9ee2",
+    "status": "recorded",
+    "type": "dec"
+  },
   "file-lock-classic": {
     "active": true,
     "id": "0f87-6b19-40b8-2c2b",
-    "status": "proposed",
+    "status": "accepted",
     "type": "ai"
+  },
+  "file-lock-on-open": {
+    "active": true,
+    "id": "0f87-6b19-40e5-f2fb",
+    "status": "proposed",
+    "type": "req"
   },
   "first-class-not-gui-only": {
     "active": true,
