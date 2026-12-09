@@ -1,5 +1,7 @@
 // The core's own commands. Feature types, and the commands specific to
 // them, come from plugins; these act on any feature.
+#include "Candidates.h"
+
 #include <dp/CommandArgs.h>
 #include <dp/Document.h>
 #include <dp/Error.h>
@@ -656,6 +658,28 @@ void addInputCommands(Registry &r)
             return json{{"step", q.stepMm > 0 ? q.stepMm / unitInMm(unit)
                                               : 1.0},
                         {"angle", q.angle}};
+        }));
+    r.addCommand(std::make_unique<SimpleCommand>(
+        "input.candidates",
+        "What a point input can be at a position, within tolerance (in "
+        "the drawing unit): an existing point, a vertex, the crossing of "
+        "two curves (0 degrees of freedom), a point on a curve (1), or a "
+        "free point (2); fewest degrees of freedom first, then nearest. "
+        "Each gives the input to pass on, and anchors to make a named "
+        "point there. Also the features under the position, nearest first",
+        schema({{"at", kAny}, {"tolerance", kAny}}, {"at"}), false,
+        [](Session &s, const json &p) {
+            const Document &doc = s.document();
+            const json &a = required(p, "at");
+            if (!a.is_array() || a.size() != 2)
+                throw Error("bad-params", "a position is [x, y]");
+            Vec2 at{valueArg(a[0], ValueKind::Length, doc.unit()),
+                    valueArg(a[1], ValueKind::Length, doc.unit())};
+            double tol = p.contains("tolerance")
+                             ? valueArg(p.at("tolerance"), ValueKind::Length,
+                                        doc.unit())
+                             : 0.0;
+            return inputCandidates(doc, at, tol);
         }));
     r.addCommand(std::make_unique<SimpleCommand>(
         "input.snap",

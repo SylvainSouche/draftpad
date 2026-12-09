@@ -21,6 +21,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <set>
 
 using json = nlohmann::json;
 
@@ -47,12 +48,14 @@ MainWindow::MainWindow(Core &core, QWidget *parent)
     tree_ = new QTreeWidget;
     tree_->setHeaderLabels({tr("Feature"), tr("Type")});
     tree_->setRootIsDecorated(false);
-    tree_->setSelectionMode(QAbstractItemView::SingleSelection);
+    tree_->setSelectionMode(QAbstractItemView::ExtendedSelection);
     params_ = new QTableWidget(0, 2);
     params_->setHorizontalHeaderLabels({tr("Parameter"), tr("Value")});
     params_->horizontalHeader()->setStretchLastSection(true);
     params_->verticalHeader()->hide();
-    params_->setEditTriggers(QAbstractItemView::NoEditTriggers);
+    params_->setEditTriggers(QAbstractItemView::DoubleClicked |
+                             QAbstractItemView::EditKeyPressed |
+                             QAbstractItemView::AnyKeyPressed);
     auto *left = new QSplitter(Qt::Vertical);
     left->addWidget(tree_);
     left->addWidget(params_);
@@ -103,8 +106,34 @@ MainWindow::MainWindow(Core &core, QWidget *parent)
         for (auto &[t, a] : tools_)
             a->setChecked(t == viewer_->tool());
     });
-    connect(tree_, &QTreeWidget::itemSelectionChanged, this,
-            &MainWindow::showParams);
+    // @impl 0f87-6b19-b088-ecd0
+    // One selection set, made in the view or in the tree.
+    connect(tree_, &QTreeWidget::itemSelectionChanged, this, [this] {
+        if (syncing_)
+            return;
+        // Keeps the order things were selected in, and what the tree
+        // does not show (anonymous points).
+        std::vector<std::string> sel;
+        std::set<std::string> inTree;
+        for (QTreeWidgetItem *i : tree_->selectedItems())
+            inTree.insert(i->data(0, Qt::UserRole).toString().toStdString());
+        for (const std::string &id : core_.selection()) {
+            const Shape *s = core_.shape(id);
+            if (inTree.erase(id) || (s && s->anonymous))
+                sel.push_back(id);
+        }
+        sel.insert(sel.end(), inTree.begin(), inTree.end());
+        core_.setSelection(sel);
+    });
+    connect(&core_, &Core::selectionChanged, this, [this] {
+        syncTreeSelection();
+        showParams();
+        bool any = !core_.selection().empty();
+        for (QAction *a : {cut_, copy_, delete_, zoomSel_})
+            a->setEnabled(any);
+    });
+    connect(params_, &QTableWidget::itemChanged, this,
+            &MainWindow::paramEdited);
     resize(1200, 800);
     refresh();
 }
@@ -148,15 +177,49 @@ void MainWindow::buildMenus()
     redo_ = edit->addAction(tr("&Redo"), QKeySequence::Redo, this,
                             [this] { core_.run("edit.redo"); });
     edit->addSeparator();
-    for (auto [name, key] : {std::pair{tr("Cu&t"), QKeySequence::Cut},
-                             std::pair{tr("&Copy"), QKeySequence::Copy},
-                             std::pair{tr("&Paste"), QKeySequence::Paste}})
-        edit->addAction(name, key)->setEnabled(false); // with selection
+    auto ids = [this] {
+        json v = json::array();
+        for (const std::string &id : core_.selection())
+            v.push_back(id);
+        return v;
+    };
+    cut_ = edit->addAction(tr("Cu&t"), QKeySequence::Cut, this, [this, ids] {
+        if (core_.run("edit.cut", {{"ids", ids()}}))
+            core_.setSelection({});
+    });
+    copy_ = edit->addAction(tr("&Copy"), QKeySequence::Copy, this,
+                            [this, ids] {
+                                core_.run("edit.copy", {{"ids", ids()}});
+                            });
+    paste_ = edit->addAction(tr("&Paste"), QKeySequence::Paste, this, [this] {
+        // Pasted things are selected, to be moved or used at once.
+        if (auto r = core_.run("edit.paste")) {
+            std::vector<std::string> made;
+            for (const json &f : (*r)["created"])
+                made.push_back(f.is_object() ? f["id"].get<std::string>()
+                                             : f.get<std::string>());
+            core_.setSelection(made);
+        }
+    });
+    // Delete is no item of the Edit menu, only a key.
+    delete_ = new QAction(tr("Delete"), this);
+    delete_->setShortcuts({QKeySequence::Delete, Qt::Key_Backspace});
+    connect(delete_, &QAction::triggered, this, &MainWindow::deleteSelection);
+    addAction(delete_);
+    for (QAction *a : {cut_, copy_, delete_})
+        a->setEnabled(false);
+    cut_->setObjectName("cut");
+    copy_->setObjectName("copy");
+    paste_->setObjectName("paste");
+    delete_->setObjectName("delete");
 
     QMenu *view = menuBar()->addMenu(tr("&View"));
     view->addAction(tr("&Reframe"), QKeySequence(Qt::Key_F), viewer_,
                     [this] { viewer_->reframe(); });
-    view->addAction(tr("&Zoom on Selection"))->setEnabled(false);
+    zoomSel_ = view->addAction(tr("&Zoom on Selection"),
+                               QKeySequence(Qt::SHIFT | Qt::Key_F), viewer_,
+                               [this] { viewer_->zoomOnSelection(); });
+    zoomSel_->setEnabled(false);
     view->addSeparator();
     undoView_ = view->addAction(tr("Undo &View Change"),
                                 QKeySequence(Qt::ALT | Qt::Key_Left),
@@ -226,9 +289,7 @@ bool MainWindow::eventFilter(QObject *watched, QEvent *event)
 void MainWindow::refresh()
 {
     // The tree, in creation order; anonymous features are not in it.
-    std::string current;
-    if (auto *item = tree_->currentItem())
-        current = item->data(0, Qt::UserRole).toString().toStdString();
+    syncing_ = true;
     tree_->clear();
     for (const Shape &s : core_.shapes()) {
         if (s.anonymous)
@@ -247,10 +308,10 @@ void MainWindow::refresh()
             item->setFont(0, f);
         }
         tree_->addTopLevelItem(item);
-        if (s.id == current)
-            tree_->setCurrentItem(item);
     }
+    syncing_ = false;
     tree_->resizeColumnToContents(0);
+    syncTreeSelection();
     showParams();
     undo_->setEnabled(core_.canUndo());
     redo_->setEnabled(core_.canRedo());
@@ -263,39 +324,136 @@ void MainWindow::refresh()
 }
 
 // @impl 0f87-6b19-a995-59a9
+void MainWindow::syncTreeSelection()
+{
+    syncing_ = true;
+    tree_->clearSelection();
+    for (int i = 0; i < tree_->topLevelItemCount(); ++i) {
+        QTreeWidgetItem *item = tree_->topLevelItem(i);
+        if (core_.selected(
+                item->data(0, Qt::UserRole).toString().toStdString())) {
+            item->setSelected(true);
+            tree_->scrollToItem(item);
+        }
+    }
+    syncing_ = false;
+}
+
+// @impl 0f87-6b19-b088-ecd0
 void MainWindow::showParams()
 {
+    syncing_ = true;
     params_->setRowCount(0);
-    auto *item = tree_->currentItem();
-    if (!item)
+    syncing_ = false;
+    // The fields of the one selected feature.
+    if (core_.selection().size() != 1)
         return;
-    const Shape *s =
-        core_.shape(item->data(0, Qt::UserRole).toString().toStdString());
+    const Shape *s = core_.shape(core_.selection().front());
     if (!s)
         return;
-    auto row = [this](const QString &k, const QString &v) {
+    syncing_ = true;
+    // A row: its label, its value, and what editing it changes: "name",
+    // "param:<name>", or nothing (read-only).
+    auto row = [this](const QString &k, const QString &v,
+                      const QString &edits = QString()) {
         int r = params_->rowCount();
         params_->insertRow(r);
-        params_->setItem(r, 0, new QTableWidgetItem(k));
-        params_->setItem(r, 1, new QTableWidgetItem(v));
+        auto *key = new QTableWidgetItem(k);
+        key->setFlags(key->flags() & ~Qt::ItemIsEditable);
+        auto *value = new QTableWidgetItem(v);
+        value->setData(Qt::UserRole, edits);
+        value->setData(Qt::UserRole + 1, v);
+        if (edits.isEmpty()) {
+            value->setFlags(value->flags() & ~Qt::ItemIsEditable);
+            value->setForeground(Qt::darkGray);
+        }
+        params_->setItem(r, 0, key);
+        params_->setItem(r, 1, value);
     };
     const json &f = s->data;
+    if (!s->anonymous)
+        row(tr("name"), s->name, "name");
+    row(tr("type"), s->type);
     const json &names = f.value("paramNames", json::array());
     const json &values = f.value("params", json::array());
-    for (std::size_t i = 0; i < values.size(); ++i)
-        row(i < names.size() ? valueText(names[i]) : QString::number(i),
-            valueText(values[i]));
-    for (const auto &[k, v] : f.value("props", json::object()).items())
+    for (std::size_t i = 0; i < values.size(); ++i) {
+        QString n = i < names.size() ? valueText(names[i])
+                                     : QString::number(i);
+        row(n, valueText(values[i]), "param:" + n);
+    }
+    // Copies: items() of a temporary would outlive it.
+    const json props = f.value("props", json::object());
+    const json vertices = f.value("vertices", json::object());
+    for (const auto &[k, v] : props.items())
         row(QString::fromStdString(k), valueText(v));
     // What a feature is built on shows through its vertices.
-    for (const auto &[k, v] : f.value("vertices", json::object()).items())
-        if (k != "middle")
-            row(QString::fromStdString(k),
-                valueText(v[0]) + ", " + valueText(v[1]));
+    std::vector<std::string> order = {"start", "end", "center"};
+    for (const auto &[k, v] : vertices.items())
+        if (std::find(order.begin(), order.end(), k) == order.end() &&
+            k != "middle")
+            order.push_back(k);
+    for (const std::string &k : order)
+        if (vertices.contains(k))
+            row(QString::fromStdString(k), valueText(vertices[k][0]) +
+                                               ", " +
+                                               valueText(vertices[k][1]));
     if (f.contains("measure"))
         row(tr("measure"), valueText(f["measure"]));
     if (f.contains("state"))
         row(tr("state"), valueText(f["state"]));
+    syncing_ = false;
+}
+
+void MainWindow::paramEdited(QTableWidgetItem *item)
+{
+    if (syncing_ || item->column() != 1)
+        return;
+    QString edits = item->data(Qt::UserRole).toString();
+    QString text = item->text().trimmed();
+    if (edits.isEmpty() || text == item->data(Qt::UserRole + 1).toString())
+        return;
+    json p = {{"id", core_.selection().front()}};
+    if (edits == "name") {
+        p["name"] = text.toStdString();
+    } else {
+        // As typed: the core reads "12", "1.5 cm" or "30 deg".
+        bool number = false;
+        double v = text.toDouble(&number);
+        json value = number ? json(v) : json(text.toStdString());
+        p["params"] = {{edits.mid(6).toStdString(), value}};
+    }
+    if (!core_.run("feature.set", p))
+        showParams(); // back to what it is
+}
+
+// @impl 0f87-6b19-b088-ecd0
+void MainWindow::deleteSelection()
+{
+    json ids = json::array();
+    for (const std::string &id : core_.selection())
+        ids.push_back(id);
+    if (ids.empty())
+        return;
+    json p = {{"ids", ids}};
+    if (core_.run("feature.delete", p)) {
+        core_.setSelection({});
+        return;
+    }
+    if (core_.lastErrorCode() != "has-dependents")
+        return;
+    // Reassigning dependents comes with the deletion panel; until then,
+    // the choice is to delete them too, or not to delete.
+    std::size_t n = core_.lastErrorData().size();
+    auto answer = QMessageBox::question(
+        this, tr("Delete"),
+        tr("%n other feature(s) depend on what is deleted. Delete them "
+           "too?", "", int(n)),
+        QMessageBox::YesToAll | QMessageBox::Cancel, QMessageBox::Cancel);
+    if (answer != QMessageBox::YesToAll)
+        return;
+    p["cascade"] = true;
+    if (core_.run("feature.delete", p))
+        core_.setSelection({});
 }
 
 void MainWindow::updateStatus()

@@ -47,6 +47,8 @@ public:
     void zoomAt(QPointF screen, double factor, bool record = true);
     /// Shows the whole drawing.
     void reframe();
+    /// Shows the selected features.
+    void zoomOnSelection();
     bool canUndoView() const { return !undo_.empty(); }
     bool canRedoView() const { return !redo_.empty(); }
     void undoView();
@@ -79,15 +81,23 @@ private:
     struct Input {
         QPointF at;
         nlohmann::json value;
+        Candidate::Kind kind = Candidate::Kind::Free;
+        nlohmann::json anchors = nlohmann::json::array();
     };
+    /// Works out what is under a screen position (hover decoding).
+    void look(QPointF screen);
     Input inputAt(QPointF screen, bool quantize);
-    std::optional<PointTarget> targetAt(QPointF screen) const;
-    void click(QPointF screen, bool quantize);
+    void click(QPointF screen, Qt::KeyboardModifiers mods);
+    void select(QPointF screen, bool toggle);
+    /// Takes the selected points as the command's first inputs.
+    void consumeSelection();
+    bool fit(const std::vector<const Shape *> &shapes);
     void finish();
     void recordView();
     void updatePrompt();
     void drawGrid(QPainter &p);
-    void drawShape(QPainter &p, const Shape &s);
+    void drawShape(QPainter &p, const Shape &s, const QColor &color,
+                   double thick);
 
     Core &core_;
     ViewState view_;
@@ -96,7 +106,7 @@ private:
     bool persistent_ = false;
     std::vector<Input> inputs_;
     std::optional<Input> preview_;
-    std::optional<PointTarget> hover_;
+    Under under_; ///< What is under the mouse.
     QPointF mouse_;
     bool space_ = false, shift_ = false;
     enum class Gesture { None, Pan, Zoom, Click } gesture_ = Gesture::None;

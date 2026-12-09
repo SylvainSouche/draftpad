@@ -38,12 +38,22 @@ struct Shape {
     nlohmann::json data;   ///< The core's description.
 };
 
-/// A place a point input can take: an existing point, or a vertex of
-/// a feature, as the core designates it.
-struct PointTarget {
+/// What a point input can be at a place, as input.candidates gives it.
+struct Candidate {
+    enum class Kind { Point, Vertex, Intersection, On, Free };
+    Kind kind = Kind::Free;
+    int dof = 2;
     QPointF at;
-    nlohmann::json input; ///< "id", or {"feature": id, "vertex": name}
+    nlohmann::json input;   ///< To give a command as a point input.
+    nlohmann::json anchors; ///< To make a named point there.
     QString label;
+};
+
+/// What is under a place: the candidates, fewest degrees of freedom
+/// first, and the features, nearest first.
+struct Under {
+    std::vector<Candidate> candidates;
+    std::vector<std::string> features;
 };
 
 /// Owns the registry and session; runs commands and keeps the shapes.
@@ -65,8 +75,18 @@ public:
     const std::vector<Shape> &shapes() const { return shapes_; }
     /// The shape of an id, or null.
     const Shape *shape(const std::string &id) const;
-    /// The places a point input can snap to.
-    std::vector<PointTarget> pointTargets() const;
+    /// What is under a place, within a tolerance in drawing units.
+    Under under(QPointF at, double tolerance);
+
+    /// The selection set, in the order things were selected: a state of
+    /// this GUI, not of the drawing.
+    const std::vector<std::string> &selection() const { return selection_; }
+    void setSelection(std::vector<std::string> ids);
+    bool selected(const std::string &id) const;
+
+    /// The code and data of the last command that failed.
+    const std::string &lastErrorCode() const { return errorCode_; }
+    const nlohmann::json &lastErrorData() const { return errorData_; }
 
     QString unit() const { return unit_; }
     QString path() const { return path_; }
@@ -82,6 +102,7 @@ signals:
     void changed();
     /// A command failed; the message is for the user.
     void failed(const QString &message);
+    void selectionChanged();
 
 private:
     void refresh();
@@ -89,6 +110,9 @@ private:
     std::unique_ptr<dp::Registry> registry_;
     std::unique_ptr<dp::Session> session_;
     std::vector<Shape> shapes_;
+    std::vector<std::string> selection_;
+    std::string errorCode_;
+    nlohmann::json errorData_;
     QString unit_, path_;
     bool canUndo_ = false, canRedo_ = false;
     std::uint64_t version_ = 0, savedVersion_ = 0;

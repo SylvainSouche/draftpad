@@ -815,6 +815,12 @@
     "status": "proposed",
     "type": "req"
   },
+  "delete-key-interim": {
+    "active": true,
+    "id": "0f87-6b19-b089-e310",
+    "status": "proposed",
+    "type": "ai"
+  },
   "delete-reassign": {
     "active": true,
     "id": "0687-6b17-c9dd-6e0d",
@@ -1374,8 +1380,14 @@
     "type": "req"
   },
   "gui-slice1-gaps": {
-    "active": true,
+    "active": false,
     "id": "0f87-6b19-a99c-3c63",
+    "status": "superseded",
+    "type": "obs"
+  },
+  "gui-slice2-gaps": {
+    "active": true,
+    "id": "0f87-6b19-b08f-d474",
     "status": "recorded",
     "type": "obs"
   },
@@ -1703,6 +1715,12 @@
     "status": "verified",
     "type": "impl"
   },
+  "impl-gui-selection": {
+    "active": true,
+    "id": "0f87-6b19-b088-ecd0",
+    "status": "verified",
+    "type": "impl"
+  },
   "impl-gui-shell": {
     "active": true,
     "id": "0f87-6b19-a995-59a9",
@@ -1724,6 +1742,12 @@
   "impl-ids": {
     "active": true,
     "id": "0f87-6b19-6599-2274",
+    "status": "verified",
+    "type": "impl"
+  },
+  "impl-input-candidates": {
+    "active": true,
+    "id": "0f87-6b19-b088-7850",
     "status": "verified",
     "type": "impl"
   },
@@ -2206,6 +2230,12 @@
     "id": "0687-6b17-c156-3108",
     "status": "proposed",
     "type": "req"
+  },
+  "mode-switching-by-candidates": {
+    "active": true,
+    "id": "0f87-6b19-b089-d749",
+    "status": "proposed",
+    "type": "ai"
   },
   "model-unit": {
     "active": true,
@@ -3062,6 +3092,12 @@
   "test-gui-selftest": {
     "active": true,
     "id": "0f87-6b19-a995-5566",
+    "status": "passing",
+    "type": "test"
+  },
+  "test-input-candidates": {
+    "active": true,
+    "id": "0f87-6b19-b088-a0e8",
     "status": "passing",
     "type": "test"
   },

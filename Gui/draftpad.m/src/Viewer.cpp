@@ -21,6 +21,8 @@ const QColor kConstruction(0x80, 0x80, 0x80);
 const QColor kGuide(0x7a, 0x9c, 0xc0);
 const QColor kOrigin(0xd0, 0x20, 0x20);
 const QColor kSnap(0x1e, 0x6f, 0xd9); // snaps are blue
+const QColor kPreselect(0x1e, 0x6f, 0xd9);
+const QColor kSelected(0xe0, 0x7b, 0x10);
 constexpr double kPick = 8;           // pixels
 
 double distance(QPointF a, QPointF b)
@@ -32,13 +34,16 @@ double distance(QPointF a, QPointF b)
 
 Viewer::Viewer(Core &core, QWidget *parent) : QWidget(parent), core_(core)
 {
+    under_ = core_.under({0, 0}, 0);
     setMouseTracking(true);
     setFocusPolicy(Qt::StrongFocus);
     setMinimumSize(300, 200);
     connect(&core_, &Core::changed, this, [this] {
-        hover_ = targetAt(mouse_);
+        look(mouse_);
         update();
     });
+    connect(&core_, &Core::selectionChanged, this,
+            qOverload<>(&QWidget::update));
 }
 
 QPointF Viewer::toWorld(QPointF s) const
@@ -72,7 +77,7 @@ void Viewer::setView(const ViewState &v, bool record)
         recordView();
     view_ = v;
     view_.scale = std::clamp(view_.scale, 1e-6, 1e7);
-    hover_ = targetAt(mouse_);
+    look(mouse_);
     update();
     emit viewChanged();
 }
@@ -111,7 +116,7 @@ void Viewer::zoomAt(QPointF s, double factor, bool record)
     setView(v, record);
 }
 
-void Viewer::reframe()
+bool Viewer::fit(const std::vector<const Shape *> &shapes)
 {
     double x0 = 1e300, y0 = 1e300, x1 = -1e300, y1 = -1e300;
     auto add = [&](QPointF p) {
@@ -120,33 +125,54 @@ void Viewer::reframe()
         x1 = std::max(x1, p.x());
         y1 = std::max(y1, p.y());
     };
-    for (const Shape &s : core_.shapes()) {
-        if (!s.active)
-            continue;
-        switch (s.kind) {
+    for (const Shape *s : shapes) {
+        switch (s->kind) {
         case Shape::Kind::Point:
-            add(s.a);
+            add(s->a);
             break;
         case Shape::Kind::Line:
-            add(s.a);
-            add(s.b);
+            add(s->a);
+            add(s->b);
             break;
         case Shape::Kind::Circle:
         case Shape::Kind::Arc:
-            add(s.a - QPointF(s.radius, s.radius));
-            add(s.a + QPointF(s.radius, s.radius));
+            add(s->a - QPointF(s->radius, s->radius));
+            add(s->a + QPointF(s->radius, s->radius));
             break;
         default:
             break;
         }
     }
+    if (x0 > x1)
+        return false;
     ViewState v;
-    if (x0 <= x1) {
-        double w = std::max(x1 - x0, 1e-3), h = std::max(y1 - y0, 1e-3);
-        v.center = {(x0 + x1) / 2, (y0 + y1) / 2};
-        v.scale = 0.85 * std::min(width() / w, height() / h);
-    }
+    double w = std::max(x1 - x0, 1e-3), h = std::max(y1 - y0, 1e-3);
+    v.center = {(x0 + x1) / 2, (y0 + y1) / 2};
+    v.scale = 0.85 * std::min(width() / w, height() / h);
+    // A lone point is shown at the current zoom.
+    if (x1 - x0 < 1e-9 && y1 - y0 < 1e-9)
+        v.scale = view_.scale;
     setView(v);
+    return true;
+}
+
+void Viewer::reframe()
+{
+    std::vector<const Shape *> all;
+    for (const Shape &s : core_.shapes())
+        if (s.active)
+            all.push_back(&s);
+    if (!fit(all))
+        setView(ViewState{});
+}
+
+void Viewer::zoomOnSelection()
+{
+    std::vector<const Shape *> chosen;
+    for (const std::string &id : core_.selection())
+        if (const Shape *s = core_.shape(id); s && s->active)
+            chosen.push_back(s);
+    fit(chosen);
 }
 
 QString Viewer::scaleText() const
@@ -172,9 +198,36 @@ void Viewer::setTool(Tool tool, bool persistent)
     inputs_.clear();
     preview_.reset();
     setCursor(tool == Tool::Select ? Qt::ArrowCursor : Qt::CrossCursor);
+    if (tool != Tool::Select)
+        consumeSelection();
     updatePrompt();
     update();
     emit toolChanged();
+}
+
+// @impl 0f87-6b19-b088-ecd0
+void Viewer::consumeSelection()
+{
+    // The selected points are the command's first inputs, in the order
+    // they were selected; the selection is then used up.
+    std::vector<Input> points;
+    for (const std::string &id : core_.selection())
+        if (const Shape *s = core_.shape(id);
+            s && s->kind == Shape::Kind::Point)
+            points.push_back({s->a, id, Candidate::Kind::Point});
+    if (points.empty() || tool_ == Tool::Point)
+        return;
+    core_.setSelection({});
+    std::size_t want = tool_ == Tool::Line ? 2 : 1;
+    if (points.size() > want)
+        points.resize(want);
+    inputs_ = points;
+    if (tool_ == Tool::Line && inputs_.size() == 2) {
+        core_.run("feature.create",
+                  {{"type", "line"},
+                   {"refs", {inputs_[0].value, inputs_[1].value}}});
+        finish();
+    }
 }
 
 void Viewer::updatePrompt()
@@ -201,26 +254,21 @@ void Viewer::updatePrompt()
     emit prompt(what);
 }
 
-std::optional<PointTarget> Viewer::targetAt(QPointF s) const
+// @impl 0f87-6b19-b088-ecd0
+void Viewer::look(QPointF screen)
 {
-    std::optional<PointTarget> best;
-    double bestD = kPick;
-    for (const PointTarget &t : core_.pointTargets()) {
-        double d = distance(toScreen(t.at), s);
-        if (d <= bestD) {
-            bestD = d;
-            best = t;
-        }
-    }
-    return best;
+    under_ = core_.under(toWorld(screen), kPick / view_.scale);
 }
 
-// @impl 0f87-6b19-a995-dd7a
+// @impl INPUT
 Viewer::Input Viewer::inputAt(QPointF s, bool quantize)
 {
-    if (auto t = targetAt(s))
-        return {t->at, t->input};
-    QPointF w = toWorld(s);
+    look(s);
+    // By default, the candidate with the fewest degrees of freedom.
+    const Candidate &c = under_.candidates.front();
+    if (c.kind != Candidate::Kind::Free)
+        return {c.at, c.input, c.kind, c.anchors};
+    QPointF w = c.at;
     if (quantize) {
         // The core decides where a quantized input lands.
         json p = {{"at", {w.x(), w.y()}}};
@@ -232,20 +280,43 @@ Viewer::Input Viewer::inputAt(QPointF s, bool quantize)
     return {w, json::array({w.x(), w.y()})};
 }
 
-void Viewer::click(QPointF s, bool quantize)
+void Viewer::select(QPointF screen, bool toggle)
 {
-    Input in = inputAt(s, quantize);
+    look(screen);
+    std::vector<std::string> sel = toggle ? core_.selection()
+                                          : std::vector<std::string>{};
+    if (!under_.features.empty()) {
+        const std::string &id = under_.features.front();
+        auto it = std::find(sel.begin(), sel.end(), id);
+        if (it != sel.end())
+            sel.erase(it);
+        else
+            sel.push_back(id);
+    }
+    core_.setSelection(sel);
+}
+
+void Viewer::click(QPointF s, Qt::KeyboardModifiers mods)
+{
+    if (tool_ == Tool::Select) {
+        select(s, mods & (Qt::ShiftModifier | Qt::ControlModifier));
+        return;
+    }
+    Input in = inputAt(s, mods & Qt::ShiftModifier);
     std::optional<json> made;
     switch (tool_) {
     case Tool::Select:
         return;
     case Tool::Point:
-        if (!in.value.is_array()) {
+        // A named point where the candidate is, anchored as it says.
+        if (in.kind == Candidate::Kind::Point) {
             emit prompt(tr("A point is already there"));
             return;
         }
         made = core_.run("feature.create",
-                         {{"type", "point"}, {"params", in.value}});
+                         {{"type", "point"},
+                          {"params", {in.at.x(), in.at.y()}},
+                          {"anchors", in.anchors}});
         break;
     case Tool::Line:
         if (inputs_.empty()) {
@@ -339,15 +410,22 @@ void Viewer::mouseMoveEvent(QMouseEvent *e)
         return;
     }
     emit moved(toWorld(mouse_));
-    hover_ = targetAt(mouse_);
-    if (hover_)
-        emit hovered(hover_->label.isEmpty() ? tr("point") : hover_->label);
+    if (tool_ != Tool::Select)
+        preview_ = inputAt(mouse_, shift_); // looks too
     else
-        emit hovered(QString());
-    if (tool_ != Tool::Select && !inputs_.empty())
-        preview_ = inputAt(mouse_, shift_);
-    else
-        preview_.reset();
+        look(mouse_);
+    // The status bar names what a click would take.
+    QString what;
+    if (tool_ == Tool::Select) {
+        if (!under_.features.empty())
+            if (const Shape *s = core_.shape(under_.features.front()))
+                what = s->name.isEmpty() ? s->type : s->name;
+    } else if (under_.candidates.front().kind != Candidate::Kind::Free) {
+        const Candidate &c = under_.candidates.front();
+        static const char *kinds[] = {"", "", "intersection ", "on ", ""};
+        what = kinds[int(c.kind)] + c.label;
+    }
+    emit hovered(what);
     update();
 }
 
@@ -368,7 +446,7 @@ void Viewer::mouseReleaseEvent(QMouseEvent *e)
         return;
     }
     if (g == Gesture::Click && e->button() == Qt::LeftButton)
-        click(e->position(), e->modifiers() & Qt::ShiftModifier);
+        click(e->position(), e->modifiers());
 }
 
 void Viewer::wheelEvent(QWheelEvent *e)
@@ -391,7 +469,7 @@ void Viewer::keyPressEvent(QKeyEvent *e)
         setCursor(Qt::OpenHandCursor);
     } else if (e->key() == Qt::Key_Shift) {
         shift_ = true;
-        if (!inputs_.empty())
+        if (tool_ != Tool::Select)
             preview_ = inputAt(mouse_, true);
         update();
     } else {
@@ -406,7 +484,7 @@ void Viewer::keyReleaseEvent(QKeyEvent *e)
         setCursor(tool_ == Tool::Select ? Qt::ArrowCursor : Qt::CrossCursor);
     } else if (e->key() == Qt::Key_Shift) {
         shift_ = false;
-        if (!inputs_.empty())
+        if (tool_ != Tool::Select)
             preview_ = inputAt(mouse_, false);
         update();
     } else {
@@ -444,9 +522,10 @@ void Viewer::drawGrid(QPainter &p)
     }
 }
 
-void Viewer::drawShape(QPainter &p, const Shape &s)
+void Viewer::drawShape(QPainter &p, const Shape &s, const QColor &color,
+                       double thick)
 {
-    QPen pen(s.construction ? kConstruction : kGeometry, 1.5);
+    QPen pen(color, thick);
     if (s.construction)
         pen.setStyle(Qt::DashLine);
     p.setPen(pen);
@@ -456,10 +535,10 @@ void Viewer::drawShape(QPainter &p, const Shape &s)
         QPointF c = toScreen(s.a);
         if (s.anonymous) {
             p.setPen(Qt::NoPen);
-            p.setBrush(s.construction ? kConstruction : kGeometry);
-            p.drawEllipse(c, 2, 2);
+            p.setBrush(color);
+            p.drawEllipse(c, thick + 0.5, thick + 0.5);
         } else {
-            p.setPen(QPen(pen.color(), 1.5));
+            p.setPen(QPen(color, thick));
             p.drawLine(c + QPointF(-4, -4), c + QPointF(4, 4));
             p.drawLine(c + QPointF(-4, 4), c + QPointF(4, -4));
             p.drawText(c + QPointF(6, -6), s.name);
@@ -499,7 +578,7 @@ void Viewer::drawShape(QPainter &p, const Shape &s)
         break;
     }
     case Shape::Kind::Guide: {
-        p.setPen(QPen(kGuide, 1, Qt::DashLine));
+        p.setPen(QPen(color, thick - 0.5, Qt::DashLine));
         if (s.vertical) {
             double x = toScreen({s.position, 0}).x();
             p.drawLine(QPointF(x, 0), QPointF(x, height()));
@@ -542,8 +621,26 @@ void Viewer::paintEvent(QPaintEvent *)
             int want = s.kind == Shape::Kind::Guide   ? 0
                        : s.kind == Shape::Kind::Point ? 2
                                                       : 1;
-            if (want == pass)
-                drawShape(p, s);
+            if (want != pass)
+                continue;
+            // @impl 0f87-6b19-b088-ecd0
+            // Selected in orange; what a click would take, in blue.
+            bool chosen = core_.selected(s.id);
+            bool pre = tool_ == Tool::Select && !under_.features.empty() &&
+                       under_.features.front() == s.id;
+            if (tool_ != Tool::Select &&
+                under_.candidates.front().kind == Candidate::Kind::On &&
+                !under_.features.empty() && under_.features.front() == s.id)
+                pre = true;
+            QColor color = s.kind == Shape::Kind::Guide ? kGuide
+                           : s.construction             ? kConstruction
+                                                        : kGeometry;
+            double width = 1.5;
+            if (chosen || pre) {
+                color = pre ? kPreselect : kSelected;
+                width = 2.5;
+            }
+            drawShape(p, s, color, width);
         }
 
     // The command's preview and the snap, in blue.
@@ -558,9 +655,23 @@ void Viewer::paintEvent(QPaintEvent *)
             p.drawEllipse(a, r, r);
         }
     }
-    if (hover_ && tool_ != Tool::Select) {
+    // The snap: a square on a point or vertex, a cross on a crossing,
+    // a ring on a curve.
+    if (tool_ != Tool::Select && preview_ &&
+        preview_->kind != Candidate::Kind::Free) {
         p.setPen(QPen(kSnap, 1.5));
-        QPointF c = toScreen(hover_->at);
-        p.drawRect(QRectF(c.x() - 5, c.y() - 5, 10, 10));
+        p.setBrush(Qt::NoBrush);
+        QPointF c = toScreen(preview_->at);
+        switch (preview_->kind) {
+        case Candidate::Kind::Intersection:
+            p.drawLine(c + QPointF(-6, -6), c + QPointF(6, 6));
+            p.drawLine(c + QPointF(-6, 6), c + QPointF(6, -6));
+            break;
+        case Candidate::Kind::On:
+            p.drawEllipse(c, 4, 4);
+            break;
+        default:
+            p.drawRect(QRectF(c.x() - 5, c.y() - 5, 10, 10));
+        }
     }
 }

@@ -38,6 +38,11 @@ private:
     void buildMenus();
     void refresh();
     void showParams();
+    /// A parameter edited in the parameter editor.
+    void paramEdited(class QTableWidgetItem *item);
+    /// Deletes the selection, asking about what depends on it.
+    void deleteSelection();
+    void syncTreeSelection();
     void updateStatus();
     /// Whether the user lets unsaved changes go (saving them if asked).
     bool letGo();
@@ -50,4 +55,7 @@ private:
     std::map<Viewer::Tool, QAction *> tools_;
     QAction *undo_ = nullptr, *redo_ = nullptr, *save_ = nullptr;
     QAction *undoView_ = nullptr, *redoView_ = nullptr;
+    QAction *cut_ = nullptr, *copy_ = nullptr, *paste_ = nullptr;
+    QAction *delete_ = nullptr, *zoomSel_ = nullptr;
+    bool syncing_ = false; ///< tree or editor being filled by code
 };

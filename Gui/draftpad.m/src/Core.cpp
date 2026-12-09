@@ -5,7 +5,9 @@
 #include <dp/Registry.h>
 #include <dp/Session.h>
 
+#include <algorithm>
 #include <cmath>
+#include <map>
 
 using json = nlohmann::json;
 
@@ -94,11 +96,16 @@ int Core::loadPlugins(const QString &dir)
 std::optional<json> Core::run(const std::string &command, const json &params)
 {
     std::optional<json> result;
+    errorCode_.clear();
+    errorData_ = nullptr;
     try {
         result = session_->execute(command, params);
     } catch (const dp::Error &e) {
+        errorCode_ = e.code();
+        errorData_ = e.data();
         emit failed(QString::fromStdString(e.what()));
     } catch (const std::exception &e) {
+        errorCode_ = "error";
         emit failed(QString::fromStdString(e.what()));
     }
     bool document = command.rfind("document.", 0) == 0;
@@ -114,6 +121,7 @@ std::optional<json> Core::run(const std::string &command, const json &params)
 
 void Core::refresh()
 {
+    std::vector<std::string> before = selection_;
     version_ = session_->version();
     shapes_.clear();
     try {
@@ -127,6 +135,12 @@ void Core::refresh()
     } catch (const dp::Error &e) {
         emit failed(QString::fromStdString(e.what()));
     }
+    // What is gone leaves the selection.
+    std::erase_if(selection_, [this](const std::string &id) {
+        return !shape(id);
+    });
+    if (selection_ != before)
+        emit selectionChanged();
 }
 
 const Shape *Core::shape(const std::string &id) const
@@ -139,32 +153,59 @@ const Shape *Core::shape(const std::string &id) const
 
 bool Core::modified() const { return version_ != savedVersion_; }
 
-std::vector<PointTarget> Core::pointTargets() const
+// @impl 0f87-6b19-b088-ecd0
+void Core::setSelection(std::vector<std::string> ids)
 {
-    std::vector<PointTarget> v;
-    for (const Shape &s : shapes_) {
-        if (!s.active)
-            continue;
-        if (s.kind == Shape::Kind::Point) {
-            v.push_back({s.a, s.id, s.name});
-            continue;
-        }
-        // Vertices of other features; those that are points already
-        // (a line's ends) are found as points.
-        for (const auto &[name, p] :
-             s.data.value("vertices", json::object()).items()) {
-            QPointF at = pointOf(p);
-            bool isPoint = false;
-            for (const Shape &o : shapes_)
-                if (o.kind == Shape::Kind::Point && o.active &&
-                    std::hypot(o.a.x() - at.x(), o.a.y() - at.y()) < 1e-9)
-                    isPoint = true;
-            if (!isPoint)
-                v.push_back({at, {{"feature", s.id}, {"vertex", name}},
-                             QString::fromStdString(name) + "(" +
-                                 (s.name.isEmpty() ? s.type : s.name) +
-                                 ")"});
-        }
+    std::vector<std::string> kept;
+    for (std::string &id : ids)
+        if (shape(id) &&
+            std::find(kept.begin(), kept.end(), id) == kept.end())
+            kept.push_back(std::move(id));
+    if (kept == selection_)
+        return;
+    selection_ = std::move(kept);
+    emit selectionChanged();
+}
+
+bool Core::selected(const std::string &id) const
+{
+    return std::find(selection_.begin(), selection_.end(), id) !=
+           selection_.end();
+}
+
+Under Core::under(QPointF at, double tolerance)
+{
+    Under u;
+    json r = {{"candidates", json::array()}, {"features", json::array()}};
+    try {
+        r = session_->execute("input.candidates",
+                              {{"at", {at.x(), at.y()}},
+                               {"tolerance", tolerance}});
+    } catch (const dp::Error &) {
     }
-    return v;
+    static const std::map<std::string, Candidate::Kind> kinds = {
+        {"point", Candidate::Kind::Point},
+        {"vertex", Candidate::Kind::Vertex},
+        {"intersection", Candidate::Kind::Intersection},
+        {"on", Candidate::Kind::On},
+        {"free", Candidate::Kind::Free}};
+    for (const json &c : r["candidates"]) {
+        Candidate k;
+        k.kind = kinds.at(c["kind"].get<std::string>());
+        k.dof = c["dof"];
+        k.at = pointOf(c["at"]);
+        k.input = c["input"];
+        k.anchors = c.value("anchors", json::array());
+        k.label = QString::fromStdString(c.value("label", ""));
+        u.candidates.push_back(std::move(k));
+    }
+    for (const json &f : r["features"])
+        u.features.push_back(f["id"].get<std::string>());
+    if (u.candidates.empty()) { // never without the free point
+        Candidate free;
+        free.at = at;
+        free.input = json::array({at.x(), at.y()});
+        u.candidates.push_back(free);
+    }
+    return u;
 }

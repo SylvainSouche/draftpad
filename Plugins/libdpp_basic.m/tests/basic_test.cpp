@@ -917,6 +917,66 @@ ATF_TEST_CASE_BODY(delete_cutter_reassign)
                    "unknown-feature");
 }
 
+// uc-candidate-selection: at a click, the candidate with the fewest
+// degrees of freedom is taken.
+ATF_TEST_CASE_WITHOUT_HEAD(input_candidates);
+ATF_TEST_CASE_BODY(input_candidates)
+{
+    Fixture fx;
+    // Their middles are off the crossing.
+    segment(fx, "H", "H1", {-10, 0}, "H2", {14, 0});
+    segment(fx, "V", "V1", {0, -10}, "V2", {0, 6});
+    auto at = [&](double x, double y) {
+        return fx.run("input.candidates",
+                      {{"at", {x, y}}, {"tolerance", 0.5}});
+    };
+    json r = at(0.2, 0.1);
+    ATF_REQUIRE_EQ(r["candidates"][0]["kind"], "intersection");
+    ATF_REQUIRE_EQ(r["candidates"][0]["dof"], 0);
+    ATF_REQUIRE(near(r["candidates"][0]["at"][0], 0));
+    ATF_REQUIRE_EQ(r["features"].size(), 2u);
+    ATF_REQUIRE_EQ(r["candidates"].back()["kind"], "free");
+    // A line from the crossing: the next click there finds its point.
+    json l = fx.create({{"type", "line"},
+                        {"refs", {r["candidates"][0]["input"], {5, 5}}}});
+    r = at(0.1, -0.2);
+    ATF_REQUIRE_EQ(r["candidates"][0]["kind"], "point");
+    ATF_REQUIRE(r["candidates"][0]["input"] == l["refs"][0]);
+    // On a line, away from anything else: a point on it, 1 dof.
+    r = at(8, 0.3);
+    ATF_REQUIRE_EQ(r["candidates"][0]["kind"], "on");
+    ATF_REQUIRE_EQ(r["candidates"][0]["dof"], 1);
+    ATF_REQUIRE(near(r["candidates"][0]["at"][1], 0));
+    ATF_REQUIRE(r["features"][0]["id"] ==
+                fx.run("feature.get", {{"id", "H"}})["id"]);
+    // Nothing there: free.
+    r = at(30, 30);
+    ATF_REQUIRE_EQ(r["candidates"].size(), 1u);
+    ATF_REQUIRE(r["features"].empty());
+    // An arc counts only along its sweep; its center is a vertex.
+    fx.create({{"type", "arc"}, {"name", "A"},
+               {"params", {50, 0, 10, 0, 90}}});
+    ATF_REQUIRE_EQ(at(50, -10)["candidates"].size(), 1u);
+    ATF_REQUIRE_EQ(at(50, 10.2)["candidates"][0]["kind"], "vertex");
+    ATF_REQUIRE_EQ(at(50.1, 0)["candidates"][0]["kind"], "vertex");
+    json c = at(50 + 10 * std::cos(M_PI / 6), 10 * std::sin(M_PI / 6) + 0.2);
+    ATF_REQUIRE_EQ(c["candidates"][0]["kind"], "on");
+    // A named point anchored where the candidate says stays on the arc.
+    json p = fx.create({{"type", "point"},
+                        {"params", c["candidates"][0]["at"]},
+                        {"anchors", c["candidates"][0]["anchors"]}});
+    fx.run("feature.set", {{"id", "A"}, {"params", {{"r", 12}}}});
+    json pp = fx.run("feature.get", {{"id", p["id"]}});
+    Vec2 q{pp["params"][0].get<double>() - 50, pp["params"][1]};
+    ATF_REQUIRE(near(q.norm(), 12));
+    // The second point of an infinite line is no extremity.
+    fx.create({{"type", "line"}, {"name", "I"},
+               {"refs", {{100, 0}, {110, 0}}},
+               {"props", {{"infinite", true}}}});
+    ATF_REQUIRE_EQ(at(110, 0.1)["candidates"][0]["kind"], "on");
+    ATF_REQUIRE_EQ(at(100, 0.1)["candidates"][0]["kind"], "point");
+}
+
 // macro-replays-unnamed-refs: what a macro made, it refers to through
 // results, so it replays on another drawing.
 ATF_TEST_CASE_WITHOUT_HEAD(macro_unnamed_features);
@@ -1037,5 +1097,6 @@ ATF_INIT_TEST_CASES(tcs)
     ATF_ADD_TEST_CASE(tcs, delete_cutter_reassign);
     ATF_ADD_TEST_CASE(tcs, cut_arcs);
     ATF_ADD_TEST_CASE(tcs, macro_unnamed_features);
+    ATF_ADD_TEST_CASE(tcs, input_candidates);
     ATF_ADD_TEST_CASE(tcs, uc_split_distance_vertical);
 }
