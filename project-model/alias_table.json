@@ -1146,8 +1146,14 @@
     "type": "ai"
   },
   "gui-lease-local-user": {
-    "active": true,
+    "active": false,
     "id": "0f87-6b19-3ef0-5a2f",
+    "status": "superseded",
+    "type": "obs"
+  },
+  "gui-lease-local-user-v2": {
+    "active": true,
+    "id": "0f87-6b19-3f9e-80da",
     "status": "recorded",
     "type": "obs"
   },
@@ -1373,6 +1379,12 @@
     "status": "proposed",
     "type": "nreq"
   },
+  "inspect-under-model-lease": {
+    "active": true,
+    "id": "0f87-6b19-3f9d-45b0",
+    "status": "proposed",
+    "type": "req"
+  },
   "interactive-flows-api": {
     "active": true,
     "id": "0f87-6b19-3443-ebd7",
@@ -1493,9 +1505,21 @@
     "status": "recorded",
     "type": "dec"
   },
-  "lease-scope": {
+  "lease-kinds-v2-dec": {
     "active": true,
+    "id": "0f87-6b19-3f9d-d18f",
+    "status": "recorded",
+    "type": "dec"
+  },
+  "lease-scope": {
+    "active": false,
     "id": "0f87-6b19-3ef0-f9df",
+    "status": "superseded",
+    "type": "req"
+  },
+  "lease-scope-v2": {
+    "active": true,
+    "id": "0f87-6b19-3f9d-f766",
     "status": "proposed",
     "type": "req"
   },
@@ -2267,6 +2291,12 @@
     "status": "recorded",
     "type": "dec"
   },
+  "test-script-full-lease": {
+    "active": true,
+    "id": "0f87-6b19-3f9d-f455",
+    "status": "proposed",
+    "type": "req"
+  },
   "tree-creation-order": {
     "active": true,
     "id": "0687-6b17-c157-e43b",
@@ -2318,6 +2348,12 @@
   "uc-guides-intersection-follow": {
     "active": true,
     "id": "0687-6b17-c15f-68b7",
+    "status": "proposed",
+    "type": "uc"
+  },
+  "uc-script-on-open-drawing": {
+    "active": true,
+    "id": "0f87-6b19-3f9d-dad5",
     "status": "proposed",
     "type": "uc"
   },
