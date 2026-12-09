@@ -1133,6 +1133,18 @@
     "status": "proposed",
     "type": "req"
   },
+  "polyline-arcs-circular": {
+    "active": true,
+    "id": "0f87-6b19-2319-6037",
+    "status": "proposed",
+    "type": "req"
+  },
+  "polyline-arcs-circular-dec": {
+    "active": true,
+    "id": "0f87-6b19-2319-5b5d",
+    "status": "recorded",
+    "type": "dec"
+  },
   "polyline-as-group": {
     "active": false,
     "id": "0f87-6b19-2239-d297",
@@ -1245,6 +1257,12 @@
     "active": true,
     "id": "0687-6b16-cc5f-fb35",
     "status": "proposed",
+    "type": "req"
+  },
+  "prim-ellipse-spline": {
+    "active": true,
+    "id": "0f87-6b19-2319-7bec",
+    "status": "deferred",
     "type": "req"
   },
   "prim-line": {
