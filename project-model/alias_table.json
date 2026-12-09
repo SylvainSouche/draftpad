@@ -1133,6 +1133,18 @@
     "status": "proposed",
     "type": "req"
   },
+  "polyline-as-group": {
+    "active": true,
+    "id": "0f87-6b19-2239-d297",
+    "status": "open",
+    "type": "cand"
+  },
+  "polyline-as-segments": {
+    "active": true,
+    "id": "0f87-6b19-2239-37b9",
+    "status": "open",
+    "type": "cand"
+  },
   "polyline-drag-arc": {
     "active": true,
     "id": "0f87-6b19-1d7e-b304",
@@ -1162,6 +1174,18 @@
     "id": "0f87-6b19-1d7e-9132",
     "status": "proposed",
     "type": "req"
+  },
+  "polyline-segments-recommended": {
+    "active": true,
+    "id": "0f87-6b19-2239-7d3a",
+    "status": "proposed",
+    "type": "ai"
+  },
+  "polyline-structure-open": {
+    "active": true,
+    "id": "0f87-6b19-2239-8dc7",
+    "status": "recorded",
+    "type": "obs"
   },
   "polyline-tangent-chain": {
     "active": true,
