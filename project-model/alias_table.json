@@ -191,6 +191,12 @@
     "status": "proposed",
     "type": "req"
   },
+  "api-fully-documented": {
+    "active": true,
+    "id": "0f87-6b19-41c4-b682",
+    "status": "proposed",
+    "type": "req"
+  },
   "api-vertex-addressing": {
     "active": true,
     "id": "0f87-6b19-3443-109f",
@@ -455,11 +461,29 @@
     "status": "proposed",
     "type": "req"
   },
+  "clear-code-column-limit": {
+    "active": true,
+    "id": "0f87-6b19-41c4-baaa",
+    "status": "proposed",
+    "type": "req"
+  },
   "client-server": {
     "active": true,
     "id": "0f87-6b19-3443-907c",
     "status": "proposed",
     "type": "req"
+  },
+  "code-style-and-structure": {
+    "active": true,
+    "id": "0f87-6b19-41c4-98ce",
+    "status": "recorded",
+    "type": "dec"
+  },
+  "column-limit-value": {
+    "active": true,
+    "id": "0f87-6b19-41c4-09d7",
+    "status": "recorded",
+    "type": "obs"
   },
   "command-consumes-selection": {
     "active": true,
@@ -818,6 +842,12 @@
   "drag-sensitivity": {
     "active": true,
     "id": "0f87-6b19-1e09-52ef",
+    "status": "proposed",
+    "type": "req"
+  },
+  "drop-in-plugins": {
+    "active": true,
+    "id": "0f87-6b19-41c4-a4db",
     "status": "proposed",
     "type": "req"
   },
@@ -1733,6 +1763,18 @@
     "status": "proposed",
     "type": "req"
   },
+  "mvc-or-mvvm": {
+    "active": true,
+    "id": "0f87-6b19-41c4-8818",
+    "status": "proposed",
+    "type": "req"
+  },
+  "naming-convention": {
+    "active": true,
+    "id": "0f87-6b19-41c4-5de7",
+    "status": "proposed",
+    "type": "req"
+  },
   "native-format-json": {
     "active": true,
     "id": "0f87-6b19-2dc1-24b8",
@@ -1888,6 +1930,18 @@
     "id": "0f87-6b19-2f8d-11f9",
     "status": "recorded",
     "type": "dec"
+  },
+  "plugin-api-versioned": {
+    "active": true,
+    "id": "0f87-6b19-41c4-7ec2",
+    "status": "proposed",
+    "type": "req"
+  },
+  "plugin-scope-open": {
+    "active": true,
+    "id": "0f87-6b19-41c4-7723",
+    "status": "recorded",
+    "type": "obs"
   },
   "point-anchored-to-guide": {
     "active": true,
@@ -2378,6 +2432,12 @@
   "test-script-full-lease": {
     "active": true,
     "id": "0f87-6b19-3f9d-f455",
+    "status": "proposed",
+    "type": "req"
+  },
+  "three-frameworks": {
+    "active": true,
+    "id": "0f87-6b19-41c4-4407",
     "status": "proposed",
     "type": "req"
   },
