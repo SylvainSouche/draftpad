@@ -542,9 +542,55 @@ ATF_TEST_CASE_BODY(cut_circle_gives_arcs)
                          {"props", {{"value", 5}}}});
     ATF_REQUIRE(rq["solve"]["converged"]); // the center was released
     ATF_REQUIRE(near((fx.at("T") - fx.at("O")).norm(), 5));
+    // An arc of the cut circle splits again; its ends stay shared.
+    json k1 = fx.run("feature.get", {{"id", "K.1"}});
+    r = fx.run("geometry.split", {{"id", "K.1"}, {"at", {{0, 8}}}});
+    ATF_REQUIRE_EQ(r["parts"].size(), 2u);
+    json p1 = fx.run("feature.get", {{"id", "K.1.1"}});
+    json p2 = fx.run("feature.get", {{"id", "K.1.2"}});
+    ATF_REQUIRE(p1["refs"][2] == k1["refs"][2]);
+    ATF_REQUIRE(p1["refs"][3] == p2["refs"][2]);
+    ATF_REQUIRE(p2["refs"][3] == k1["refs"][3]);
+    ATF_REQUIRE(near(p1["vertices"]["end"][0], 0) &&
+                near(p1["vertices"]["end"][1], 3));
+}
+
+ATF_TEST_CASE_WITHOUT_HEAD(cut_arcs);
+ATF_TEST_CASE_BODY(cut_arcs)
+{
+    Fixture fx;
+    // An arc of its own: center, radius, angles.
+    fx.create({{"type", "arc"}, {"name", "R"},
+               {"params", {0, 0, 10, 0, 180}}});
+    segment(fx, "V", "V1", {5, -20}, "V2", {5, 20});
+    json r = fx.run("geometry.cut", {{"id", "R"}, {"cutter", "V"}});
+    ATF_REQUIRE_EQ(r["parts"].size(), 2u); // one crossing within it
+    json a = fx.run("feature.get", {{"id", "R.1"}});
+    json b = fx.run("feature.get", {{"id", "R.2"}});
+    ATF_REQUIRE(near(a["vertices"]["start"][0], 10));
+    ATF_REQUIRE(near(a["vertices"]["end"][0], 5));
+    ATF_REQUIRE(a["refs"][3] == b["refs"][2]);
+    ATF_REQUIRE(near(b["vertices"]["end"][0], -10));
+    ATF_REQUIRE(fx.run("solver.solve")["converged"]);
+    // The cut follows the cutter.
+    fx.run("feature.set", {{"id", "V1"}, {"params", {-5, -20}}});
+    fx.run("feature.set", {{"id", "V2"}, {"params", {-5, 20}}});
+    a = fx.run("feature.get", {{"id", "R.1"}});
+    ATF_REQUIRE(near(a["vertices"]["end"][0], -5));
+    // Relimit keeps the part nearest the pick.
+    fx.create({{"type", "arc"}, {"name", "S"},
+               {"params", {50, 0, 10, 0, 90}}});
+    r = fx.run("geometry.relimit",
+               {{"id", "S"}, {"at", {{50, 20}, {60, 10}}},
+                {"keep", {58, 9}}});
+    ATF_REQUIRE_EQ(r["parts"].size(), 1u);
+    json kept = fx.run("feature.get", {{"id", r["parts"][0]["id"]}});
+    ATF_REQUIRE(near(kept["vertices"]["start"][0], 50 + 10 * std::sqrt(0.5)));
+    ATF_REQUIRE(near(kept["vertices"]["end"][0], 50));
+    // A cut outside the arc is none.
     ATF_REQUIRE_EQ(errorCode(fx, "geometry.split",
-                             {{"id", "K.1"}, {"at", {{0, 8}}}}),
-                   "unsupported");
+                             {{"id", "S"}, {"at", {{50, -10}}}}),
+                   "no-intersection");
 }
 
 ATF_TEST_CASE_WITHOUT_HEAD(symmetry_feature);
@@ -954,5 +1000,6 @@ ATF_INIT_TEST_CASES(tcs)
     ATF_ADD_TEST_CASE(tcs, fixed_feature);
     ATF_ADD_TEST_CASE(tcs, delete_reassign_and_cascade);
     ATF_ADD_TEST_CASE(tcs, delete_cutter_reassign);
+    ATF_ADD_TEST_CASE(tcs, cut_arcs);
     ATF_ADD_TEST_CASE(tcs, uc_split_distance_vertical);
 }

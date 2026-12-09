@@ -1619,6 +1619,12 @@
     "status": "verified",
     "type": "impl"
   },
+  "impl-cut-arcs": {
+    "active": true,
+    "id": "0f87-6b19-a22d-28df",
+    "status": "verified",
+    "type": "impl"
+  },
   "impl-cut-ops": {
     "active": true,
     "id": "0f87-6b19-72c5-40cd",

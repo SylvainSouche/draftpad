@@ -173,9 +173,6 @@ std::vector<Location> locate(const Document &doc, const CutRequest &rq)
         });
     } else if (shape == Shape::Circle) {
         Circle c = ev.circle(src);
-        if (c.arc)
-            throw Error("unsupported", "cutting an arc is not supported "
-                                       "yet");
         auto onCircle = [&](Vec2 p, std::vector<Ref> anchors,
                             std::optional<Ref> point = std::nullopt) {
             double a = angleOn(c, p);
@@ -203,6 +200,17 @@ std::vector<Location> locate(const Document &doc, const CutRequest &rq)
                     onCircle(p, {src, *rq.cutter});
             }
         }
+        // @impl 0f87-6b19-a22d-28df
+        // On an arc, a cut is placed by its angle from the start, and
+        // only cuts strictly inside the arc count.
+        if (c.arc) {
+            double sweep = c.end - c.start;
+            for (Location &x : locs)
+                x.key = std::fmod(x.key - c.start + 720, 360);
+            std::erase_if(locs, [&](const Location &x) {
+                return x.key <= 1e-9 || x.key >= sweep - 1e-9;
+            });
+        }
     } else {
         throw Error("unsupported", "only lines and circles are cut");
     }
@@ -217,7 +225,7 @@ std::vector<Location> locate(const Document &doc, const CutRequest &rq)
     locs.erase(std::unique(locs.begin(), locs.end(), same), locs.end());
     if (locs.empty())
         throw Error("no-intersection", "nothing cuts the feature");
-    if (shape == Shape::Circle && locs.size() < 2)
+    if (shape == Shape::Circle && !ev.circle(src).arc && locs.size() < 2)
         throw Error("needs-two-cuts", "a circle is cut in two places at "
                                       "least");
     return locs;
@@ -239,14 +247,22 @@ json cutFeature(Session &s, const CutRequest &rq)
     Evaluator ev(doc);
     Feature source = doc.get(rq.source);
     bool circle = ev.shape(Ref{rq.source, {}}) == Shape::Circle;
+    bool arc = circle && ev.circle(Ref{rq.source, {}}).arc;
     std::vector<Location> locs = locate(doc, rq);
 
-    // The parts, as pairs of locations; for a line, the ends are its
-    // own end points, given as positions -1 and n.
+    // The parts, as pairs of locations; for a line or an arc, the ends
+    // are its own end points, given as positions -1 and n. An arc's end
+    // that is no point of its own gets the anonymous point kept there.
     std::vector<Ref> ends = inputs(source);
+    if (arc) {
+        ends = {pointInput(doc, {{"feature", idToString(rq.source)},
+                                 {"vertex", "start"}}),
+                pointInput(doc, {{"feature", idToString(rq.source)},
+                                 {"vertex", "end"}})};
+    }
     std::size_t n = locs.size();
     std::vector<std::pair<long, long>> parts;
-    if (circle) {
+    if (circle && !arc) {
         for (std::size_t i = 0; i < n; ++i)
             parts.push_back({long(i), long((i + 1) % n)});
     } else {
@@ -275,8 +291,17 @@ json cutFeature(Session &s, const CutRequest &rq)
             } else {
                 Circle c = ev.circle(Ref{rq.source, {}});
                 double a = angleOn(c, *rq.keep);
-                double s0 = locs[std::size_t(parts[k].first)].key;
-                double s1 = locs[std::size_t(parts[k].second)].key;
+                auto keyOf = [&](long i) {
+                    if (i < 0)
+                        return 0.0;
+                    if (i >= long(n))
+                        return c.end - c.start;
+                    return locs[std::size_t(i)].key;
+                };
+                if (arc)
+                    a = std::fmod(a - c.start + 720, 360);
+                double s0 = keyOf(parts[k].first);
+                double s1 = keyOf(parts[k].second);
                 if (s1 <= s0)
                     s1 += 360;
                 bool inside = (a >= s0 && a <= s1) ||
