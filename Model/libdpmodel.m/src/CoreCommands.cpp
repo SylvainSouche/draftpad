@@ -106,9 +106,9 @@ json propsArg(const Document &doc, const Feature &f, const json &arg)
     json props = f.props;
     for (const auto &[key, value] : arg.items())
         props[key] = value;
-    if (props.contains("value") && props["value"].is_string())
-        props["value"] = valueArg(props["value"],
-                                  doc.typeOf(f).valueKind(f), doc.unit());
+    for (const auto &[key, kind] : doc.typeOf(f).valueProps(f))
+        if (props.contains(key) && props[key].is_string())
+            props[key] = valueArg(props[key], kind, doc.unit());
     return props;
 }
 

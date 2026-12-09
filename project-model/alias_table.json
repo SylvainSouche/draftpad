@@ -1157,6 +1157,12 @@
     "status": "recorded",
     "type": "dec"
   },
+  "fixed-feature-reference": {
+    "active": true,
+    "id": "0f87-6b19-7b26-123f",
+    "status": "proposed",
+    "type": "ai"
+  },
   "freebsd-platform-gap": {
     "active": false,
     "id": "0687-6b16-c7e2-39b8",
@@ -1640,6 +1646,12 @@
   "impl-file-lock": {
     "active": true,
     "id": "0f87-6b19-659a-10e1",
+    "status": "verified",
+    "type": "impl"
+  },
+  "impl-fixed-feature": {
+    "active": true,
+    "id": "0f87-6b19-7ad3-4d88",
     "status": "verified",
     "type": "impl"
   },

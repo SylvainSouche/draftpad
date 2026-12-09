@@ -740,6 +740,46 @@ ATF_TEST_CASE_BODY(polyline_segments_and_arcs)
                 fx.run("feature.get", {{"id", "B"}})["id"]);
 }
 
+ATF_TEST_CASE_WITHOUT_HEAD(fixed_feature);
+ATF_TEST_CASE_BODY(fixed_feature)
+{
+    Fixture fx;
+    // A fixed line keeps its start and direction; its length is free.
+    segment(fx, "L", "A", {1, 1}, "B", {4, 5});
+    fx.create({{"type", "fixed"}, {"refs", {"L"}}});
+    json len = fx.create({{"type", "length"}, {"refs", {"L"}},
+                          {"props", {{"value", 10}}}});
+    ATF_REQUIRE(len["solve"]["converged"]);
+    ATF_REQUIRE(near(fx.at("A").x, 1) && near(fx.at("A").y, 1));
+    ATF_REQUIRE(near(fx.at("B").x, 7) && near(fx.at("B").y, 9));
+    ATF_REQUIRE_EQ(fx.state("L"), "full");
+    // A fixed circle keeps its center; its radius is free.
+    fx.create({{"type", "circle"}, {"name", "K"}, {"params", {0, 0, 2}}});
+    fx.create({{"type", "fixed"}, {"refs", {"K"}},
+               {"props", {{"x", "2 cm"}, {"y", 0}}}});
+    json k = fx.run("feature.get", {{"id", "K"}});
+    ATF_REQUIRE(near(k["params"][0], 20)); // units converted
+    fx.create({{"type", "point"}, {"name", "P"}, {"params", {20, 7}}});
+    fx.create({{"type", "fixed"}, {"refs", {"P"}}});
+    fx.create({{"type", "coincident"}, {"refs", {"P", "K"}}});
+    k = fx.run("feature.get", {{"id", "K"}});
+    ATF_REQUIRE(near(k["params"][0], 20) && near(k["params"][2], 7));
+    // A fixed arc keeps its center and start; its sweep is free.
+    fx.create({{"type", "arc"}, {"name", "R"},
+               {"params", {50, 0, 5, 0, 90}}});
+    fx.create({{"type", "fixed"}, {"refs", {"R"}}});
+    fx.run("feature.set", {{"id", "R"}, {"params", {50, 0, 5, 0, 120}}});
+    json r = fx.run("feature.get", {{"id", "R"}});
+    ATF_REQUIRE(near(r["params"][4], 120));
+    fx.run("feature.set", {{"id", "R"}, {"params", {60, 0, 5, 30, 120}}});
+    r = fx.run("feature.get", {{"id", "R"}});
+    ATF_REQUIRE(near(r["params"][0], 50) && near(r["params"][3], 0));
+    ATF_REQUIRE_EQ(errorCode(fx, "feature.create",
+                             {{"type", "fixed"}, {"refs", {"L"}},
+                              {"props", {{"axes", "x"}}}}),
+                   "bad-feature");
+}
+
 // The use case uc-split-distance-vertical, scripted through the API.
 ATF_TEST_CASE_WITHOUT_HEAD(uc_split_distance_vertical);
 ATF_TEST_CASE_BODY(uc_split_distance_vertical)
@@ -820,5 +860,6 @@ ATF_INIT_TEST_CASES(tcs)
     ATF_ADD_TEST_CASE(tcs, construction_is_fixed);
     ATF_ADD_TEST_CASE(tcs, vertex_and_click_inputs);
     ATF_ADD_TEST_CASE(tcs, polyline_segments_and_arcs);
+    ATF_ADD_TEST_CASE(tcs, fixed_feature);
     ATF_ADD_TEST_CASE(tcs, uc_split_distance_vertical);
 }

@@ -555,22 +555,42 @@ public:
 /// Fixes a point at x-y, or only its x or y (props.axes); as an
 /// annotation it is the x-y annotation.
 // @impl 0f87-6b19-659b-6bf6
+// @impl 0f87-6b19-7ad3-4d88
+/// Fixes a point where it is; on a line, circle or arc, fixes its
+/// position and orientation but not its dimensions: the start and the
+/// direction of a line, the center of a circle, the center and start
+/// of an arc.
 class Fixed : public Dimension {
 public:
     std::string name() const override { return "fixed"; }
     std::string description() const override
     {
         return "Fixes a point at props.x, props.y (props.axes xy, x or "
-               "y); as an annotation, shows its coordinates";
+               "y), or the position and orientation of a line, circle "
+               "or arc (props.x, props.y, props.angle): a line's start "
+               "and direction, a circle's center, an arc's center and "
+               "start; as an annotation, shows its coordinates";
+    }
+    std::vector<std::pair<std::string, ValueKind>>
+    valueProps(const Feature &) const override
+    {
+        return {{"x", ValueKind::Length},
+                {"y", ValueKind::Length},
+                {"angle", ValueKind::Angle}};
     }
     void validate(const Feature &f, const Evaluator &ev) const override
     {
         expectRefs(f, 1, 1);
-        if (ev.shape(f.refs[0]) != Shape::Point)
-            badFeature(f, "takes a point");
+        Shape s = ev.shape(f.refs[0]);
+        if (s != Shape::Point && s != Shape::Line && s != Shape::Circle)
+            badFeature(f, "takes a point, a line, a circle or an arc");
+        if (s == Shape::Line && ev.line(f.refs[0]).infinite)
+            badFeature(f, "takes a segment, not an infinite line");
         std::string axes = f.props.value("axes", "xy");
         if (axes != "xy" && axes != "x" && axes != "y")
             badFeature(f, "has props.axes xy, x or y");
+        if (axes != "xy" && s != Shape::Point)
+            badFeature(f, "fixes one axis of a point only");
     }
     void complete(Feature &f, const Evaluator &ev) const override
     {
@@ -578,31 +598,76 @@ public:
             f.props["constraint"] = true;
         if (f.refs.size() != 1)
             return;
-        Vec2 p = ev.point(f.refs[0]);
+        Vec2 p;
+        std::optional<double> angle;
+        switch (ev.shape(f.refs[0])) {
+        case Shape::Line: {
+            Line l = ev.line(f.refs[0]);
+            p = l.p;
+            angle = toDegrees(std::atan2(l.q.y - l.p.y, l.q.x - l.p.x));
+            break;
+        }
+        case Shape::Circle: {
+            Circle c = ev.circle(f.refs[0]);
+            p = c.center;
+            if (c.arc)
+                angle = c.start;
+            break;
+        }
+        default:
+            p = ev.point(f.refs[0]);
+        }
         if (!f.props.contains("x"))
             f.props["x"] = p.x;
         if (!f.props.contains("y"))
             f.props["y"] = p.y;
+        if (angle && !f.props.contains("angle"))
+            f.props["angle"] = *angle;
     }
     int equationCount(const Feature &f,
-                      const Evaluator &) const override
+                      const Evaluator &ev) const override
     {
         if (role(f) != Role::Constraint)
             return 0;
+        Shape s = ev.shape(f.refs[0]);
+        if (s == Shape::Line)
+            return 3;
+        if (s == Shape::Circle)
+            return ev.circle(f.refs[0]).arc ? 3 : 2;
         return f.props.value("axes", "xy") == "xy" ? 2 : 1;
     }
     void residuals(const Feature &f, const Evaluator &ev,
                    double *out) const override
     {
+        Vec2 at{f.props.value("x", 0.0), f.props.value("y", 0.0)};
+        double angle = toRadians(f.props.value("angle", 0.0));
+        Shape s = ev.shape(f.refs[0]);
+        if (s == Shape::Line) {
+            // The turn, as a length: how far the end moves.
+            Line l = ev.line(f.refs[0]);
+            Vec2 d = l.q - l.p;
+            out[0] = l.p.x - at.x;
+            out[1] = l.p.y - at.y;
+            out[2] = wrapAngle(std::atan2(d.y, d.x) - angle) *
+                     std::max(d.norm(), 1e-9);
+            return;
+        }
+        if (s == Shape::Circle) {
+            Circle c = ev.circle(f.refs[0]);
+            out[0] = c.center.x - at.x;
+            out[1] = c.center.y - at.y;
+            if (c.arc)
+                out[2] = wrapAngle(toRadians(c.start) - angle) *
+                         std::max(c.radius, 1e-9);
+            return;
+        }
         Vec2 p = ev.point(f.refs[0]);
-        double dx = p.x - f.props.value("x", 0.0);
-        double dy = p.y - f.props.value("y", 0.0);
         std::string axes = f.props.value("axes", "xy");
         if (axes == "xy") {
-            out[0] = dx;
-            out[1] = dy;
+            out[0] = p.x - at.x;
+            out[1] = p.y - at.y;
         } else {
-            out[0] = axes == "x" ? dx : dy;
+            out[0] = axes == "x" ? p.x - at.x : p.y - at.y;
         }
     }
 };

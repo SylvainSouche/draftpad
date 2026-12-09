@@ -55,6 +55,11 @@ public:
     /// What the "value" property measures, for unit conversion.
     virtual ValueKind valueKind(const Feature &f) const;
 
+    /// The properties that hold values, for unit conversion: "value"
+    /// by default, of valueKind.
+    virtual std::vector<std::pair<std::string, ValueKind>>
+    valueProps(const Feature &f) const;
+
     /// Checks a feature's references and properties, the referenced
     /// features being available through the evaluator.
     /// @throws dp::Error "bad-feature" when they do not fit the type

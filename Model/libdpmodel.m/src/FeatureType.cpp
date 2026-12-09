@@ -19,6 +19,12 @@ ValueKind FeatureType::valueKind(const Feature &) const
     return ValueKind::Length;
 }
 
+std::vector<std::pair<std::string, ValueKind>>
+FeatureType::valueProps(const Feature &f) const
+{
+    return {{"value", valueKind(f)}};
+}
+
 void FeatureType::validate(const Feature &, const Evaluator &) const {}
 
 std::vector<double>
