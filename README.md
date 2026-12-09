@@ -8,7 +8,7 @@ lives in `project-model/` (discovery-driven-dev); code links to it with
 
 | Framework  | Holds |
 |------------|-------|
-| `External` | third-party headers: Eigen, nlohmann/json |
+| `External` | third-party: Eigen, nlohmann/json, Lua, OpenSSL |
 | `Model`    | `libdpmodel`, the core (no Qt): document, solver, undo, JSON files, commands, plugin loader, JSON-RPC/MCP server; `dpserver`, the headless server |
 | `Plugins`  | `libdpp_basic`: point, line, circle, arc, guide, text, constraints and dimensions |
 | `Gui`      | (to come) the Qt 6 GUI |
@@ -17,7 +17,8 @@ lives in `project-model/` (discovery-driven-dev); code links to it with
 ## Build and test
 
 Needs [bmake-it](https://github.com/SylvainSouche/bmake-it), a C++20
-compiler, Eigen, nlohmann/json, and ATF/Kyua for the tests.
+compiler, Eigen, nlohmann/json, Lua 5.4 (built as C++), OpenSSL 3, and
+ATF/Kyua for the tests.
 
 ```sh
 bmake            # build everything
@@ -61,6 +62,21 @@ dp.document.save{path = "square.json"}
 `dpserver --run SCRIPT.lua [FILE]` runs one headless. `macro.start` and
 `macro.stop` record a client's changes as such a script.
 
+### Network
+
+Off by default. With an address chosen explicitly, a certificate and a
+token file closed to other users, it also serves clients over TLS:
+
+```sh
+dpserver --no-stdio --tcp 127.0.0.1:7820 --tls-cert cert.pem \
+         --tls-key key.pem --token-file ~/.draftpad-token
+```
+
+A network client's first message is
+`{"method":"session.authenticate","params":{"token":"..."}}`; anything
+else, or a wrong token, ends the connection. Browsers' requests (HTTP)
+are refused.
+
 ### Python
 
 `Clients/python/draftpad` is a client with no dependency beyond the
@@ -71,6 +87,7 @@ from draftpad import Client
 with Client.start("build/macos-arm64/bin/dpserver") as dp:  # or Client.connect()
     dp.feature.create(type="point", name="A", params=[0, 0])
     print(dp.feature.list())
+# over the network: Client.connect_tls(host, port, token, cafile=...)
 ```
 
 ```sh

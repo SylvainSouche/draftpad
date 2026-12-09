@@ -24,6 +24,7 @@ import itertools
 import json
 import os
 import socket
+import ssl
 import subprocess
 from typing import Any, Callable, Optional
 
@@ -53,8 +54,8 @@ class _Group:
             raise AttributeError(command)
         method = f"{self._name}.{command}"
 
-        def call(params: Optional[dict] = None, **kwargs: Any) -> Any:
-            return self._client.call(method, {**(params or {}), **kwargs})
+        def call(args: Optional[dict] = None, /, **kwargs: Any) -> Any:
+            return self._client.call(method, {**(args or {}), **kwargs})
 
         call.__name__ = method
         return call
@@ -90,6 +91,8 @@ class Client:
             if proc.stdin and not proc.stdin.closed:
                 proc.stdin.close()
             proc.wait(timeout=10)
+            if proc.stdout:
+                proc.stdout.close()
 
         return cls(proc.stdout, proc.stdin, close)
 
@@ -108,6 +111,30 @@ class Client:
             sock.close()
 
         return cls(stream, stream, close)
+
+    @classmethod
+    def connect_tls(cls, host: str, port: int, token: str,
+                    cafile: Optional[str] = None) -> "Client":
+        """Connects to a server's network access, over TLS, and
+        authenticates with its token. cafile is the certificate to trust
+        (a self-signed server's own); without it, the system's.
+        Raises DraftpadError "unauthorized" for a wrong token."""
+        context = ssl.create_default_context(cafile=cafile)
+        raw = socket.create_connection((host, port))
+        sock = context.wrap_socket(raw, server_hostname=host)
+        stream = sock.makefile("rw", encoding="utf-8", newline="\n")
+
+        def close() -> None:
+            stream.close()
+            sock.close()
+
+        client = cls(stream, stream, close)
+        try:
+            client.call("session.authenticate", {"token": token})
+        except BaseException:
+            client.close()
+            raise
+        return client
 
     def __enter__(self) -> "Client":
         return self

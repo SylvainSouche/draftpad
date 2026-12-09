@@ -13,6 +13,17 @@ namespace dp {
 
 class Session;
 
+/// Network access, off unless given: TCP on an address chosen
+/// explicitly, encrypted with TLS, each client authenticating with a
+/// token before anything else.
+struct NetworkConfig {
+    std::string host;     ///< The address to listen on, e.g. 127.0.0.1.
+    std::string port;     ///< The port, e.g. 7820.
+    std::string certFile; ///< The server certificate (PEM).
+    std::string keyFile;  ///< Its private key (PEM).
+    std::string token;    ///< The shared secret clients present.
+};
+
 /// Serves a session over JSON-RPC to several clients at once: the
 /// process's stdin and stdout, when asked, and a Unix domain socket that
 /// only the user's account can open. Each connection is a client of its
@@ -25,8 +36,11 @@ public:
     /// made readable and writable by the user only.
     /// @throws dp::Error "socket-in-use", "bad-socket-dir" or
     ///         "socket-failed"
+    /// With network, it also listens there.
+    /// @throws dp::Error "network-failed" or "bad-tls" as well
     LocalServer(Session &session, std::optional<std::string> socketPath,
-                bool stdio);
+                bool stdio,
+                std::optional<NetworkConfig> network = std::nullopt);
     /// Closes every connection and removes the socket.
     ~LocalServer();
 
@@ -35,6 +49,13 @@ public:
 
     /// The socket's path, or empty when there is none.
     const std::string &socketPath() const { return path_; }
+    /// The network address listened on, host:port, or empty.
+    const std::string &networkAddress() const { return address_; }
+
+    /// Reads a token file: it must be closed to other users and hold
+    /// 16 characters at least.
+    /// @throws dp::Error "bad-token"
+    static std::string readToken(const std::string &path);
 
     /// Serves until stop() is called or, when stdio is served, until
     /// stdin ends.
@@ -53,6 +74,8 @@ private:
     std::string path_;
     bool stdio_;
     int listen_ = -1;
+    int tcp_ = -1;
+    std::string address_;
     int wake_[2] = {-1, -1};
     std::atomic<bool> stopping_{false};
     std::unique_ptr<Impl> impl_;

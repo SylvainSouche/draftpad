@@ -61,5 +61,85 @@ class ClientTest(unittest.TestCase):
             os.rmdir(folder)
 
 
+    def test_network_tls(self):
+        folder = tempfile.mkdtemp()
+        cert = os.path.join(folder, "cert.pem")
+        key = os.path.join(folder, "key.pem")
+        token_file = os.path.join(folder, "token")
+        subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:2048",
+                        "-nodes", "-keyout", key, "-out", cert, "-days",
+                        "1", "-subj", "/CN=localhost",
+                        "-addext", "subjectAltName=IP:127.0.0.1"],
+                       check=True, capture_output=True)
+        token = "s3cret-token-0123456789"
+        with open(token_file, "w") as f:
+            f.write(token + "\n")
+        os.chmod(token_file, 0o644)
+        bad = subprocess.run([SERVER, "--no-stdio", "--tcp", "127.0.0.1:0",
+                              "--tls-cert", cert, "--tls-key", key,
+                              "--token-file", token_file],
+                             capture_output=True, text=True, timeout=10)
+        self.assertEqual(bad.returncode, 1)  # a token open to others
+        self.assertIn("closed to others", bad.stderr)
+        os.chmod(token_file, 0o600)
+        server = subprocess.Popen(
+            [SERVER, "--no-stdio", "--tcp", "127.0.0.1:0", "--tls-cert",
+             cert, "--tls-key", key, "--token-file", token_file],
+            stderr=subprocess.PIPE, text=True)
+        try:
+            port = None
+            for line in server.stderr:
+                if "(TLS)" in line:
+                    port = int(line.split(":")[-1].split()[0])
+                    break
+            self.assertIsNotNone(port)
+            with Client.connect_tls("127.0.0.1", port, token,
+                                    cafile=cert) as dp:
+                dp.feature.create(type="point", name="P", params=[1, 2])
+                self.assertEqual(dp.feature.get(id="P")["params"],
+                                 [1.0, 2.0])
+            with self.assertRaises(DraftpadError) as e:
+                Client.connect_tls("127.0.0.1", port, "wrong-token-000000",
+                                   cafile=cert)
+            self.assertEqual(e.exception.code, "unauthorized")
+            # A command before authenticating is refused, and ends it.
+            import socket, ssl, json as js
+            ctx = ssl.create_default_context(cafile=cert)
+            with ctx.wrap_socket(socket.create_connection(("127.0.0.1",
+                                                           port)),
+                                 server_hostname="127.0.0.1") as s:
+                s.sendall(b'{"jsonrpc":"2.0","id":1,'
+                          b'"method":"feature.list"}\n')
+                with s.makefile() as f:
+                    reply = js.loads(f.readline())
+                self.assertEqual(reply["error"]["data"]["code"],
+                                 "unauthorized")
+                # A browser's request (HTTP, with an Origin) is refused.
+            with ctx.wrap_socket(socket.create_connection(("127.0.0.1",
+                                                           port)),
+                                 server_hostname="127.0.0.1") as s:
+                s.sendall(b"POST / HTTP/1.1\r\nOrigin: http://evil\r\n"
+                          b"\r\n")
+                with s.makefile("rb") as f:
+                    self.assertTrue(f.readline().startswith(b"HTTP/1.1 403"))
+            # Without TLS, nothing gets through.
+            with socket.create_connection(("127.0.0.1", port)) as s:
+                s.sendall(b'{"jsonrpc":"2.0","id":1,'
+                          b'"method":"feature.list"}\n')
+                s.settimeout(5)
+                try:
+                    data = s.recv(100)
+                except (ConnectionResetError, TimeoutError):
+                    data = b""
+                self.assertNotIn(b"result", data)
+        finally:
+            server.terminate()
+            server.wait(timeout=5)
+            server.stderr.close()
+            for f in (cert, key, token_file):
+                os.remove(f)
+            os.rmdir(folder)
+
+
 if __name__ == "__main__":
     unittest.main()

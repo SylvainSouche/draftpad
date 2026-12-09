@@ -1745,6 +1745,12 @@
     "status": "verified",
     "type": "impl"
   },
+  "impl-network-tls": {
+    "active": true,
+    "id": "0f87-6b19-a4b8-4fd2",
+    "status": "verified",
+    "type": "impl"
+  },
   "impl-plugin-loader": {
     "active": true,
     "id": "0f87-6b19-659a-cacf",
@@ -2218,6 +2224,18 @@
     "id": "0f87-6b19-2dc1-24b8",
     "status": "recorded",
     "type": "dec"
+  },
+  "network-gaps": {
+    "active": true,
+    "id": "0f87-6b19-a4b8-6186",
+    "status": "recorded",
+    "type": "obs"
+  },
+  "network-line-protocol": {
+    "active": true,
+    "id": "0f87-6b19-a4b8-26b3",
+    "status": "proposed",
+    "type": "ai"
   },
   "network-opt-in": {
     "active": true,

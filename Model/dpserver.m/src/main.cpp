@@ -2,11 +2,15 @@
 // MCP, on stdin and stdout, one message per line; diagnostics go to
 // stderr. An MCP client starts it as a subprocess. With --listen or
 // --socket it also serves other local clients of the same user on a
-// Unix domain socket, each with its own lease and branch. With --run it
-// runs a Lua script on the drawing instead, headless, and exits.
+// Unix domain socket, each with its own lease and branch. With --tcp it
+// serves clients over the network too, on the address given, with TLS;
+// each must first give the token of --token-file. With --run it runs a
+// Lua script on the drawing instead, headless, and exits.
 //
 // Usage: dpserver [--plugins DIR]... [--no-default-plugins]
 //                 [--listen | --socket PATH] [--no-stdio]
+//                 [--tcp HOST:PORT --tls-cert PEM --tls-key PEM
+//                  --token-file FILE]
 //                 [--lease-seconds S] [--lease-extensions N]
 //                 [--run SCRIPT.lua] [FILE]
 #include <dp/Error.h>
@@ -56,6 +60,9 @@ void usage()
     std::cerr << "usage: dpserver [--plugins DIR]... "
                  "[--no-default-plugins]\n"
                  "                [--listen | --socket PATH] [--no-stdio]\n"
+                 "                [--tcp HOST:PORT --tls-cert PEM "
+                 "--tls-key PEM\n"
+                 "                 --token-file FILE]\n"
                  "                [--lease-seconds S] "
                  "[--lease-extensions N]\n"
                  "                [--run SCRIPT.lua] [FILE]\n";
@@ -82,6 +89,7 @@ int main(int argc, char **argv)
     std::optional<double> leaseSeconds;
     std::optional<int> leaseExtensions;
     std::string script;
+    std::string tcp, cert, key, tokenFile;
     for (int i = 1; i < argc; ++i) {
         std::string a = argv[i];
         if (a == "--plugins" && i + 1 < argc)
@@ -90,6 +98,14 @@ int main(int argc, char **argv)
             socketPath = argv[++i];
         else if (a == "--listen")
             listen = true;
+        else if (a == "--tcp" && i + 1 < argc)
+            tcp = argv[++i];
+        else if (a == "--tls-cert" && i + 1 < argc)
+            cert = argv[++i];
+        else if (a == "--tls-key" && i + 1 < argc)
+            key = argv[++i];
+        else if (a == "--token-file" && i + 1 < argc)
+            tokenFile = argv[++i];
         else if (a == "--run" && i + 1 < argc)
             script = argv[++i];
         else if (a == "--no-stdio")
@@ -176,7 +192,34 @@ int main(int argc, char **argv)
         }
         return 0;
     }
-    if (!listen && !socketPath) {
+    // @impl 0f87-6b19-a4b8-4fd2
+    // Network access is opt-in, and complete or refused: an address
+    // chosen explicitly, a certificate and a token.
+    std::optional<dp::NetworkConfig> network;
+    if (!tcp.empty() || !cert.empty() || !key.empty() ||
+        !tokenFile.empty()) {
+        auto colon = tcp.rfind(':');
+        if (colon == std::string::npos || colon == 0 || cert.empty() ||
+            key.empty() || tokenFile.empty()) {
+            std::cerr << "dpserver: network access needs --tcp HOST:PORT, "
+                         "--tls-cert, --tls-key and --token-file\n";
+            return 2;
+        }
+        network = dp::NetworkConfig{};
+        network->host = tcp.substr(0, colon);
+        if (network->host.size() > 2 && network->host.front() == '[')
+            network->host = network->host.substr(1, network->host.size() - 2);
+        network->port = tcp.substr(colon + 1);
+        network->certFile = cert;
+        network->keyFile = key;
+        try {
+            network->token = dp::LocalServer::readToken(tokenFile);
+        } catch (const dp::Error &e) {
+            std::cerr << "dpserver: " << e.what() << "\n";
+            return 1;
+        }
+    }
+    if (!listen && !socketPath && !network) {
         if (!stdio) {
             usage();
             return 2;
@@ -186,11 +229,15 @@ int main(int argc, char **argv)
     }
     // @impl 0f87-6b19-975f-282f
     try {
-        if (!socketPath)
+        if (!socketPath && listen)
             socketPath = dp::LocalServer::defaultSocketPath();
-        dp::LocalServer server(session, socketPath, stdio);
-        std::cerr << "dpserver: listening on " << server.socketPath()
-                  << "\n";
+        dp::LocalServer server(session, socketPath, stdio, network);
+        if (!server.socketPath().empty())
+            std::cerr << "dpserver: listening on " << server.socketPath()
+                      << "\n";
+        if (!server.networkAddress().empty())
+            std::cerr << "dpserver: listening on " << server.networkAddress()
+                      << " (TLS)\n";
         running = &server;
         std::signal(SIGINT, onSignal);
         std::signal(SIGTERM, onSignal);
