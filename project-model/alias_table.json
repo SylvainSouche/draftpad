@@ -1943,6 +1943,18 @@
     "status": "recorded",
     "type": "dec"
   },
+  "plugin-abi-check": {
+    "active": true,
+    "id": "0f87-6b19-424b-4317",
+    "status": "proposed",
+    "type": "req"
+  },
+  "plugin-abi-checked": {
+    "active": true,
+    "id": "0f87-6b19-424b-f88d",
+    "status": "recorded",
+    "type": "dec"
+  },
   "plugin-api-versioned": {
     "active": true,
     "id": "0f87-6b19-41c4-7ec2",
@@ -1950,8 +1962,14 @@
     "type": "req"
   },
   "plugin-scope-open": {
-    "active": true,
+    "active": false,
     "id": "0f87-6b19-41c4-7723",
+    "status": "superseded",
+    "type": "obs"
+  },
+  "plugin-scope-open-v2": {
+    "active": true,
+    "id": "0f87-6b19-424b-1eb4",
     "status": "recorded",
     "type": "obs"
   },
