@@ -1397,11 +1397,23 @@
     "status": "proposed",
     "type": "req"
   },
+  "local-socket-user-only": {
+    "active": true,
+    "id": "0f87-6b19-37cf-084a",
+    "status": "proposed",
+    "type": "req"
+  },
   "lua-internal-python-external": {
     "active": true,
     "id": "0f87-6b19-3654-df8b",
     "status": "recorded",
     "type": "dec"
+  },
+  "lua-sandbox": {
+    "active": true,
+    "id": "0f87-6b19-37cf-c0ef",
+    "status": "proposed",
+    "type": "req"
   },
   "macro-recording": {
     "active": true,
@@ -1412,6 +1424,12 @@
   "mcp-compatible": {
     "active": true,
     "id": "0f87-6b19-3443-70f3",
+    "status": "proposed",
+    "type": "req"
+  },
+  "mcp-stdio": {
+    "active": true,
+    "id": "0f87-6b19-37cf-0017",
     "status": "proposed",
     "type": "req"
   },
@@ -1499,6 +1517,12 @@
     "status": "recorded",
     "type": "dec"
   },
+  "network-opt-in": {
+    "active": true,
+    "id": "0f87-6b19-37cf-f814",
+    "status": "proposed",
+    "type": "req"
+  },
   "new-point-from-extremity": {
     "active": false,
     "id": "0f87-6b19-32f4-26e8",
@@ -1522,6 +1546,12 @@
     "id": "0f87-6b19-2e17-c61a",
     "status": "recorded",
     "type": "dec"
+  },
+  "no-script-on-open": {
+    "active": true,
+    "id": "0f87-6b19-37cf-3976",
+    "status": "proposed",
+    "type": "nreq"
   },
   "no-sheet-default": {
     "active": true,
@@ -1943,6 +1973,12 @@
     "status": "recorded",
     "type": "obs"
   },
+  "server-security-standard": {
+    "active": true,
+    "id": "0f87-6b19-37cf-7d81",
+    "status": "recorded",
+    "type": "dec"
+  },
   "share-anonymous-point": {
     "active": true,
     "id": "0f87-6b19-32f4-c642",
@@ -1970,7 +2006,7 @@
   "standard-server-security": {
     "active": true,
     "id": "0f87-6b19-367d-259b",
-    "status": "proposed",
+    "status": "accepted",
     "type": "ai"
   },
   "status-bar": {
