@@ -191,6 +191,12 @@
     "status": "proposed",
     "type": "req"
   },
+  "api-vertex-addressing": {
+    "active": true,
+    "id": "0f87-6b19-3443-109f",
+    "status": "recorded",
+    "type": "obs"
+  },
   "arc-feature": {
     "active": true,
     "id": "0f87-6b19-320e-6add",
@@ -443,6 +449,12 @@
     "status": "proposed",
     "type": "req"
   },
+  "client-server": {
+    "active": true,
+    "id": "0f87-6b19-3443-907c",
+    "status": "proposed",
+    "type": "req"
+  },
   "command-consumes-selection": {
     "active": true,
     "id": "0687-6b16-cc60-e480",
@@ -604,6 +616,12 @@
     "id": "0f87-6b19-2f2e-5009",
     "status": "superseded",
     "type": "obs"
+  },
+  "core-without-qt": {
+    "active": true,
+    "id": "0f87-6b19-3443-53d5",
+    "status": "proposed",
+    "type": "ai"
   },
   "creation-mode-dropdown": {
     "active": true,
@@ -1001,6 +1019,12 @@
     "status": "proposed",
     "type": "req"
   },
+  "fully-scriptable": {
+    "active": true,
+    "id": "0f87-6b19-3443-c48c",
+    "status": "proposed",
+    "type": "req"
+  },
   "geometric-operation-toolbar": {
     "active": true,
     "id": "0687-6b17-cbd1-7967",
@@ -1259,6 +1283,12 @@
     "status": "proposed",
     "type": "nreq"
   },
+  "interactive-flows-api": {
+    "active": true,
+    "id": "0f87-6b19-3443-ebd7",
+    "status": "recorded",
+    "type": "obs"
+  },
   "intersection-coincidence": {
     "active": false,
     "id": "0687-6b17-c157-6ead",
@@ -1325,6 +1355,12 @@
     "status": "proposed",
     "type": "req"
   },
+  "mcp-compatible": {
+    "active": true,
+    "id": "0f87-6b19-3443-70f3",
+    "status": "proposed",
+    "type": "req"
+  },
   "menu-annotations": {
     "active": true,
     "id": "0f87-6b19-2f2e-0512",
@@ -1384,6 +1420,12 @@
     "id": "0f87-6b18-4671-5876",
     "status": "recorded",
     "type": "dec"
+  },
+  "multi-client-open": {
+    "active": true,
+    "id": "0f87-6b19-3443-f8cd",
+    "status": "recorded",
+    "type": "obs"
   },
   "native-format-json": {
     "active": true,
@@ -1793,6 +1835,12 @@
     "status": "proposed",
     "type": "req"
   },
+  "scripting-language-open": {
+    "active": true,
+    "id": "0f87-6b19-3443-67d6",
+    "status": "recorded",
+    "type": "obs"
+  },
   "selection-set": {
     "active": true,
     "id": "0687-6b16-cc60-59be",
@@ -1804,6 +1852,12 @@
     "id": "0687-6b16-cc60-a286",
     "status": "proposed",
     "type": "req"
+  },
+  "server-security": {
+    "active": true,
+    "id": "0f87-6b19-3443-409b",
+    "status": "recorded",
+    "type": "obs"
   },
   "share-anonymous-point": {
     "active": true,
