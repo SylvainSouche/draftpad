@@ -2333,6 +2333,12 @@
     "status": "proposed",
     "type": "req"
   },
+  "two-first-class": {
+    "active": true,
+    "id": "0f87-6b19-403a-e7c6",
+    "status": "recorded",
+    "type": "obs"
+  },
   "two-operation-kinds": {
     "active": true,
     "id": "0f87-6b19-3e7b-4f87",
