@@ -84,14 +84,26 @@
     "type": "dec"
   },
   "anon-destroyed-on-edit": {
-    "active": true,
+    "active": false,
     "id": "0687-6b17-c9dd-0b7e",
-    "status": "proposed",
+    "status": "superseded",
     "type": "req"
   },
   "anon-destroyed-with-user": {
-    "active": true,
+    "active": false,
     "id": "0687-6b17-c9dd-60c1",
+    "status": "superseded",
+    "type": "req"
+  },
+  "anon-released-on-delete": {
+    "active": true,
+    "id": "0f87-6b19-336d-a331",
+    "status": "proposed",
+    "type": "req"
+  },
+  "anon-released-on-edit": {
+    "active": true,
+    "id": "0f87-6b19-336d-6c9a",
     "status": "proposed",
     "type": "req"
   },
@@ -108,15 +120,21 @@
     "type": "req"
   },
   "anonymous-lifetime-v2": {
-    "active": true,
+    "active": false,
     "id": "0f87-6b18-4ae2-0bd0",
+    "status": "superseded",
+    "type": "req"
+  },
+  "anonymous-lifetime-v3": {
+    "active": true,
+    "id": "0f87-6b19-336d-a1c3",
     "status": "proposed",
     "type": "req"
   },
   "anonymous-not-reusable": {
-    "active": true,
+    "active": false,
     "id": "0687-6b17-c846-9e35",
-    "status": "proposed",
+    "status": "superseded",
     "type": "nreq"
   },
   "anonymous-point-feature": {
@@ -143,6 +161,12 @@
     "status": "proposed",
     "type": "req"
   },
+  "anonymous-points-shared": {
+    "active": true,
+    "id": "0f87-6b19-336d-0b13",
+    "status": "recorded",
+    "type": "dec"
+  },
   "anonymous-reuse-open": {
     "active": true,
     "id": "0f87-6b18-81d4-3066",
@@ -160,6 +184,12 @@
     "id": "0f87-6b18-4a5e-3c77",
     "status": "recorded",
     "type": "obs"
+  },
+  "anonymous-shared": {
+    "active": true,
+    "id": "0f87-6b19-336d-dedb",
+    "status": "proposed",
+    "type": "req"
   },
   "arc-feature": {
     "active": true,
@@ -1362,9 +1392,9 @@
     "type": "dec"
   },
   "new-point-from-extremity": {
-    "active": true,
+    "active": false,
     "id": "0f87-6b19-32f4-26e8",
-    "status": "open",
+    "status": "rejected",
     "type": "cand"
   },
   "no-auto-arc-to-circle": {
@@ -1610,7 +1640,7 @@
   "prefer-shared-point": {
     "active": true,
     "id": "0f87-6b19-32f4-7345",
-    "status": "proposed",
+    "status": "accepted",
     "type": "ai"
   },
   "prim-circle-arc": {
@@ -1778,7 +1808,7 @@
   "share-anonymous-point": {
     "active": true,
     "id": "0f87-6b19-32f4-c642",
-    "status": "open",
+    "status": "accepted",
     "type": "cand"
   },
   "simple-and-free": {
