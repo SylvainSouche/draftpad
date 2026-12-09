@@ -74,6 +74,25 @@ public:
 
     /// The features, in creation order.
     const std::vector<Shape> &shapes() const { return shapes_; }
+    /// The fixed frame, selectable like features: the point Origin
+    /// ("frame:origin") and the X and Y axes ("frame:x-axis",
+    /// "frame:y-axis"). They are not in shapes().
+    const std::vector<Shape> &frames() const { return frames_; }
+    static bool isFrame(const std::string &id)
+    {
+        return id.rfind("frame:", 0) == 0;
+    }
+    /// What the core is given for a selected id: the id, or for the
+    /// frame {"frame": "origin"}.
+    static nlohmann::json refOf(const std::string &id);
+    /// The selection without the frame, for what edits features.
+    std::vector<std::string> selectedFeatures() const;
+    /// Whether every feature linked to this one through constraints is
+    /// fully constrained (the group has no degree of freedom left).
+    bool groupFull(const std::string &id) const
+    {
+        return fullGroup_.count(id) > 0;
+    }
     /// The shape of an id, or null.
     const Shape *shape(const std::string &id) const;
     /// What is under a place, within a tolerance in drawing units.
@@ -122,7 +141,9 @@ private:
 
     std::unique_ptr<dp::Registry> registry_;
     std::unique_ptr<dp::Session> session_;
-    std::vector<Shape> shapes_;
+    std::vector<Shape> shapes_, frames_;
+    std::set<std::string> fullGroup_;
+    void findGroups();
     std::vector<std::string> selection_;
     std::set<std::string> over_;
     std::optional<std::vector<nlohmann::json>> tools_;

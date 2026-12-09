@@ -151,9 +151,10 @@ MainWindow::MainWindow(Core &core, QWidget *parent)
     connect(&core_, &Core::selectionChanged, this, [this] {
         syncTreeSelection();
         showParams();
-        bool any = !core_.selection().empty();
-        for (QAction *a : {cut_, copy_, delete_, zoomSel_})
+        bool any = !core_.selectedFeatures().empty();
+        for (QAction *a : {cut_, copy_, delete_})
             a->setEnabled(any);
+        zoomSel_->setEnabled(!core_.selection().empty());
     });
     connect(params_, &QTableWidget::itemChanged, this,
             &MainWindow::paramEdited);
@@ -202,7 +203,7 @@ void MainWindow::buildMenus()
     edit->addSeparator();
     auto ids = [this] {
         json v = json::array();
-        for (const std::string &id : core_.selection())
+        for (const std::string &id : core_.selectedFeatures())
             v.push_back(id);
         return v;
     };
@@ -413,7 +414,8 @@ QMenu *MainWindow::contextMenu(const std::string &id)
     }
     menu->addSeparator();
     menu->addAction(zoomSel_);
-    menu->addAction(delete_);
+    if (!Core::isFrame(id))
+        menu->addAction(delete_);
     return menu;
 }
 
@@ -422,6 +424,16 @@ void MainWindow::refresh()
     // The tree, in creation order; anonymous features are not in it.
     syncing_ = true;
     tree_->clear();
+    // @impl 0f87-6b19-e83a-3cd4
+    // The frame first: Origin and the two axes, red.
+    for (const Shape &s : core_.frames()) {
+        auto *item = new QTreeWidgetItem({s.name});
+        item->setIcon(0, dpIcon(s.type, IconStyle::Frame));
+        item->setToolTip(0, s.type);
+        item->setData(0, Qt::UserRole, QString::fromStdString(s.id));
+        item->setData(0, Qt::UserRole + 1, s.type);
+        tree_->addTopLevelItem(item);
+    }
     for (const Shape &s : core_.shapes()) {
         if (s.anonymous)
             continue;
@@ -429,7 +441,13 @@ void MainWindow::refresh()
         // An icon for the type; its name in the tooltip.
         auto *item = new QTreeWidgetItem(
             {s.name.isEmpty() ? QString::fromStdString(s.id) : s.name});
-        item->setIcon(0, dpIcon(s.type, iconStyleOf(s.role)));
+        // A constraint's icon in the color of its state.
+        IconStyle style = iconStyleOf(s.role);
+        if (s.role == "constraint")
+            style = core_.overConstrained(s.id) ? IconStyle::Over
+                    : core_.groupFull(s.id)     ? IconStyle::Full
+                                                : IconStyle::Constraint;
+        item->setIcon(0, dpIcon(s.type, style));
         item->setToolTip(0, s.type);
         item->setData(0, Qt::UserRole, QString::fromStdString(s.id));
         item->setData(0, Qt::UserRole + 1, s.type);
@@ -504,9 +522,13 @@ void MainWindow::showParams()
         params_->setItem(r, 1, value);
     };
     const json &f = s->data;
-    if (!s->anonymous)
-        row(tr("name"), s->name, "name");
+    if (!s->anonymous) // the frame's names are fixed
+        row(tr("name"), s->name, Core::isFrame(s->id) ? "" : "name");
     row(tr("type"), s->type);
+    if (Core::isFrame(s->id)) {
+        syncing_ = false;
+        return;
+    }
     const json &names = f.value("paramNames", json::array());
     const json &values = f.value("params", json::array());
     for (std::size_t i = 0; i < values.size(); ++i) {
@@ -592,7 +614,7 @@ void MainWindow::paramEdited(QTableWidgetItem *item)
 void MainWindow::deleteSelection()
 {
     json ids = json::array();
-    for (const std::string &id : core_.selection())
+    for (const std::string &id : core_.selectedFeatures())
         ids.push_back(id);
     if (ids.empty())
         return;

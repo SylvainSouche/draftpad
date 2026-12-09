@@ -161,7 +161,12 @@ private:
     /// "y-axis" or empty.
     std::string axisAt(QPointF screen) const;
     bool guideVertical_ = false; ///< a guide dragged from the left ruler
-    std::string hoverAxis_;
+    /// The frame under a screen position, on the origin reference or
+    /// the overlay: "frame:origin", "frame:x-axis", "frame:y-axis" or
+    /// empty.
+    std::string frameAt(QPointF screen) const;
+    /// The color of a part of the frame: selected, hovered, or red.
+    QColor frameColor(const std::string &id) const;
     std::vector<std::string> dragIds_; ///< what a drag moves
     bool dragRecorded_ = false; ///< the drag's last move is an undo step
     void dragTo(QPointF screen);

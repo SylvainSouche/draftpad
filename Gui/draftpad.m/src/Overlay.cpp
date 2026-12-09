@@ -131,6 +131,35 @@ void Viewer::drawGuidePreview(QPainter &p)
     p.restore();
 }
 
+// @impl 0f87-6b19-e83a-3cd4
+std::string Viewer::frameAt(QPointF s) const
+{
+    // The overlay, then the origin reference on the drawing: its point,
+    // then its arms.
+    if (std::string axis = axisAt(s); !axis.empty())
+        return "frame:" + axis;
+    QPointF o = toScreen({0, 0});
+    if (std::hypot((s - o).x(), (s - o).y()) < 6)
+        return "frame:origin";
+    if (distanceToSegment(s, o, o + QPointF(40, 0)) < 4)
+        return "frame:x-axis";
+    if (distanceToSegment(s, o, o - QPointF(0, 40)) < 4)
+        return "frame:y-axis";
+    return std::string();
+}
+
+QColor Viewer::frameColor(const std::string &id) const
+{
+    bool hot = hoverId_ == id;
+    for (const Picked &k : picked_)
+        hot = hot || k.id == id;
+    if (hot)
+        return kHover;
+    if (core_.selected(id))
+        return QColor(0x8e, 0x44, 0xad);
+    return kAxis;
+}
+
 std::string Viewer::axisAt(QPointF s) const
 {
     QPointF o(kRuler + kAxisInset, height() - kAxisInset);
@@ -151,11 +180,8 @@ void Viewer::drawAxisOverlay(QPainter &p)
     p.setRenderHint(QPainter::Antialiasing);
     for (const char *axis : {"x-axis", "y-axis"}) {
         bool x = axis[0] == 'x';
-        bool hot = hoverAxis_ == axis;
-        for (const Picked &k : picked_)
-            hot = hot || (k.value.is_object() &&
-                          k.value.value("frame", "") == axis);
-        QColor c = hot ? kHover : kAxis;
+        QColor c = frameColor(std::string("frame:") + axis);
+        bool hot = c != kAxis;
         p.setPen(QPen(c, hot ? 2.5 : 1.5));
         p.setBrush(c);
         QPointF tip = o + (x ? QPointF(kAxisArm, 0) : QPointF(0, -kAxisArm));

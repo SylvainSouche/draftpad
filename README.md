@@ -64,7 +64,13 @@ selection; a drag is one step of Undo.
 Drag from the top ruler to drop a horizontal guide, from the left one
 for a vertical guide (shift snaps it). The red axes in the lower-left
 corner stand for the x and y axes: a tool that takes a line, such as
-Angle, takes one there.
+Angle, takes one there. Origin and the X and Y axes are selectable
+there, on the origin reference and at the top of the tree, and
+commands take them as points and lines.
+
+Constraints are green; the constraints linked together turn orange,
+in the view and in the tree, once what they link has no degree of
+freedom left; deep red when over-constrained.
 
 ```sh
 build/macos-arm64/bin/dpserver [FILE]

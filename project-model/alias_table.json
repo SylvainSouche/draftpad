@@ -569,6 +569,12 @@
     "status": "proposed",
     "type": "req"
   },
+  "constraint-group-color": {
+    "active": true,
+    "id": "0f87-6b19-e83a-3f55",
+    "status": "proposed",
+    "type": "req"
+  },
   "constraint-grouping-1": {
     "active": true,
     "id": "0f87-6b19-19ec-5f70",
@@ -1193,6 +1199,12 @@
     "status": "proposed",
     "type": "ai"
   },
+  "frame-selectable": {
+    "active": true,
+    "id": "0f87-6b19-e83a-88f4",
+    "status": "proposed",
+    "type": "req"
+  },
   "freebsd-platform-gap": {
     "active": false,
     "id": "0687-6b16-c7e2-39b8",
@@ -1769,6 +1781,12 @@
     "status": "verified",
     "type": "impl"
   },
+  "impl-gui-constraint-groups": {
+    "active": true,
+    "id": "0f87-6b19-e83a-7df9",
+    "status": "verified",
+    "type": "impl"
+  },
   "impl-gui-creation": {
     "active": true,
     "id": "0f87-6b19-a995-dd7a",
@@ -1778,6 +1796,12 @@
   "impl-gui-drag": {
     "active": true,
     "id": "0f87-6b19-dcd4-06fc",
+    "status": "verified",
+    "type": "impl"
+  },
+  "impl-gui-frame": {
+    "active": true,
+    "id": "0f87-6b19-e83a-3cd4",
     "status": "verified",
     "type": "impl"
   },

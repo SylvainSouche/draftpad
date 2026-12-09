@@ -168,10 +168,13 @@ std::optional<Viewer::Picked> Viewer::pick(QPointF screen)
         return Picked{"point", c.input, c.at, id};
     }
     // @impl 0f87-6b19-e19a-543b
-    // An axis of the overlay, for a tool that takes a line.
-    if (std::string axis = axisAt(screen); !axis.empty()) {
-        if (wants("line"))
-            return Picked{"line", json{{"frame", axis}}, toWorld(screen), ""};
+    // The frame, on the overlay or the origin reference: the origin
+    // for a point, an axis for a line.
+    if (std::string id = frameAt(screen); !id.empty()) {
+        const Shape *f = core_.shape(id);
+        for (const std::string &k : kindsOf(*f))
+            if (wants(k))
+                return Picked{k, Core::refOf(id), f->a, id};
         return std::nullopt;
     }
     // Then the nearest feature of a kind the tool takes.
@@ -332,10 +335,12 @@ void Viewer::drawPreviewNote(QPainter &p)
 
 std::string Viewer::featureAt(QPointF screen)
 {
-    // Notes first: they are drawn over the geometry.
+    // Notes first: they are drawn over the geometry; then the frame.
     for (auto it = noteHits_.rbegin(); it != noteHits_.rend(); ++it)
         if (it->first.adjusted(-3, -3, 3, 3).contains(screen))
             return it->second;
+    if (std::string id = frameAt(screen); !id.empty())
+        return id;
     look(screen);
     return under_.features.empty() ? std::string() : under_.features.front();
 }
@@ -358,18 +363,10 @@ QColor Viewer::noteColor(const Shape &s) const
     // @impl 0f87-6b19-b5f8-d7f9
     if (core_.overConstrained(s.id))
         return kOver;
-    // Orange when everything it constrains is fully constrained.
-    bool full = true, any = false;
-    for (const json &r : s.data.value("refs", json::array())) {
-        if (!r.is_string())
-            continue;
-        const Shape *g = core_.shape(r.get<std::string>());
-        if (!g || g->role != "geometry")
-            continue;
-        any = true;
-        full = full && g->data.value("state", "") == "full";
-    }
-    return any && full ? kFull : kConstraint;
+    // @impl 0f87-6b19-e83a-7df9
+    // Orange once the constraints linked with it leave no degree of
+    // freedom.
+    return core_.groupFull(s.id) ? kFull : kConstraint;
 }
 
 // @impl 0f87-6b19-b5f8-d7f9

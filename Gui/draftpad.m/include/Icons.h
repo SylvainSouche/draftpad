@@ -4,7 +4,10 @@
 #include <QIcon>
 #include <QString>
 
-enum class IconStyle { Geometry, Constraint, Annotation };
+/// The color of an icon: geometry dark, the frame red, constraints
+/// green, orange when fully constrained, deep red when over-constrained,
+/// annotations gray.
+enum class IconStyle { Geometry, Frame, Constraint, Full, Over, Annotation };
 
 /// The icon of a feature type ("line", "distance") or a tool
 /// ("lengthNote", "xy"), in the color of its kind.

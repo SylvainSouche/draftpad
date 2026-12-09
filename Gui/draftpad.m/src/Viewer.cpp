@@ -217,7 +217,7 @@ void Viewer::consumeSelection()
     for (const std::string &id : core_.selection())
         if (const Shape *s = core_.shape(id);
             s && s->kind == Shape::Kind::Point)
-            points.push_back({s->a, id, Candidate::Kind::Point});
+            points.push_back({s->a, Core::refOf(id), Candidate::Kind::Point});
     if (tool_ == Tool::Plugin) {
         // The selected features, as far as the tool's forms take them.
         std::vector<std::string> chosen = core_.selection();
@@ -238,7 +238,7 @@ void Viewer::consumeSelection()
                                         next.begin(), next.end());
             if (k == kinds.end())
                 break;
-            picked_.push_back({*k, id, s->a, id});
+            picked_.push_back({*k, Core::refOf(id), s->a, id});
             if (exactForm()) {
                 if (plugin_.value("leader", false) ||
                     plugin_.value("text", false))
@@ -513,7 +513,6 @@ void Viewer::mouseMoveEvent(QMouseEvent *e)
         update();
         return;
     }
-    hoverAxis_ = axisAt(mouse_);
     if (gesture_ == Gesture::Zoom) {
         // Dragging down zooms in, up zooms out.
         double dy = mouse_.y() - pressAt_.y();
@@ -552,9 +551,7 @@ void Viewer::mouseMoveEvent(QMouseEvent *e)
             if (const Shape *s = core_.shape(pickPreview_->id))
                 what = s->name.isEmpty() ? s->type : s->name;
         if (pickPreview_ && pickPreview_->id.empty())
-            what = pickPreview_->kind == "line"
-                       ? QString::fromStdString(hoverAxis_).replace('-', ' ')
-                       : tr("point");
+            what = tr("point");
     } else if (under_.candidates.front().kind != Candidate::Kind::Free) {
         const Candidate &c = under_.candidates.front();
         static const char *kinds[] = {"", "", "intersection ", "on ", ""};
@@ -774,17 +771,24 @@ void Viewer::paintEvent(QPaintEvent *)
     drawGrid(p);
 
     // @impl 0f87-6b19-a995-19de
-    // The origin reference, red.
+    // The origin reference, red; its point and axes are selectable.
     QPointF o = toScreen({0, 0});
-    p.setPen(QPen(kOrigin, 1.5));
+    auto framePen = [&](const char *id) {
+        QColor c = frameColor(id);
+        p.setPen(QPen(c, c == kOrigin ? 1.5 : 2.5));
+    };
+    framePen("frame:x-axis");
     p.drawLine(o, o + QPointF(40, 0));
-    p.drawLine(o, o - QPointF(0, 40));
     p.drawLine(o + QPointF(40, 0), o + QPointF(34, -3));
     p.drawLine(o + QPointF(40, 0), o + QPointF(34, 3));
+    p.drawText(o + QPointF(42, 4), "x");
+    framePen("frame:y-axis");
+    p.drawLine(o, o - QPointF(0, 40));
     p.drawLine(o - QPointF(0, 40), o - QPointF(3, 34));
     p.drawLine(o - QPointF(0, 40), o - QPointF(-3, 34));
-    p.drawText(o + QPointF(42, 4), "x");
     p.drawText(o + QPointF(-3, -43), "y");
+    framePen("frame:origin");
+    p.drawEllipse(o, 2.5, 2.5);
 
     // Guides under the rest, points over it; inactive features hidden.
     for (int pass = 0; pass < 3; ++pass)

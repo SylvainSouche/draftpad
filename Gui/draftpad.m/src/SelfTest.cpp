@@ -200,8 +200,10 @@ int runSelfTest(MainWindow &window, Core &core, const QString &grab)
     bool lastIsP = tree.topLevelItemCount() > 0 &&
                    tree.topLevelItem(tree.topLevelItemCount() - 1)
                            ->text(0) == "P";
-    // Two lines, a circle, four points; not the anonymous points.
-    check("tree", lastIsP && tree.topLevelItemCount() == 7);
+    // The frame (Origin and the axes) first, then two lines, a circle,
+    // four points; not the anonymous points.
+    check("tree", lastIsP && tree.topLevelItemCount() == 3 + 7 &&
+                      tree.topLevelItem(0)->text(0) == "Origin");
     tree.setCurrentItem(tree.topLevelItem(tree.topLevelItemCount() - 1));
     check("tree selects", core.selection().size() == 1);
     check("parameter editor", window.params().rowCount() >= 2);
@@ -409,11 +411,35 @@ int runSelfTest(MainWindow &window, Core &core, const QString &grab)
           core.selection() == std::vector<std::string>{distId});
     // Fixed start: the line is fully constrained.
     core.setSelection({});
+    std::string hId = newest("horizontal")->id;
+    bool greenBefore = !core.groupFull(hId) && !core.groupFull(distId);
     window.toolAction("tool:fixed")->trigger();
     click(&v, v.toScreen(core.shape(q1)->a));
     line = core.shape(q1);
     check("fully constrained",
           line && line->data.value("state", "") == "full");
+    // The constraints linked together turn orange at 0 DOF, in the
+    // view and in the tree; others stay green.
+    auto treeIcon = [&](const std::string &id) {
+        for (int i = 0; i < tree.topLevelItemCount(); ++i)
+            if (tree.topLevelItem(i)->data(0, Qt::UserRole).toString() ==
+                QString::fromStdString(id))
+                return tree.topLevelItem(i)->icon(0).pixmap(16).toImage();
+        return QImage();
+    };
+    auto hasColor = [](const QImage &img, int r, int g, int b) {
+        for (int y = 0; y < img.height(); ++y)
+            for (int x = 0; x < img.width(); ++x) {
+                QColor c = img.pixelColor(x, y);
+                if (c.alpha() > 200 && std::abs(c.red() - r) < 30 &&
+                    std::abs(c.green() - g) < 30 && std::abs(c.blue() - b) < 30)
+                    return true;
+            }
+        return false;
+    };
+    check("group at 0 DOF: orange",
+          greenBefore && core.groupFull(hId) && core.groupFull(distId) &&
+              hasColor(treeIcon(hId), 0xe0, 0x8a, 0x00));
     // One too many: over-constrained, reported; undo takes it back.
     window.toolAction("tool:vertical")->trigger();
     click(&v, v.toScreen((line->a + line->b) / 2) + QPointF(0, 2));
@@ -547,6 +573,41 @@ int runSelfTest(MainWindow &window, Core &core, const QString &grab)
               axis.red() > 150 && axis.green() < 100 &&
                   ruler.red() > 200 && ruler.red() < 240);
     }
+
+    // --- the frame: Origin and the axes, selectable ---
+    v.setView({{0, 0}, 10}, false);
+    core.setSelection({});
+    int features = int(core.shapes().size());
+    click(&v, v.toScreen({0, 0}));
+    check("select the origin",
+          core.selection() == std::vector<std::string>{"frame:origin"} &&
+              params.rowCount() >= 1 && params.item(0, 1)->text() == "Origin");
+    key(&v, Qt::Key_Delete);
+    check("the origin is not deleted",
+          int(core.shapes().size()) == features &&
+              core.selection().size() == 1);
+    // A command takes it as its first point.
+    window.toolAction(Viewer::Tool::Line)->trigger();
+    click(&v, v.toScreen({-12, -9}));
+    const Shape *fromO = newest("line");
+    check("a line from the selected origin",
+          fromO && fromO->data["refs"][0] == json({{"frame", "origin"}}));
+    // An axis, on the drawing's reference or on the overlay.
+    click(&v, v.toScreen({0, 0}) + QPointF(25, 0));
+    check("select the x axis",
+          core.selection() == std::vector<std::string>{"frame:x-axis"});
+    click(&v, QPointF(Viewer::kRuler + 34, v.height() - 34 - 20),
+          Qt::ShiftModifier);
+    check("and the y axis on the overlay", core.selection().size() == 2 &&
+                                               core.selected("frame:y-axis"));
+    core.setSelection({"frame:x-axis"});
+    window.toolAction("tool:parallel")->trigger();
+    click(&v, v.toScreen({-6, -4.5}));
+    const Shape *par = newest("parallel");
+    check("parallel to the selected axis",
+          par && par->data["refs"][0] == json({{"frame", "x-axis"}}));
+    core.run("edit.undo");
+    core.run("edit.undo");
 
     // Delete: what nothing depends on goes at once.
     core.setSelection({idOf("P")});

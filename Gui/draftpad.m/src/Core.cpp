@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <functional>
 #include <map>
 
 using json = nlohmann::json;
@@ -79,6 +80,27 @@ Core::Core(QObject *parent)
 {
     dp::registerCoreCommands(*registry_);
     session_ = std::make_unique<dp::Session>(*registry_);
+    // @impl 0f87-6b19-e83a-3cd4
+    // The fixed frame: a point and two axes, fully constrained.
+    auto frame = [](const char *id, const QString &name, const char *type,
+                    Shape::Kind kind, QPointF b) {
+        Shape s;
+        s.kind = kind;
+        s.id = std::string("frame:") + id;
+        s.name = name;
+        s.type = type;
+        s.role = "frame";
+        s.b = b;
+        s.infinite = kind == Shape::Kind::Line;
+        s.data = {{"state", "full"}};
+        return s;
+    };
+    frames_ = {frame("origin", tr("Origin"), "origin", Shape::Kind::Point,
+                     {0, 0}),
+               frame("x-axis", tr("X axis"), "axis", Shape::Kind::Line,
+                     {1, 0}),
+               frame("y-axis", tr("Y axis"), "axis", Shape::Kind::Line,
+                     {0, 1})};
     refresh();
 }
 
@@ -136,6 +158,7 @@ void Core::refresh()
         for (const json &id : info["solve"].value("overConstraints",
                                                   json::array()))
             over_.insert(id.get<std::string>());
+        findGroups();
     } catch (const dp::Error &e) {
         emit failed(QString::fromStdString(e.what()));
     }
@@ -158,8 +181,66 @@ const std::vector<json> &Core::tools()
     return *tools_;
 }
 
+// @impl 0f87-6b19-e83a-7df9
+void Core::findGroups()
+{
+    // Features linked by references fall in one group; a group with
+    // geometry, all of it fully constrained, has no degree of freedom
+    // left. Guides and the frame are fixed: they link nothing.
+    std::map<std::string, std::string> up;
+    std::function<std::string(const std::string &)> root =
+        [&](const std::string &id) -> std::string {
+        auto it = up.find(id);
+        if (it == up.end() || it->second == id)
+            return id;
+        return it->second = root(it->second);
+    };
+    auto join = [&](const std::string &a, const std::string &b) {
+        up.try_emplace(a, a);
+        up.try_emplace(b, b);
+        up[root(a)] = root(b);
+    };
+    for (const Shape &s : shapes_) {
+        up.try_emplace(s.id, s.id);
+        for (const json &r : s.data.value("refs", json::array()))
+            if (r.is_string())
+                if (const Shape *t = shape(r.get<std::string>());
+                    t && t->role != "guide")
+                    join(s.id, t->id);
+    }
+    std::map<std::string, bool> full;
+    for (const Shape &s : shapes_)
+        if (s.role == "geometry") {
+            auto [it, fresh] = full.try_emplace(root(s.id), true);
+            it->second = it->second && s.data.value("state", "") == "full";
+        }
+    fullGroup_.clear();
+    for (const Shape &s : shapes_)
+        if (auto it = full.find(root(s.id)); it != full.end() && it->second)
+            fullGroup_.insert(s.id);
+}
+
+json Core::refOf(const std::string &id)
+{
+    if (isFrame(id))
+        return json{{"frame", id.substr(6)}};
+    return id;
+}
+
+std::vector<std::string> Core::selectedFeatures() const
+{
+    std::vector<std::string> ids;
+    for (const std::string &id : selection_)
+        if (!isFrame(id))
+            ids.push_back(id);
+    return ids;
+}
+
 const Shape *Core::shape(const std::string &id) const
 {
+    for (const Shape &s : frames_)
+        if (s.id == id)
+            return &s;
     for (const Shape &s : shapes_)
         if (s.id == id)
             return &s;

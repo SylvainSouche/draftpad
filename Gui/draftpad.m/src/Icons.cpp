@@ -16,6 +16,9 @@ const QColor kInk(0x2a, 0x2f, 0x36);
 const QColor kGreen(0x1e, 0x9e, 0x48);
 const QColor kGray(0x55, 0x65, 0x75);
 const QColor kGuide(0x7a, 0x9c, 0xc0);
+const QColor kRed(0xd0, 0x20, 0x20);
+const QColor kOrange(0xe0, 0x8a, 0x00);
+const QColor kDeepRed(0xa0, 0x00, 0x1a);
 
 using Draw = std::function<void(QPainter &, const QColor &)>;
 
@@ -81,6 +84,17 @@ const std::map<QString, Draw> &drawings()
                               QPointF(12.5, 14), QPointF(18, 14)});
              p.setBrush(c);
              p.drawPolygon(arrow);
+         }},
+        {"origin",
+         [](QPainter &p, const QColor &) {
+             p.drawLine(QPointF(6, 18), QPointF(20, 18));
+             p.drawLine(QPointF(6, 18), QPointF(6, 4));
+             dot(p, {6, 18}, 2.6);
+         }},
+        {"axis",
+         [](QPainter &p, const QColor &) {
+             p.drawLine(QPointF(3, 12), QPointF(20, 12));
+             arrowHead(p, QPointF(22, 12), QPointF(3, 12));
          }},
         {"point",
          [](QPainter &p, const QColor &) {
@@ -245,6 +259,9 @@ QIcon dpIcon(const QString &k, IconStyle style)
         {"lengthNote", "length"}, {"angleNote", "angle"}};
     QString key = same.count(k) ? same.at(k) : k;
     QColor color = style == IconStyle::Constraint   ? kGreen
+                   : style == IconStyle::Full       ? kOrange
+                   : style == IconStyle::Over       ? kDeepRed
+                   : style == IconStyle::Frame      ? kRed
                    : style == IconStyle::Annotation ? kGray
                                                     : kInk;
     QIcon icon;
