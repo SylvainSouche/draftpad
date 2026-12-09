@@ -1967,6 +1967,12 @@
     "status": "proposed",
     "type": "req"
   },
+  "standard-server-security": {
+    "active": true,
+    "id": "0f87-6b19-367d-259b",
+    "status": "proposed",
+    "type": "ai"
+  },
   "status-bar": {
     "active": true,
     "id": "0687-6b16-cc4a-0233",
