@@ -486,9 +486,9 @@
     "type": "req"
   },
   "copy-paste-semantics": {
-    "active": true,
+    "active": false,
     "id": "0f87-6b19-2f2e-5009",
-    "status": "recorded",
+    "status": "superseded",
     "type": "obs"
   },
   "creation-mode-dropdown": {
@@ -1252,6 +1252,24 @@
     "id": "0687-6b17-c156-c78b",
     "status": "proposed",
     "type": "req"
+  },
+  "paste-behaviour": {
+    "active": true,
+    "id": "0f87-6b19-2f76-7e41",
+    "status": "proposed",
+    "type": "req"
+  },
+  "paste-between-drawings": {
+    "active": true,
+    "id": "0f87-6b19-2f76-01c1",
+    "status": "recorded",
+    "type": "obs"
+  },
+  "paste-like-duplicate": {
+    "active": true,
+    "id": "0f87-6b19-2f76-6530",
+    "status": "recorded",
+    "type": "dec"
   },
   "point-anchored-to-guide": {
     "active": true,
