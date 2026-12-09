@@ -1961,6 +1961,18 @@
     "status": "proposed",
     "type": "req"
   },
+  "plugin-kinds": {
+    "active": true,
+    "id": "0f87-6b19-4346-d2a9",
+    "status": "proposed",
+    "type": "req"
+  },
+  "plugin-scope-all": {
+    "active": true,
+    "id": "0f87-6b19-4346-9a58",
+    "status": "recorded",
+    "type": "dec"
+  },
   "plugin-scope-open": {
     "active": false,
     "id": "0f87-6b19-41c4-7723",
