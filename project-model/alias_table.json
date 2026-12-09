@@ -1637,6 +1637,12 @@
     "status": "proposed",
     "type": "nreq"
   },
+  "no-selective-undo": {
+    "active": true,
+    "id": "0f87-6b19-3db3-4d99",
+    "status": "proposed",
+    "type": "nreq"
+  },
   "no-sheet-default": {
     "active": true,
     "id": "0687-6b16-cc4a-169d",
@@ -2314,6 +2320,12 @@
     "id": "0f87-6b19-3b64-1629",
     "status": "superseded",
     "type": "obs"
+  },
+  "undo-reverse-order": {
+    "active": true,
+    "id": "0f87-6b19-3db3-efa7",
+    "status": "recorded",
+    "type": "dec"
   },
   "undo-transactions": {
     "active": false,
