@@ -851,6 +851,12 @@
     "status": "recorded",
     "type": "dec"
   },
+  "embedded-language-open": {
+    "active": true,
+    "id": "0f87-6b19-35ff-2616",
+    "status": "recorded",
+    "type": "obs"
+  },
   "empty-click-anonymous-point": {
     "active": true,
     "id": "0f87-6b18-4a5e-5ebf",
@@ -1871,11 +1877,29 @@
     "status": "proposed",
     "type": "req"
   },
-  "scripting-language-open": {
+  "scripting-both": {
     "active": true,
-    "id": "0f87-6b19-3443-67d6",
+    "id": "0f87-6b19-35ff-6396",
     "status": "recorded",
+    "type": "dec"
+  },
+  "scripting-embedded": {
+    "active": true,
+    "id": "0f87-6b19-35ff-33a9",
+    "status": "proposed",
+    "type": "req"
+  },
+  "scripting-language-open": {
+    "active": false,
+    "id": "0f87-6b19-3443-67d6",
+    "status": "superseded",
     "type": "obs"
+  },
+  "scripting-protocol": {
+    "active": true,
+    "id": "0f87-6b19-35ff-f168",
+    "status": "proposed",
+    "type": "req"
   },
   "selection-set": {
     "active": true,
