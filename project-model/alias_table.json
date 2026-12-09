@@ -54,8 +54,14 @@
     "type": "obs"
   },
   "annotation-constraint-pairing-v2": {
-    "active": true,
+    "active": false,
     "id": "0f87-6b19-18ed-67d4",
+    "status": "superseded",
+    "type": "obs"
+  },
+  "annotation-constraint-pairing-v3": {
+    "active": true,
+    "id": "0f87-6b19-1b02-1599",
     "status": "recorded",
     "type": "obs"
   },
@@ -155,15 +161,33 @@
     "status": "recorded",
     "type": "obs"
   },
+  "arc-length-parameter": {
+    "active": true,
+    "id": "0f87-6b19-1b02-ddd5",
+    "status": "proposed",
+    "type": "req"
+  },
   "autocad-draftsight-mismatch": {
     "active": true,
     "id": "0687-6b16-c7e2-8a20",
     "status": "recorded",
     "type": "obs"
   },
+  "axis-overlay": {
+    "active": true,
+    "id": "0f87-6b19-1b02-0474",
+    "status": "proposed",
+    "type": "req"
+  },
   "c-angle": {
     "active": true,
     "id": "0687-6b17-c4a8-c549",
+    "status": "proposed",
+    "type": "req"
+  },
+  "c-angle-axis": {
+    "active": true,
+    "id": "0f87-6b19-1b02-13b2",
     "status": "proposed",
     "type": "req"
   },
@@ -197,6 +221,30 @@
     "status": "proposed",
     "type": "req"
   },
+  "c-distance-scope": {
+    "active": true,
+    "id": "0f87-6b19-1b02-3359",
+    "status": "proposed",
+    "type": "req"
+  },
+  "c-dx-dy": {
+    "active": true,
+    "id": "0f87-6b19-1b02-e58b",
+    "status": "proposed",
+    "type": "req"
+  },
+  "c-equal": {
+    "active": true,
+    "id": "0f87-6b19-1b02-5d30",
+    "status": "deferred",
+    "type": "req"
+  },
+  "c-fixed-feature": {
+    "active": true,
+    "id": "0f87-6b19-1b02-c3e3",
+    "status": "proposed",
+    "type": "req"
+  },
   "c-fixed-point": {
     "active": true,
     "id": "0f87-6b19-18ed-11a2",
@@ -206,6 +254,12 @@
   "c-horizontal": {
     "active": true,
     "id": "0687-6b17-c4a8-07a6",
+    "status": "proposed",
+    "type": "req"
+  },
+  "c-length": {
+    "active": true,
+    "id": "0f87-6b19-1b02-40e2",
     "status": "proposed",
     "type": "req"
   },
@@ -219,6 +273,12 @@
     "active": true,
     "id": "0687-6b17-c4a8-6bc1",
     "status": "proposed",
+    "type": "req"
+  },
+  "c-rigid-set": {
+    "active": true,
+    "id": "0f87-6b19-1b02-02be",
+    "status": "deferred",
     "type": "req"
   },
   "c-tangent": {
@@ -326,6 +386,12 @@
   "constraint-grouping-1": {
     "active": true,
     "id": "0f87-6b19-19ec-5f70",
+    "status": "recorded",
+    "type": "dec"
+  },
+  "constraint-grouping-2": {
+    "active": true,
+    "id": "0f87-6b19-1b02-3fac",
     "status": "recorded",
     "type": "dec"
   },
@@ -916,6 +982,12 @@
     "id": "0f87-6b18-4671-5876",
     "status": "recorded",
     "type": "dec"
+  },
+  "no-curvature-continuity": {
+    "active": true,
+    "id": "0f87-6b19-1b02-0313",
+    "status": "proposed",
+    "type": "nreq"
   },
   "no-sheet-default": {
     "active": true,
