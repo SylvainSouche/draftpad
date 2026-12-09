@@ -1145,6 +1145,12 @@
     "status": "accepted",
     "type": "cand"
   },
+  "polyline-command": {
+    "active": true,
+    "id": "0f87-6b19-22ba-a463",
+    "status": "proposed",
+    "type": "req"
+  },
   "polyline-drag-arc": {
     "active": true,
     "id": "0f87-6b19-1d7e-b304",
@@ -1170,8 +1176,20 @@
     "type": "req"
   },
   "polyline-is-segments": {
-    "active": true,
+    "active": false,
     "id": "0f87-6b19-228d-0024",
+    "status": "superseded",
+    "type": "dec"
+  },
+  "polyline-is-segments-v2": {
+    "active": true,
+    "id": "0f87-6b19-22ba-c529",
+    "status": "recorded",
+    "type": "dec"
+  },
+  "polyline-no-grouping": {
+    "active": true,
+    "id": "0f87-6b19-22ba-28a0",
     "status": "recorded",
     "type": "dec"
   },
@@ -1200,9 +1218,9 @@
     "type": "ai"
   },
   "polyline-selection-group": {
-    "active": true,
+    "active": false,
     "id": "0f87-6b19-228d-4b84",
-    "status": "proposed",
+    "status": "rejected",
     "type": "req"
   },
   "polyline-shared-ends": {
@@ -1242,9 +1260,9 @@
     "type": "req"
   },
   "prim-polyline": {
-    "active": true,
+    "active": false,
     "id": "0687-6b16-cc5f-afc0",
-    "status": "proposed",
+    "status": "superseded",
     "type": "req"
   },
   "prim-text-geometry": {
