@@ -1157,6 +1157,12 @@
     "status": "rejected",
     "type": "cand"
   },
+  "gui-ops-rules": {
+    "active": true,
+    "id": "0f87-6b19-3e7b-74e6",
+    "status": "proposed",
+    "type": "ai"
+  },
   "gui-qt": {
     "active": true,
     "id": "0f87-6b19-3008-a03a",
@@ -2234,6 +2240,12 @@
   "tree-creation-order": {
     "active": true,
     "id": "0687-6b17-c157-e43b",
+    "status": "proposed",
+    "type": "req"
+  },
+  "two-operation-kinds": {
+    "active": true,
+    "id": "0f87-6b19-3e7b-4f87",
     "status": "proposed",
     "type": "req"
   },
