@@ -349,11 +349,28 @@ int runSelfTest(MainWindow &window, Core &core, const QString &grab)
     check("waits for the leader", count("distance") == 0 &&
                                       window.statusPrompt().text().contains(
                                           "where it goes"));
-    click(&v, v.toScreen({115, 20}));
+    // While it is placed, the dimension it would make follows the
+    // mouse, in blue.
+    mouse(&v, QEvent::MouseMove, v.toScreen({115.3, 20.4}), Qt::NoButton,
+          Qt::NoButton);
+    {
+        QImage img = v.grab().toImage();
+        QPointF at = v.toScreen({108, 20.4});
+        bool blue = false;
+        for (int dy = -2; dy <= 2; ++dy) {
+            QColor c = img.pixelColor(int(at.x()), int(at.y()) + dy);
+            blue = blue || (c.blue() > 150 && c.red() < 120);
+        }
+        check("leader preview", blue);
+    }
+    // Shift snaps the leader as it snaps a point.
+    click(&v, v.toScreen({115.3, 20.4}), Qt::ShiftModifier);
     const Shape *dist = newest("distance");
     check("distance placed",
           dist && dist->data["props"].contains("leader") &&
               dist->data["props"].value("constraint", false));
+    check("shift snaps the leader",
+          dist && dist->data["props"]["leader"] == json({115.0, 20.0}));
     // Its value, typed in the parameter editor.
     core.setSelection({dist->id});
     for (int r = 0; r < params.rowCount(); ++r)
@@ -431,8 +448,40 @@ int runSelfTest(MainWindow &window, Core &core, const QString &grab)
     // Constraints are features of the tree.
     bool inTree = false;
     for (int i = 0; i < tree.topLevelItemCount(); ++i)
-        inTree = inTree || tree.topLevelItem(i)->text(1) == "distance";
+        inTree = inTree || tree.topLevelItem(i)->data(0, Qt::UserRole + 1) ==
+                                  "distance";
     check("constraints in the tree", inTree);
+
+    // --- drag ---
+    v.setView({{300, 300}, 10}, false);
+    window.toolAction(Viewer::Tool::Line)->trigger(); // and back: Select
+    key(&v, Qt::Key_Escape);
+    core.setSelection({});
+    core.run("feature.create", {{"type", "point"}, {"name", "D1"},
+                                {"params", {300, 300}}});
+    core.run("feature.create",
+             {{"type", "line"}, {"name", "DL"}, {"refs", {"D1", {310, 300}}}});
+    auto drag = [&](QPointF from, QPointF to) {
+        mouse(&v, QEvent::MouseButtonPress, from, Qt::LeftButton,
+              Qt::LeftButton);
+        for (int i = 1; i <= 4; ++i)
+            mouse(&v, QEvent::MouseMove, from + (to - from) * (i / 4.0),
+                  Qt::NoButton, Qt::LeftButton);
+        mouse(&v, QEvent::MouseButtonRelease, to, Qt::LeftButton,
+              Qt::NoButton);
+    };
+    drag(v.toScreen({300, 300}), v.toScreen({302, 305}));
+    const Shape *dl = shapeNamed("DL");
+    check("drag a point, its line follows",
+          dl && gap(dl->a, {302, 305}) < 1e-6 && gap(dl->b, {310, 300}) < 1e-6);
+    core.run("edit.undo");
+    dl = shapeNamed("DL");
+    check("a drag is one undo step", dl && gap(dl->a, {300, 300}) < 1e-6);
+    drag(v.toScreen({305, 300}), v.toScreen({305, 304}));
+    dl = shapeNamed("DL");
+    check("drag a line", dl && gap(dl->a, {300, 304}) < 1e-6 &&
+                             gap(dl->b, {310, 304}) < 1e-6 &&
+                             core.selection().empty());
 
     // Delete: what nothing depends on goes at once.
     core.setSelection({idOf("P")});

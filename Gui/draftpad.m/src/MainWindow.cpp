@@ -1,4 +1,5 @@
 #include "MainWindow.h"
+#include "Icons.h"
 
 #include <dp/Units.h>
 
@@ -48,7 +49,7 @@ MainWindow::MainWindow(Core &core, QWidget *parent)
     // @impl 0f87-6b19-a995-59a9
     // The left pane: the feature tree, the parameter editor below it.
     tree_ = new QTreeWidget;
-    tree_->setHeaderLabels({tr("Feature"), tr("Type")});
+    tree_->setHeaderLabels({tr("Feature")});
     tree_->setRootIsDecorated(false);
     tree_->setSelectionMode(QAbstractItemView::ExtendedSelection);
     params_ = new QTableWidget(0, 2);
@@ -278,6 +279,10 @@ void MainWindow::buildMenus()
           std::pair{Viewer::Tool::Line, tr("Line")},
           std::pair{Viewer::Tool::Circle, tr("Circle")}}) {
         QAction *a = new QAction(name, this);
+        a->setIcon(dpIcon(tool == Viewer::Tool::Point  ? "point"
+                          : tool == Viewer::Tool::Line ? "line"
+                                                       : "circle",
+                          IconStyle::Geometry));
         a->setCheckable(true);
         a->setToolTip(name + tr(": click once for one, twice to keep "
                                 "it on (Escape ends)"));
@@ -314,8 +319,13 @@ void MainWindow::buildMenus()
                 continue;
             QString label = QString::fromStdString(t.value("label", ""));
             QAction *a = new QAction(label, this);
+            a->setIcon(dpIcon(QString::fromStdString(t.value("name", "")),
+                              QString(group) == "constraint"
+                                  ? IconStyle::Constraint
+                                  : IconStyle::Annotation));
             a->setCheckable(true);
-            a->setToolTip(QString::fromStdString(t.value("description", "")) +
+            a->setToolTip(label + ": " +
+                          QString::fromStdString(t.value("description", "")) +
                           tr(" (click once for one, twice to keep it on)"));
             a->setStatusTip(a->toolTip());
             connect(a, &QAction::triggered, this, [this, t] {
@@ -392,14 +402,16 @@ void MainWindow::refresh()
     for (const Shape &s : core_.shapes()) {
         if (s.anonymous)
             continue;
+        // @impl 0f87-6b19-dcd4-a891
+        // An icon for the type; its name in the tooltip.
         auto *item = new QTreeWidgetItem(
-            {s.name.isEmpty() ? QString::fromStdString(s.id) : s.name,
-             s.type});
+            {s.name.isEmpty() ? QString::fromStdString(s.id) : s.name});
+        item->setIcon(0, dpIcon(s.type, iconStyleOf(s.role)));
+        item->setToolTip(0, s.type);
         item->setData(0, Qt::UserRole, QString::fromStdString(s.id));
-        if (!s.active) {
+        item->setData(0, Qt::UserRole + 1, s.type);
+        if (!s.active)
             item->setForeground(0, Qt::gray);
-            item->setForeground(1, Qt::gray);
-        }
         if (s.construction) {
             QFont f = item->font(0);
             f.setItalic(true);

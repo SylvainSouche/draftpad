@@ -187,7 +187,7 @@ void Viewer::clickPlugin(QPointF screen)
     QPointF w = toWorld(screen);
     bool text = plugin_.value("text", false);
     if (placing_) {
-        makePlugin(w);
+        makePlugin(leaderAt(screen));
         return;
     }
     if (text && picked_.empty()) {
@@ -263,6 +263,57 @@ void Viewer::makePlugin(std::optional<QPointF> at)
     finish();
 }
 
+QPointF Viewer::leaderAt(QPointF screen)
+{
+    QPointF w = toWorld(screen);
+    if (!shift_)
+        return w;
+    // @impl 0f87-6b19-dcd4-8dc3
+    // With shift, the leader snaps as an input does.
+    if (auto r = core_.run("input.snap", {{"at", {w.x(), w.y()}}}))
+        w = {(*r)["at"][0].get<double>(), (*r)["at"][1].get<double>()};
+    return w;
+}
+
+// @impl 0f87-6b19-dcd4-8dc3
+void Viewer::drawPreviewNote(QPainter &p)
+{
+    // The note a last click would make, its leader at the mouse.
+    const json *form = exactForm();
+    bool text = plugin_.value("text", false);
+    if (!placing_ || (!form && !text))
+        return;
+    std::vector<Shape> points;
+    points.reserve(picked_.size());
+    std::vector<const Shape *> in;
+    for (const Picked &k : picked_) {
+        const Shape *s = k.id.empty() ? nullptr : core_.shape(k.id);
+        if (!s) {
+            Shape pt;
+            pt.kind = Shape::Kind::Point;
+            pt.a = k.at;
+            points.push_back(pt);
+            s = &points.back();
+        }
+        in.push_back(s);
+    }
+    Shape note;
+    note.type = QString::fromStdString(
+        form ? form->value("type", "") : std::string("text"));
+    json props = form ? form->value("props", json::object()) : json::object();
+    note.role = text || !props.value("constraint", true) ? "annotation"
+                                                         : "constraint";
+    QPointF at = leaderAt(mouse_);
+    props[text ? "position" : "leader"] = {at.x(), at.y()};
+    note.data = {{"props", props}, {"refs", json::array()}};
+    std::size_t hits = noteHits_.size();
+    p.save();
+    p.setOpacity(0.8);
+    drawNote(p, note, &in);
+    p.restore();
+    noteHits_.resize(hits); // a preview is not picked
+}
+
 std::string Viewer::featureAt(QPointF screen)
 {
     // Notes first: they are drawn over the geometry.
@@ -306,19 +357,24 @@ QColor Viewer::noteColor(const Shape &s) const
 }
 
 // @impl 0f87-6b19-b5f8-d7f9
-void Viewer::drawNote(QPainter &p, const Shape &s)
+void Viewer::drawNote(QPainter &p, const Shape &s,
+                      const std::vector<const Shape *> *inputs)
 {
     const json &f = s.data;
     const json props = f.value("props", json::object());
+    const bool preview = inputs != nullptr;
     std::vector<const Shape *> in;
-    for (const json &r : f.value("refs", json::array()))
-        in.push_back(r.is_string() ? core_.shape(r.get<std::string>())
-                                   : nullptr);
+    if (inputs)
+        in = *inputs;
+    else
+        for (const json &r : f.value("refs", json::array()))
+            in.push_back(r.is_string() ? core_.shape(r.get<std::string>())
+                                       : nullptr);
     // A frame reference: the x or y axis, through the origin.
     std::vector<json> frames;
     for (const json &r : f.value("refs", json::array()))
         frames.push_back(r.is_object() ? r.value("frame", "") : "");
-    QColor color = noteColor(s);
+    QColor color = preview ? QColor(0x1e, 0x6f, 0xd9) : noteColor(s);
     bool chosen = core_.selected(s.id) || s.id == hoverId_;
     p.setPen(QPen(chosen && !core_.selected(s.id) ? QColor(0x1e, 0x6f, 0xd9)
                                                   : color,
@@ -373,6 +429,11 @@ void Viewer::drawNote(QPainter &p, const Shape &s)
                        : f.value("measure", 0.0);
     if (s.role == "annotation" && f.contains("measure"))
         value = f["measure"].get<double>();
+    // A preview has no value yet: what it measures, on the screen.
+    auto measured = [&](double v) { return preview ? v : value; };
+    auto gap = [&](QPointF a, QPointF b) {
+        return std::hypot((a - b).x(), (a - b).y()) / view_.scale;
+    };
 
     // A dimension between two screen points, its line through the
     // leader (or a little off when there is none).
@@ -476,7 +537,7 @@ void Viewer::drawNote(QPainter &p, const Shape &s)
             b = foot(*a, l1->first, l1->second);
         }
         if (a && b)
-            dimension(*a, *b, number(value));
+            dimension(*a, *b, number(measured(gap(*a, *b))));
     } else if (type == "dx" || type == "dy") {
         std::optional<QPointF> a = pointOf(0), b = pointOf(1);
         if (!a || !b)
@@ -497,10 +558,15 @@ void Viewer::drawNote(QPainter &p, const Shape &s)
         arrow(p, a2, b2);
         arrow(p, b2, a2);
         QPointF n = type == "dx" ? QPointF(0, -9) : QPointF(14, 0);
-        label((a2 + b2) / 2 + n, number(value));
+        label((a2 + b2) / 2 + n,
+              number(measured(type == "dx"
+                                  ? std::abs(b->x() - a->x()) / view_.scale
+                                  : std::abs(b->y() - a->y()) /
+                                        view_.scale)));
     } else if (type == "length") {
         if (auto l = lineOf(0)) {
-            dimension(l->first, l->second, number(value));
+            dimension(l->first, l->second,
+                      number(measured(gap(l->first, l->second))));
         } else if (!in.empty() && in[0] &&
                    (in[0]->kind == Shape::Kind::Circle ||
                     in[0]->kind == Shape::Kind::Arc)) {
@@ -517,7 +583,8 @@ void Viewer::drawNote(QPainter &p, const Shape &s)
             if (leader && std::hypot((at - c).x(), (at - c).y()) > r)
                 p.drawLine(c + u * r, at);
             label(at, (diameter ? QString::fromUtf8("⌀") : "R") +
-                          number(value));
+                          number(measured(in[0]->radius *
+                                          (diameter ? 2 : 1))));
         }
     } else if (type == "angle") {
         auto l0 = lineOf(0), l1 = lineOf(1);
@@ -534,6 +601,10 @@ void Viewer::drawNote(QPainter &p, const Shape &s)
                           : 40;
         // Screen y points down: the drawing's angles turn the other way.
         double a0 = std::atan2(-da.y(), da.x()) * 180 / M_PI;
+        if (preview) {
+            double a1 = std::atan2(-db.y(), db.x()) * 180 / M_PI;
+            value = std::fmod(a1 - a0 + 360, 180.0);
+        }
         QRectF box(o.x() - r, o.y() - r, 2 * r, 2 * r);
         QPainterPath path;
         path.arcMoveTo(box, a0);
@@ -554,6 +625,7 @@ void Viewer::drawNote(QPainter &p, const Shape &s)
             p.drawLine(at, to);
             arrow(p, to, at);
         }
-        label(at, QString::fromStdString(props.value("text", "")));
+        label(at, preview ? tr("Text")
+                          : QString::fromStdString(props.value("text", "")));
     }
 }

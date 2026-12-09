@@ -53,7 +53,12 @@ lines, circles), then, for a dimension, where its leader goes.
 Constraints are green, orange once what they hold is fully constrained,
 deep red when over-constrained; annotations are gray. The Constraint
 check box, in the parameter editor or the right-click menu, turns a
-dimension into an annotation and back.
+dimension into an annotation and back. While a leader is placed, the
+dimension follows the mouse; shift snaps it.
+
+With Select, drag a point or a line to move it: what is attached
+follows, as far as the constraints let it. Dragging a selected feature
+moves the whole selection; a drag is one step of Undo.
 
 ```sh
 build/macos-arm64/bin/dpserver [FILE]

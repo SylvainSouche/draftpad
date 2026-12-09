@@ -128,7 +128,13 @@ private:
     /// The feature under a screen position: a note first, then the
     /// nearest geometry.
     std::string featureAt(QPointF screen);
-    void drawNote(QPainter &p, const Shape &s);
+    /// Draws a constraint or annotation; inputs, when given, stand for
+    /// its refs (a preview, whose inputs need not be features yet).
+    void drawNote(QPainter &p, const Shape &s,
+                  const std::vector<const Shape *> *inputs = nullptr);
+    void drawPreviewNote(QPainter &p);
+    /// Where a leader goes for a mouse position: snapped with shift.
+    QPointF leaderAt(QPointF screen);
     QColor noteColor(const Shape &s) const;
     void drawShape(QPainter &p, const Shape &s, const QColor &color,
                    double thick);
@@ -143,7 +149,11 @@ private:
     Under under_; ///< What is under the mouse.
     QPointF mouse_;
     bool space_ = false, shift_ = false;
-    enum class Gesture { None, Pan, Zoom, Click } gesture_ = Gesture::None;
+    enum class Gesture { None, Pan, Zoom, Click, Drag } gesture_ =
+        Gesture::None;
+    std::vector<std::string> dragIds_; ///< what a drag moves
+    bool dragRecorded_ = false; ///< the drag's last move is an undo step
+    void dragTo(QPointF screen);
     QPointF pressAt_, zoomAnchor_;
     ViewState gestureStart_;
     QElapsedTimer wheelTimer_;

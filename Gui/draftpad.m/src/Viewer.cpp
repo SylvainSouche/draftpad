@@ -359,6 +359,7 @@ void Viewer::click(QPointF s, Qt::KeyboardModifiers mods)
         return;
     }
     if (tool_ == Tool::Plugin) {
+        shift_ = mods & Qt::ShiftModifier;
         clickPlugin(s);
         return;
     }
@@ -465,6 +466,35 @@ void Viewer::mouseMoveEvent(QMouseEvent *e)
         setView(v, false);
         return;
     }
+    // @impl 0f87-6b19-dcd4-06fc
+    // With Select, a press on geometry that moves a few pixels is a
+    // drag: the feature, or the selection it is in, moves with the
+    // mouse, and the rest follows as far as the constraints let it.
+    if (gesture_ == Gesture::Click && tool_ == Tool::Select &&
+        distance(mouse_, pressAt_) > 4) {
+        std::string id = featureAt(pressAt_);
+        const Shape *s = core_.shape(id);
+        if (s && s->role == "geometry") {
+            dragIds_.clear();
+            if (core_.selected(id)) {
+                for (const std::string &k : core_.selection())
+                    if (const Shape *g = core_.shape(k);
+                        g && g->role == "geometry")
+                        dragIds_.push_back(k);
+            } else {
+                dragIds_ = {id};
+            }
+            gesture_ = Gesture::Drag;
+            dragRecorded_ = false;
+            setCursor(Qt::SizeAllCursor);
+        } else {
+            gesture_ = Gesture::None; // not a click any more
+        }
+    }
+    if (gesture_ == Gesture::Drag) {
+        dragTo(mouse_);
+        return;
+    }
     if (gesture_ == Gesture::Zoom) {
         // Dragging down zooms in, up zooms out.
         double dy = mouse_.y() - pressAt_.y();
@@ -529,8 +559,30 @@ void Viewer::mouseReleaseEvent(QMouseEvent *e)
         setCursor(tool_ == Tool::Select ? Qt::ArrowCursor : Qt::CrossCursor);
         return;
     }
+    if (g == Gesture::Drag) {
+        setCursor(Qt::ArrowCursor);
+        return;
+    }
     if (g == Gesture::Click && e->button() == Qt::LeftButton)
         click(e->position(), e->modifiers());
+}
+
+// @impl 0f87-6b19-dcd4-06fc
+void Viewer::dragTo(QPointF screen)
+{
+    // Each move starts again from where the drag began: the last one is
+    // undone first, so the whole drag is one step of the history, and
+    // every solve starts from the same drawing.
+    if (dragRecorded_)
+        core_.run("edit.undo");
+    QPointF d = toWorld(screen) - toWorld(pressAt_);
+    json ids = json::array();
+    for (const std::string &id : dragIds_)
+        ids.push_back(id);
+    std::uint64_t before = core_.version();
+    core_.run("feature.move", {{"ids", ids}, {"by", {d.x(), d.y()}}});
+    dragRecorded_ = core_.version() != before;
+    update();
 }
 
 void Viewer::wheelEvent(QWheelEvent *e)
@@ -745,10 +797,7 @@ void Viewer::paintEvent(QPaintEvent *)
                 QPointF c = toScreen(k.at);
                 p.drawEllipse(c, 4, 4);
             }
-        if (placing_ && !picked_.empty()) {
-            p.setPen(QPen(kSnap, 1.2, Qt::DashLine));
-            p.drawLine(toScreen(picked_.back().at), mouse_);
-        }
+        drawPreviewNote(p);
     }
 
     // The command's preview and the snap, in blue.

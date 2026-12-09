@@ -90,6 +90,8 @@ public:
     {
         return over_.count(id) > 0;
     }
+    /// The number of changes made to the drawing so far.
+    std::uint64_t version() const { return version_; }
     /// How many constraints the last solve could not satisfy.
     std::size_t overCount() const { return over_.size(); }
     /// The tools of the plugins (tools.list).

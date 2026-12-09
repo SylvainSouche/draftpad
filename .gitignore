@@ -2,3 +2,4 @@ build/
 .gen-*.mk
 __pycache__/
 .DS_Store
+*.core

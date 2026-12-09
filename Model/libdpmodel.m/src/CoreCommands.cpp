@@ -363,6 +363,61 @@ void addFeatureCommands(Registry &r)
             }
             return list;
         }));
+    // @impl 0f87-6b19-dcd4-59e2
+    // A drag: what is moved is held, the rest follows as far as the
+    // constraints let it; an anonymous point moved stays anonymous.
+    r.addCommand(std::make_unique<SimpleCommand>(
+        "feature.move",
+        "Moves features by [dx, dy]: points, the points a feature is "
+        "built on, guides across; the rest of the drawing follows",
+        schema({{"ids", {{"type", "array"}}},
+                {"by", {{"type", "array"}}}},
+               {"ids", "by"}),
+        true, [](Session &s, const json &p) {
+            Document &doc = s.document();
+            const json by = required(p, "by");
+            if (!by.is_array() || by.size() != 2 || !by[0].is_number() ||
+                !by[1].is_number())
+                throw Error("bad-params", "by is [dx, dy]");
+            const double dx = by[0], dy = by[1];
+            std::set<Id> moved;
+            auto movePoint = [&](Id id) {
+                if (!moved.insert(id).second)
+                    return;
+                Feature f = doc.get(id);
+                f.params[0] += dx;
+                f.params[1] += dy;
+                doc.replace(f);
+            };
+            for (const json &arg : required(p, "ids")) {
+                const Feature &f = doc.get(featureArg(doc, arg));
+                if (f.type == "point") {
+                    movePoint(f.id);
+                } else if (f.type == "guide") {
+                    if (!moved.insert(f.id).second)
+                        continue;
+                    Feature g = f;
+                    g.params[0] += g.props.value("orientation", "") ==
+                                           "vertical"
+                                       ? dx
+                                       : dy;
+                    doc.replace(g);
+                } else {
+                    for (const Ref &r : f.refs)
+                        if (r.vertex.empty() && r.id != 0)
+                            if (const Feature *q = doc.find(r.id);
+                                q && q->type == "point")
+                                movePoint(q->id);
+                    moved.insert(f.id);
+                }
+            }
+            s.solve(moved);
+            json ids = json::array();
+            for (Id id : moved)
+                ids.push_back(idToString(id));
+            return json{{"moved", ids}, {"solve", solveSummary(s)}};
+        }));
+
     // @impl 0f87-6b19-659a-5e4b
     // @impl 0f87-6b19-9bad-e2a3
     // The id selects the feature: it is never edited.

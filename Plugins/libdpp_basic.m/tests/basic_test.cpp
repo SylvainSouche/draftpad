@@ -917,6 +917,39 @@ ATF_TEST_CASE_BODY(delete_cutter_reassign)
                    "unknown-feature");
 }
 
+// @impl 0f87-6b19-dcd4-65f7
+// Drag: a moved line keeps its anonymous points anonymous; a moved
+// point takes its line along; a fixed point does not move.
+ATF_TEST_CASE_WITHOUT_HEAD(move_features);
+ATF_TEST_CASE_BODY(move_features)
+{
+    Fixture fx;
+    json l = fx.create({{"type", "line"}, {"name", "L"},
+                        {"refs", {{0, 0}, {10, 0}}}});
+    json r = fx.run("feature.move", {{"ids", {"L"}}, {"by", {5, 2}}});
+    ATF_REQUIRE_EQ(r["moved"].size(), 3u);
+    json a = fx.run("feature.get", {{"id", l["refs"][0]}});
+    ATF_REQUIRE(a["anonymous"]);
+    ATF_REQUIRE(near(a["params"][0], 5) && near(a["params"][1], 2));
+    // A named end, moved: the line follows it.
+    fx.create({{"type", "point"}, {"name", "P"}, {"params", {30, 0}}});
+    json m = fx.create({{"type", "line"}, {"name", "M"},
+                        {"refs", {"P", {40, 0}}}});
+    fx.run("feature.move", {{"ids", {"P"}}, {"by", {0, 3}}});
+    json v = fx.run("feature.get", {{"id", "M"}})["vertices"];
+    ATF_REQUIRE(near(v["start"][1], 3) && near(v["end"][1], 0));
+    // One step: undo puts the line back, redo moves it again.
+    fx.run("edit.undo");
+    v = fx.run("feature.get", {{"id", "M"}})["vertices"];
+    ATF_REQUIRE(near(v["start"][1], 0));
+    fx.run("edit.redo");
+    // Fixed where it is: the move gives way.
+    fx.create({{"type", "fixed"}, {"refs", {"P"}}});
+    fx.run("feature.move", {{"ids", {"P"}}, {"by", {4, 0}}});
+    json pp = fx.run("feature.get", {{"id", "P"}});
+    ATF_REQUIRE(near(pp["params"][0], 30) && near(pp["params"][1], 3));
+}
+
 // @impl 0f87-6b19-b5f8-96a5
 ATF_TEST_CASE_WITHOUT_HEAD(tools_listed);
 ATF_TEST_CASE_BODY(tools_listed)
@@ -1125,5 +1158,6 @@ ATF_INIT_TEST_CASES(tcs)
     ATF_ADD_TEST_CASE(tcs, macro_unnamed_features);
     ATF_ADD_TEST_CASE(tcs, input_candidates);
     ATF_ADD_TEST_CASE(tcs, tools_listed);
+    ATF_ADD_TEST_CASE(tcs, move_features);
     ATF_ADD_TEST_CASE(tcs, uc_split_distance_vertical);
 }
