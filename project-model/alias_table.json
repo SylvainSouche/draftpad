@@ -1361,6 +1361,12 @@
     "status": "recorded",
     "type": "dec"
   },
+  "new-point-from-extremity": {
+    "active": true,
+    "id": "0f87-6b19-32f4-26e8",
+    "status": "open",
+    "type": "cand"
+  },
   "no-auto-arc-to-circle": {
     "active": true,
     "id": "0f87-6b19-320e-7b7a",
@@ -1601,6 +1607,12 @@
     "status": "proposed",
     "type": "req"
   },
+  "prefer-shared-point": {
+    "active": true,
+    "id": "0f87-6b19-32f4-7345",
+    "status": "proposed",
+    "type": "ai"
+  },
   "prim-circle-arc": {
     "active": true,
     "id": "0687-6b16-cc5f-fb35",
@@ -1762,6 +1774,12 @@
     "id": "0687-6b16-cc60-a286",
     "status": "proposed",
     "type": "req"
+  },
+  "share-anonymous-point": {
+    "active": true,
+    "id": "0f87-6b19-32f4-c642",
+    "status": "open",
+    "type": "cand"
   },
   "simple-and-free": {
     "active": true,
