@@ -1145,6 +1145,12 @@
     "status": "accepted",
     "type": "ai"
   },
+  "gui-lease-local-user": {
+    "active": true,
+    "id": "0f87-6b19-3ef0-5a2f",
+    "status": "recorded",
+    "type": "obs"
+  },
   "gui-no-logic": {
     "active": true,
     "id": "0f87-6b19-35d3-5202",
@@ -1157,9 +1163,21 @@
     "status": "rejected",
     "type": "cand"
   },
-  "gui-ops-rules": {
+  "gui-ops-mcp": {
     "active": true,
+    "id": "0f87-6b19-3ef0-bfa5",
+    "status": "proposed",
+    "type": "req"
+  },
+  "gui-ops-rules": {
+    "active": false,
     "id": "0f87-6b19-3e7b-74e6",
+    "status": "superseded",
+    "type": "ai"
+  },
+  "gui-ops-rules-v2": {
+    "active": true,
+    "id": "0f87-6b19-3ef0-eeca",
     "status": "proposed",
     "type": "ai"
   },
@@ -1466,6 +1484,18 @@
   "lease-full-control": {
     "active": true,
     "id": "0f87-6b19-3be2-60d7",
+    "status": "proposed",
+    "type": "req"
+  },
+  "lease-kinds": {
+    "active": true,
+    "id": "0f87-6b19-3ef0-6856",
+    "status": "recorded",
+    "type": "dec"
+  },
+  "lease-scope": {
+    "active": true,
+    "id": "0f87-6b19-3ef0-f9df",
     "status": "proposed",
     "type": "req"
   },
