@@ -371,6 +371,18 @@
     "status": "proposed",
     "type": "req"
   },
+  "circle-distinct-from-arc": {
+    "active": true,
+    "id": "0f87-6b19-31ed-5858",
+    "status": "proposed",
+    "type": "ai"
+  },
+  "circle-vs-arc-open": {
+    "active": true,
+    "id": "0f87-6b19-31ed-7355",
+    "status": "recorded",
+    "type": "obs"
+  },
   "command-consumes-selection": {
     "active": true,
     "id": "0687-6b16-cc60-e480",
