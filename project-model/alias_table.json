@@ -1613,6 +1613,12 @@
     "status": "proposed",
     "type": "nreq"
   },
+  "no-branch-merge": {
+    "active": true,
+    "id": "0f87-6b19-3e11-c000",
+    "status": "proposed",
+    "type": "nreq"
+  },
   "no-change-attribution": {
     "active": true,
     "id": "0f87-6b19-3be2-737a",
@@ -1628,6 +1634,12 @@
   "no-import-export-yet": {
     "active": true,
     "id": "0f87-6b19-2e17-c61a",
+    "status": "recorded",
+    "type": "dec"
+  },
+  "no-real-branching": {
+    "active": true,
+    "id": "0f87-6b19-3e11-daba",
     "status": "recorded",
     "type": "dec"
   },
