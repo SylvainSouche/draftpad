@@ -36,3 +36,12 @@ it is also an MCP server (`initialize`, `tools/list`, `tools/call`).
 ```json
 {"jsonrpc":"2.0","id":1,"method":"feature.create","params":{"type":"point","params":[0,"1 cm"]}}
 ```
+
+With `--listen` (or `--socket PATH`) it also serves other clients of the
+same user on a Unix domain socket, by default
+`$TMPDIR/draftpad-<uid>/<pid>.sock`. Each connection is a client with its
+own lease: a change takes the free lease on the fly (first class, committed
+at once); `lease.request {"class":"servant"}` gives a private branch,
+published by `lease.commit`. Clients are notified with `lease.granted`,
+`lease.expired` and `drawing.changed`. `--lease-seconds` and
+`--lease-extensions` set the lease; `--no-stdio` serves the socket only.
