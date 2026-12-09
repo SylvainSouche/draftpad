@@ -2027,6 +2027,24 @@
     "status": "proposed",
     "type": "ai"
   },
+  "macro-replays-unnamed-refs": {
+    "active": true,
+    "id": "0f87-6b19-9a96-83d0",
+    "status": "proposed",
+    "type": "req"
+  },
+  "macro-unnamed-feature-refs": {
+    "active": true,
+    "id": "0f87-6b19-9a96-e5e0",
+    "status": "recorded",
+    "type": "obs"
+  },
+  "macro-unnamed-must-resolve": {
+    "active": true,
+    "id": "0f87-6b19-9a96-729e",
+    "status": "recorded",
+    "type": "dec"
+  },
   "max-80-columns": {
     "active": true,
     "id": "0f87-6b19-420f-8cb8",
