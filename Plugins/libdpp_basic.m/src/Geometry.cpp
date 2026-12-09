@@ -120,14 +120,28 @@ public:
         }
         return FeatureType::vertex(f, which, ev);
     }
+    // @impl 0f87-6b19-79bc-8614
+    std::optional<Ref> vertexPoint(const Feature &f,
+                                   const std::string &which) const override
+    {
+        if (f.props.value("infinite", false))
+            return std::nullopt;
+        std::size_t k = firstInput(f);
+        if (which == "start")
+            return f.refs[k];
+        if (which == "end")
+            return f.refs[k + 1];
+        return std::nullopt;
+    }
 };
 
 /// Circles and arcs share one circular geometry.
 ///
 /// A circle has its own center (cx, cy) or a center point as input,
 /// and a radius r. An arc has the same two forms plus start and end
-/// angles, or a third form: a circle as input for its center and
-/// radius, and its start and end points, anchored on that circle.
+/// angles; or its start and end points as inputs and its center
+/// (cx, cy), kept as far from both; or a circle as input for its center
+/// and radius, and its start and end points, anchored on that circle.
 class CircularType : public FeatureType {
 public:
     explicit CircularType(bool arc) : arc_(arc) {}
@@ -137,15 +151,16 @@ public:
     {
         return arc_ ? "An arc counterclockwise from start to end: center "
                       "cx, cy (or a center point input), radius r, "
-                      "start and end in degrees; or a circle input and "
+                      "start and end in degrees; or start and end point "
+                      "inputs and center cx, cy; or a circle input and "
                       "start and end point inputs"
                     : "A circle of center cx, cy (or a center point "
                       "input) and radius r";
     }
     Role role(const Feature &) const override { return Role::Geometry; }
 
-    /// The form of a feature: 0 own center, 1 center point, 3 on a
-    /// circle with end points.
+    /// The form of a feature: 0 own center, 1 center point, 2 end points
+    /// and own center, 3 on a circle with end points.
     static std::size_t form(const Feature &f) { return inputs(f).size(); }
 
     std::vector<ParamSpec> params(const Feature &f) const override
@@ -154,8 +169,10 @@ public:
         std::vector<ParamSpec> p;
         if (n == 3)
             return p;
-        if (n == 0)
+        if (n == 0 || n == 2)
             p = {{"cx", ValueKind::Length}, {"cy", ValueKind::Length}};
+        if (n == 2)
+            return p;
         p.push_back({"r", ValueKind::Length});
         if (arc_) {
             p.push_back({"start", ValueKind::Angle});
@@ -167,10 +184,14 @@ public:
     {
         expectInputs(f, ev, 0, arc_ ? 3 : 1);
         std::vector<Ref> in = inputs(f);
-        if (in.size() == 2)
-            badFeature(f, "takes 0, 1 or 3 geometric inputs");
         if (in.size() == 1)
             expectPoint(f, ev, in[0]);
+        if (in.size() == 2) {
+            expectPoint(f, ev, in[0]);
+            expectPoint(f, ev, in[1]);
+            if (in[0] == in[1])
+                badFeature(f, "needs two different end points");
+        }
         if (in.size() == 3) {
             if (ev.shape(in[0]) != Shape::Circle)
                 badFeature(f, "on a circle takes it as first input");
@@ -178,8 +199,36 @@ public:
             expectPoint(f, ev, in[2]);
         }
         std::size_t r = in.empty() ? 2 : 0;
-        if (in.size() < 3 && f.params.size() > r && f.params[r] <= 0)
+        if (in.size() < 2 && f.params.size() > r && f.params[r] <= 0)
             badFeature(f, "needs a positive radius");
+    }
+    // @impl 0f87-6b19-79bd-95bb
+    /// An arc on two end points keeps its center as far from both.
+    int equationCount(const Feature &f, const Evaluator &) const override
+    {
+        return arc_ && form(f) == 2 ? 1 : 0;
+    }
+    void residuals(const Feature &f, const Evaluator &ev,
+                   double *out) const override
+    {
+        std::vector<Ref> in = inputs(f);
+        Vec2 c{f.params[0], f.params[1]};
+        out[0] = (ev.point(in[0]) - c).norm() - (ev.point(in[1]) - c).norm();
+    }
+    /// Puts the center of an arc on two end points on their bisector,
+    /// nearest to where it was given (by default, their middle).
+    void complete(Feature &f, const Evaluator &ev) const override
+    {
+        if (!arc_ || form(f) != 2 || f.params.size() != 2)
+            return;
+        std::vector<Ref> in = inputs(f);
+        Vec2 p = ev.point(in[0]), q = ev.point(in[1]);
+        Vec2 m = (p + q) * 0.5, d = q - p;
+        Vec2 c{f.params[0], f.params[1]};
+        Vec2 n{-d.y, d.x};
+        double nn = n.dot(n);
+        Vec2 on = nn < 1e-24 ? m : m + n * ((c - m).dot(n) / nn);
+        f.params = {on.x, on.y};
     }
     // @impl 0f87-6b19-6d53-fe35
     /// An angle moves the arc's end by its arc length at the radius.
@@ -201,6 +250,13 @@ public:
             if (m.mirrors())
                 std::swap(f.refs[firstInput(f) + 1],
                           f.refs[firstInput(f) + 2]);
+            return;
+        }
+        if (n == 2) {
+            Vec2 c = m.apply({f.params[0], f.params[1]});
+            f.params = {c.x, c.y};
+            if (m.mirrors())
+                std::swap(f.refs[firstInput(f)], f.refs[firstInput(f) + 1]);
             return;
         }
         std::size_t k = 0;
@@ -232,6 +288,18 @@ public:
             c.arc = true;
             c.start = normalDegrees(angleOf(ev.point(in[1]) - c.center));
             c.end = normalDegrees(angleOf(ev.point(in[2]) - c.center));
+            if (c.end <= c.start)
+                c.end += 360;
+            return c;
+        }
+        if (in.size() == 2) {
+            Circle c;
+            c.arc = true;
+            c.center = {f.params[0], f.params[1]};
+            Vec2 p = ev.point(in[0]), q = ev.point(in[1]);
+            c.radius = (p - c.center).norm();
+            c.start = normalDegrees(angleOf(p - c.center));
+            c.end = normalDegrees(angleOf(q - c.center));
             if (c.end <= c.start)
                 c.end += 360;
             return c;
@@ -271,6 +339,22 @@ public:
         if (arc_ && which == "middle")
             return pointAt(c, (c.start + c.end) / 2);
         return FeatureType::vertex(f, which, ev);
+    }
+    // @impl 0f87-6b19-79bc-8614
+    std::optional<Ref> vertexPoint(const Feature &f,
+                                   const std::string &which) const override
+    {
+        std::vector<Ref> in = inputs(f);
+        std::size_t ends = in.size() == 3 ? 1 : 0;
+        if (which == "center" && in.size() == 1)
+            return in[0];
+        if (which == "center" && in.size() == 3)
+            return Ref{in[0].id, "center"};
+        if (arc_ && in.size() >= 2 && which == "start")
+            return in[ends];
+        if (arc_ && in.size() >= 2 && which == "end")
+            return in[ends + 1];
+        return std::nullopt;
     }
 
 private:

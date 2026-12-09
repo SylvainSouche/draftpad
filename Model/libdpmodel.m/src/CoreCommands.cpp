@@ -278,7 +278,7 @@ void addFeatureCommands(Registry &r)
             f.anonymous = p.value("anonymous", false);
             f.construction = p.value("construction", false);
             if (p.contains("refs"))
-                f.refs = refsArg(doc, p.at("refs"));
+                f.refs = inputsArg(doc, p.at("refs"));
             if (p.contains("anchors"))
                 f.anchors = refsArg(doc, p.at("anchors"));
             if (p.contains("props"))
@@ -341,7 +341,7 @@ void addFeatureCommands(Registry &r)
             Feature f = doc.get(featureArg(doc, required(p, "id")));
             bool changed = false;
             if (p.contains("refs")) {
-                f.refs = refsArg(doc, p.at("refs"));
+                f.refs = inputsArg(doc, p.at("refs"));
                 changed = true;
             }
             if (p.contains("anchors")) {

@@ -112,10 +112,11 @@ void Document::check(const Feature &f) const
         if (a.id != 0)
             get(a.id);
         Shape s = Evaluator(*this).shape(a);
-        if (type.shape(f) != Shape::Point ||
-            (s != Shape::Line && s != Shape::Circle))
-            throw Error("bad-anchor", "only a point is anchored, and "
-                                      "only to a line or a curve");
+        if (type.shape(f) != Shape::Point)
+            throw Error("bad-anchor", "only a point is anchored");
+        if (s == Shape::Point && (a.vertex.empty() || a.id == 0))
+            throw Error("bad-anchor", "a point is anchored to a curve or "
+                                      "a vertex, not to a point");
         if (a.id != 0 && f.id != 0 && dependsOn(a.id, f.id))
             throw Error("cycle", "this anchor would make a cycle");
     }
@@ -224,12 +225,31 @@ std::set<Id> Document::deletionOf(const std::set<Id> &requested,
     std::set<Id> ids = requested;
     for (Id id : requested)
         get(id);
+    // An anonymous point kept on what is deleted goes with it too,
+    // unless that is a guide: removing a guide frees its points.
+    // @impl 0f87-6b19-79bc-8614
+    auto anchoredTo = [&](Id id) {
+        std::vector<Id> v;
+        const Feature &target = get(id);
+        if (typeOf(target).role(target) == Role::Guide)
+            return v;
+        for (const auto &[fid, f] : features_)
+            for (const Ref &a : f.anchors)
+                if (a.id == id && f.anonymous) {
+                    v.push_back(fid);
+                    break;
+                }
+        return v;
+    };
     for (bool grew = true; grew;) {
         grew = false;
-        for (Id id : std::set<Id>(ids))
+        for (Id id : std::set<Id>(ids)) {
             for (Id d : dependents(id))
                 if (!ids.count(d) && get(d).anonymous)
                     grew = ids.insert(d).second || grew;
+            for (Id d : anchoredTo(id))
+                grew = ids.insert(d).second || grew;
+        }
     }
     conflicts = nlohmann::json::array();
     for (Id id : ids)

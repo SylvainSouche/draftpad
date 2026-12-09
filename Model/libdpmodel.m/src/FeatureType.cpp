@@ -35,6 +35,12 @@ void FeatureType::transform(Feature &f, const Affine &) const
     throw Error("not-copyable", "a " + f.type + " cannot be copied");
 }
 
+std::optional<Ref> FeatureType::vertexPoint(const Feature &,
+                                           const std::string &) const
+{
+    return std::nullopt;
+}
+
 std::vector<std::pair<Id, std::size_t>>
 FeatureType::kept(const Feature &, const Evaluator &) const
 {

@@ -68,6 +68,15 @@ double offCurve(Vec2 p, const Ref &curve, const Evaluator &ev)
     return (p - c.center).norm() - c.radius;
 }
 
+/// The rows the anchors of a feature add: one per curve, two per vertex.
+int anchorRows(const Feature &f, const Evaluator &ev)
+{
+    int n = 0;
+    for (const Ref &a : f.anchors)
+        n += ev.shape(a) == Shape::Point ? 2 : 1;
+    return n;
+}
+
 /// The equations of a document over its variables. Evaluating moves
 /// the document's params, so the problem works on a document it may
 /// change; analyze() restores every value it touched.
@@ -119,8 +128,7 @@ public:
             }
             // @impl 0f87-6b19-72c5-acc8
             // An anchor acts as the equivalent point-on-curve equation.
-            int n = f.active ? t.equationCount(f, ev) +
-                                   static_cast<int>(f.anchors.size())
+            int n = f.active ? t.equationCount(f, ev) + anchorRows(f, ev)
                              : 0;
             if (n > 0) {
                 eqs_.push_back({id, n});
@@ -181,12 +189,20 @@ public:
         int row = 0;
         for (const auto &[id, count] : eqs_) {
             const Feature &f = doc_.get(id);
-            int own = count - static_cast<int>(f.anchors.size());
+            int own = count - anchorRows(f, ev);
             if (own > 0)
                 doc_.typeOf(f).residuals(f, ev, r.data() + row);
-            for (std::size_t a = 0; a < f.anchors.size(); ++a)
-                r[row + own + static_cast<int>(a)] =
-                    offCurve(ev.point(Ref{id, {}}), f.anchors[a], ev);
+            int k = row + own;
+            for (const Ref &a : f.anchors) {
+                Vec2 p = ev.point(Ref{id, {}});
+                if (ev.shape(a) == Shape::Point) {
+                    Vec2 d = p - ev.point(a);
+                    r[k++] = d.x;
+                    r[k++] = d.y;
+                } else {
+                    r[k++] = offCurve(p, a, ev);
+                }
+            }
             row += count;
         }
         return r;
@@ -330,6 +346,12 @@ std::vector<Id> moveOrder(const Document &doc, const SolveOptions &opt,
         for (auto r = f->refs.rbegin(); r != f->refs.rend(); ++r)
             if (r->id != 0)
                 prefer(r->id);
+        // An anonymous point stands for what it is kept on, such as the
+        // vertex of a circle: that gives way next.
+        if (f->anonymous)
+            for (const Ref &a : f->anchors)
+                if (a.id != 0)
+                    prefer(a.id);
     };
     for (Id id : opt.preferred)
         prefer(id);

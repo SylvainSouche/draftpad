@@ -622,6 +622,124 @@ ATF_TEST_CASE_BODY(construction_is_fixed)
     ATF_REQUIRE(near(fx.at("B").y, 0) && near(fx.at("P").y, 0));
 }
 
+ATF_TEST_CASE_WITHOUT_HEAD(vertex_and_click_inputs);
+ATF_TEST_CASE_BODY(vertex_and_click_inputs)
+{
+    Fixture fx;
+    // Clicks on empty space give anonymous points.
+    json l = fx.create({{"type", "line"}, {"name", "L"},
+                        {"refs", {{0, 0}, {10, 0}}}});
+    json a = fx.run("feature.get", {{"id", l["refs"][0]}});
+    ATF_REQUIRE(a["anonymous"] == true);
+    // A line drawn from the end of another shares its point.
+    json m = fx.create({{"type", "line"}, {"name", "M"},
+                        {"refs", {"end(L)", {10, 10}}}});
+    ATF_REQUIRE(m["refs"][0] == l["refs"][1]);
+    // A point on a curve: anchored there, at the nearest place.
+    json on = fx.create({{"type", "line"},
+                         {"refs", {json{{"on", "L"}, {"at", {3, 5}}},
+                                   {3, -8}}}});
+    json onp = fx.run("feature.get", {{"id", on["refs"][0]}});
+    ATF_REQUIRE(near(onp["params"][0], 3) && near(onp["params"][1], 0));
+    ATF_REQUIRE_EQ(onp["anchors"].size(), 1u);
+    // The crossing of two curves is one shared anonymous point.
+    guide(fx, "H", "horizontal", 4);
+    guide(fx, "V", "vertical", 7);
+    json x1 = fx.create({{"type", "line"},
+                         {"refs", {"intersect(H,V)", {0, 9}}}});
+    json x2 = fx.create({{"type", "line"},
+                         {"refs", {json{{"intersect", {"V", "H"}}},
+                                   {9, 9}}}});
+    ATF_REQUIRE(x1["refs"][0] == x2["refs"][0]);
+    ATF_REQUIRE(near(atId(fx, x1["refs"][0]).x, 7) &&
+                near(atId(fx, x1["refs"][0]).y, 4));
+    // A constraint on a vertex that is no point: an anonymous point kept
+    // at the vertex, shared by the constraints on it.
+    fx.create({{"type", "circle"}, {"name", "K"},
+               {"params", {20, 20, 3}}});
+    json c1 = fx.create({{"type", "coincident"}, {"name", "C1"},
+                         {"refs", {"M", "center(K)"}}});
+    json c2 = fx.create({{"type", "fixed"}, {"name", "F"},
+                         {"refs", {"center(K)"}}});
+    ATF_REQUIRE(c1["refs"][1] == c2["refs"][0]);
+    std::string kc = c1["refs"][1];
+    json k = fx.run("feature.get", {{"id", "K"}});
+    ATF_REQUIRE(near(k["params"][0], 10)); // the circle went onto M
+    ATF_REQUIRE(near(atId(fx, kc).x, 10) &&
+                near(atId(fx, kc).y, k["params"][1].get<double>()));
+    // Deleting the circle: its center point goes, and what uses it is a
+    // dependent of the circle.
+    json check = fx.run("feature.deleteCheck", {{"ids", {"K"}}});
+    std::set<std::string> conflicting;
+    for (const json &c : check["conflicts"])
+        conflicting.insert(c["name"].get<std::string>());
+    ATF_REQUIRE(conflicting.count("C1") && conflicting.count("F"));
+    // Without the constraints, the center point is released.
+    fx.run("feature.delete", {{"ids", {"C1", "F"}}});
+    ATF_REQUIRE_EQ(errorCode(fx, "feature.get", {{"id", kc}}),
+                   "unknown-feature");
+}
+
+ATF_TEST_CASE_WITHOUT_HEAD(polyline_segments_and_arcs);
+ATF_TEST_CASE_BODY(polyline_segments_and_arcs)
+{
+    Fixture fx;
+    json r = fx.run("geometry.polyline",
+                    {{"start", {0, 0}},
+                     {"elements",
+                      {{{"to", {10, 0}}},
+                       {{"to", {20, 10}}, {"arc", true}},
+                       {{"to", {10, 20}}, {"arc", true}},
+                       {{"to", {0, 20}}}}},
+                     {"close", true}});
+    ATF_REQUIRE_EQ(r["created"].size(), 5u);
+    ATF_REQUIRE_EQ(r["constraints"].size(), 2u); // the two tangents
+    std::vector<json> el;
+    for (const json &e : r["created"])
+        el.push_back(fx.run("feature.get", {{"id", e["id"]}}));
+    ATF_REQUIRE_EQ(el[1]["type"], "arc");
+    for (std::size_t i = 0; i < el.size(); ++i) // shared end points
+        ATF_REQUIRE(el[i]["refs"][1] == el[(i + 1) % el.size()]["refs"][0]);
+    ATF_REQUIRE(near(el[1]["params"][0], 10) &&
+                near(el[1]["params"][1], 10));
+    json st = fx.run("solver.solve");
+    ATF_REQUIRE(st["converged"] && st["overConstraints"].empty());
+    // The arcs stay tangent when a point moves.
+    std::string corner = el[0]["refs"][0];
+    fx.run("feature.set", {{"id", corner}, {"params", {0, -5}}});
+    json arc = fx.run("feature.get", {{"id", el[1]["id"]}});
+    json seg = fx.run("feature.get", {{"id", el[0]["id"]}});
+    Vec2 c{arc["params"][0], arc["params"][1]};
+    Vec2 p{seg["vertices"]["start"][0], seg["vertices"]["start"][1]};
+    Vec2 q{seg["vertices"]["end"][0], seg["vertices"]["end"][1]};
+    double dist = std::abs((q - p).cross(c - p)) / (q - p).norm();
+    ATF_REQUIRE(near(dist, (q - c).norm()));
+
+    // A first arc goes along the drag direction: here a right turn.
+    r = fx.run("geometry.polyline",
+               {{"start", {40, 0}},
+                {"elements",
+                 {{{"to", {40, 10}}, {"arc", true},
+                   {"direction", {-1, 0}}}}}});
+    json a = fx.run("feature.get", {{"id", r["created"][0]["id"]}});
+    ATF_REQUIRE(near(a["vertices"]["middle"][0], 35) &&
+                near(a["vertices"]["middle"][1], 5));
+    ATF_REQUIRE(r["constraints"].empty());
+    ATF_REQUIRE_EQ(errorCode(fx, "geometry.polyline",
+                             {{"start", {0, 50}},
+                              {"elements",
+                               {{{"to", {10, 50}}},
+                                {{"to", {20, 50}}, {"arc", true}}}}}),
+                   "arc-is-straight");
+    // A polyline from the end of a line shares its point.
+    segment(fx, "L", "A", {0, 80}, "B", {10, 80});
+    r = fx.run("geometry.polyline", {{"start", "end(L)"},
+                                     {"elements", {{{"to", {10, 90}}}}}});
+    ATF_REQUIRE(fx.run("feature.get",
+                       {{"id", r["created"][0]["id"]}})["refs"][0] ==
+                fx.run("feature.get", {{"id", "B"}})["id"]);
+}
+
 // The use case uc-split-distance-vertical, scripted through the API.
 ATF_TEST_CASE_WITHOUT_HEAD(uc_split_distance_vertical);
 ATF_TEST_CASE_BODY(uc_split_distance_vertical)
@@ -700,5 +818,7 @@ ATF_INIT_TEST_CASES(tcs)
     ATF_ADD_TEST_CASE(tcs, symmetry_feature);
     ATF_ADD_TEST_CASE(tcs, duplicate_copy_paste);
     ATF_ADD_TEST_CASE(tcs, construction_is_fixed);
+    ATF_ADD_TEST_CASE(tcs, vertex_and_click_inputs);
+    ATF_ADD_TEST_CASE(tcs, polyline_segments_and_arcs);
     ATF_ADD_TEST_CASE(tcs, uc_split_distance_vertical);
 }

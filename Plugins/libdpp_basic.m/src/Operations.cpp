@@ -596,12 +596,110 @@ void addCopyCommands(Registry &r)
         }));
 }
 
+// @impl 0f87-6b19-79bd-b2b8
+/// Draws a chain of segments and arcs sharing their end points. An arc
+/// starts tangent to the element before it, kept by a tangent
+/// constraint, or along its direction when it is the first.
+json polyline(Session &s, const json &p)
+{
+    Document &doc = s.document();
+    const json &elements = required(p, "elements");
+    if (!elements.is_array() || elements.empty())
+        throw Error("bad-params", "a polyline has elements");
+    Ref first = pointInput(doc, required(p, "start"));
+    Ref prev = first;
+    std::optional<Id> last;   // the element before
+    std::optional<Vec2> tangent; // its direction at its end
+    std::vector<Id> made, constraints;
+    std::vector<json> steps(elements.begin(), elements.end());
+    if (p.value("close", false))
+        steps.push_back({{"close", true}});
+    for (const json &e : steps) {
+        Ref to = e.value("close", false) ? first
+                                         : pointInput(doc, required(e, "to"));
+        if (to == prev)
+            throw Error("bad-params", "an element ends where it starts");
+        Evaluator ev(doc);
+        Vec2 a = ev.point(prev), b = ev.point(to);
+        Feature f;
+        if (!e.value("arc", false)) {
+            f.type = "line";
+            f.refs = {prev, to};
+            tangent = b - a;
+        } else {
+            Vec2 t;
+            if (e.contains("direction")) {
+                t = pointArg(doc, e.at("direction"));
+            } else if (tangent) {
+                t = *tangent;
+            } else {
+                throw Error("bad-params", "a first arc needs a direction");
+            }
+            // The center is on the normal at the start, as far from both
+            // ends; the arc turns left (counterclockwise) or right.
+            Vec2 n{-t.y, t.x}, d = b - a;
+            double tn = n.norm(), den = 2 * n.dot(d);
+            if (tn < 1e-12 || std::abs(den) < 1e-9 * tn * d.norm())
+                throw Error("arc-is-straight", "the arc's end is straight "
+                                               "ahead: use a segment");
+            Vec2 c = a + n * (d.dot(d) / den);
+            bool left = den > 0;
+            f.type = "arc";
+            f.refs = left ? std::vector<Ref>{prev, to}
+                          : std::vector<Ref>{to, prev};
+            f.params = {c.x, c.y};
+            Vec2 r = b - c; // the direction at the end
+            tangent = left ? Vec2{-r.y, r.x} : Vec2{r.y, -r.x};
+        }
+        Id id = doc.add(f);
+        made.push_back(id);
+        if (f.type == "arc" && last && !e.contains("direction")) {
+            Feature tc;
+            tc.type = "tangent";
+            tc.refs = {Ref{*last, {}}, Ref{id, {}}};
+            doc.typeOf(tc).complete(tc, Evaluator(doc));
+            constraints.push_back(doc.add(tc));
+        }
+        last = id;
+        prev = to;
+    }
+    s.solve();
+    return {{"created", idList(doc, made)},
+            {"constraints", idList(doc, constraints)}};
+}
+
+void addPolylineCommand(Registry &r)
+{
+    const json point = {{"description",
+                         "[x, y], a point, a vertex such as end(Line1), "
+                         "intersect(A,B), or {on, at}"}};
+    r.addCommand(std::make_unique<SimpleCommand>(
+        "geometry.polyline",
+        "Draws connected segments and arcs from start: each element goes "
+        "to a point; with arc, it is an arc tangent to the element "
+        "before (kept by a tangent constraint) or along direction (the "
+        "drag); close ends at start",
+        schema({{"start", point},
+                {"elements",
+                 {{"type", "array"},
+                  {"items",
+                   {{"type", "object"},
+                    {"properties",
+                     {{"to", point},
+                      {"arc", {{"type", "boolean"}}},
+                      {"direction", kPoint}}}}}}},
+                {"close", {{"type", "boolean"}}}},
+               {"start", "elements"}),
+        true, polyline));
+}
+
 } // namespace
 
 void registerOperations(Registry &registry)
 {
     addCutCommands(registry);
     addCopyCommands(registry);
+    addPolylineCommand(registry);
 }
 
 } // namespace dp::basic

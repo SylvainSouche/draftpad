@@ -23,6 +23,12 @@
     "status": "proposed",
     "type": "nreq"
   },
+  "anchored-anonymous-goes-with": {
+    "active": true,
+    "id": "0f87-6b19-79bd-7974",
+    "status": "proposed",
+    "type": "ai"
+  },
   "annot-angle": {
     "active": true,
     "id": "0f87-6b19-175b-b6c3",
@@ -232,6 +238,12 @@
     "id": "0f87-6b19-1b02-0474",
     "status": "proposed",
     "type": "req"
+  },
+  "backlog-note-corrected": {
+    "active": true,
+    "id": "0f87-6b19-79c6-9aea",
+    "status": "recorded",
+    "type": "dec"
   },
   "bmakeit-header-only-libs": {
     "active": true,
@@ -1535,6 +1547,12 @@
     "status": "verified",
     "type": "impl"
   },
+  "impl-arc-two-points": {
+    "active": true,
+    "id": "0f87-6b19-79bd-95bb",
+    "status": "verified",
+    "type": "impl"
+  },
   "impl-basic-constraints": {
     "active": true,
     "id": "0f87-6b19-659b-6bf6",
@@ -1661,6 +1679,12 @@
     "status": "verified",
     "type": "impl"
   },
+  "impl-polyline": {
+    "active": true,
+    "id": "0f87-6b19-79bd-b2b8",
+    "status": "verified",
+    "type": "impl"
+  },
   "impl-radius-keeps-center": {
     "active": true,
     "id": "0f87-6b19-73be-51f7",
@@ -1694,6 +1718,12 @@
   "impl-units": {
     "active": true,
     "id": "0f87-6b19-659a-0807",
+    "status": "verified",
+    "type": "impl"
+  },
+  "impl-vertex-inputs": {
+    "active": true,
+    "id": "0f87-6b19-79bc-8614",
     "status": "verified",
     "type": "impl"
   },
@@ -2141,6 +2171,18 @@
     "status": "recorded",
     "type": "obs"
   },
+  "not-yet-implemented-core-2": {
+    "active": false,
+    "id": "0f87-6b19-79bd-6c4a",
+    "status": "superseded",
+    "type": "obs"
+  },
+  "not-yet-implemented-core-3": {
+    "active": true,
+    "id": "0f87-6b19-79c7-bfb6",
+    "status": "recorded",
+    "type": "obs"
+  },
   "object-multi-role": {
     "active": true,
     "id": "0687-6b16-cc60-c227",
@@ -2308,6 +2350,12 @@
     "id": "0f87-6b19-22ba-a463",
     "status": "proposed",
     "type": "req"
+  },
+  "polyline-drag-api": {
+    "active": true,
+    "id": "0f87-6b19-79bd-bf46",
+    "status": "proposed",
+    "type": "ai"
   },
   "polyline-drag-arc": {
     "active": true,
@@ -3016,6 +3064,12 @@
     "id": "0f87-6b19-1d0a-5734",
     "status": "proposed",
     "type": "nreq"
+  },
+  "vertex-point-gives-way": {
+    "active": true,
+    "id": "0f87-6b19-79bd-e1b9",
+    "status": "proposed",
+    "type": "ai"
   },
   "vertex-to-anonymous-point": {
     "active": true,

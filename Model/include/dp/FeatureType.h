@@ -93,6 +93,11 @@ public:
     virtual Vec2 vertex(const Feature &f, const std::string &which,
                         const Evaluator &ev) const;
 
+    /// The input a named vertex is, when it is one: the start of a line
+    /// is its first point. A vertex that is no input has none.
+    virtual std::optional<Ref> vertexPoint(const Feature &f,
+                                           const std::string &which) const;
+
     /// The number of solver equations the feature contributes; zero for
     /// anything that is not an active constraint. It may depend on the
     /// shapes of the references, such as point-point or point-curve.

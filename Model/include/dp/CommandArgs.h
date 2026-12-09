@@ -9,6 +9,7 @@
 #include <nlohmann/json.hpp>
 
 #include <string>
+#include <vector>
 
 namespace dp {
 
@@ -26,6 +27,25 @@ DP_API Id featureArg(const Document &doc, const nlohmann::json &arg);
 /// - {"frame": "origin" | "x-axis" | "y-axis"}.
 /// @throws dp::Error "bad-ref" or "unknown-feature"
 DP_API Ref refArg(const Document &doc, const nlohmann::json &arg);
+
+/// A point input, made a point feature when it is not one yet. Besides
+/// the forms of refArg:
+/// - [x, y]: a new anonymous point there (a click on empty space);
+/// - {"on": <curve>, "at": [x, y]}: a new anonymous point anchored to
+///   the curve, at the nearest place to (x, y);
+/// - {"intersect": [<curve>, <curve>], "at": [x, y]} or
+///   "intersect(A,B)": the anonymous point anchored to both, shared if
+///   it exists; "at" picks among crossings of curves other than lines.
+/// A vertex that is an input of its feature is that input (the start of
+/// a line is its first point); any other vertex, such as the center of
+/// a circle, gives the anonymous point anchored to it, shared if it
+/// exists. A reference to a whole feature is kept as is.
+/// @throws dp::Error "bad-ref", "unknown-feature" or "no-intersection"
+DP_API Ref pointInput(Document &doc, const nlohmann::json &arg);
+
+/// The inputs of a feature, as an array: each one as for pointInput.
+DP_API std::vector<Ref> inputsArg(Document &doc,
+                                  const nlohmann::json &arg);
 
 /// A numeric parameter: a number, in the drawing unit or degrees, or a
 /// string with a unit such as "2 in".

@@ -6,6 +6,8 @@
 #include "Basic.h"
 
 #include <cmath>
+#include <algorithm>
+#include <optional>
 
 namespace dp::basic {
 
@@ -20,7 +22,7 @@ std::vector<std::pair<Id, std::size_t>> centerParams(Id id,
 {
     const Feature &c = ev.feature(id);
     std::vector<Ref> in = inputs(c);
-    if (in.empty())
+    if (in.empty() || in.size() == 2)
         return {{id, 0}, {id, 1}};
     if (in.size() == 1 && in[0].id != 0 && in[0].vertex.empty() &&
         ev.feature(in[0].id).type == "point")
@@ -175,6 +177,28 @@ private:
     bool parallel_;
 };
 
+/// The end point two features share, when they share one: a polyline's
+/// segment and the arc after it.
+std::optional<Ref> sharedEnd(const Ref &a, const Ref &b,
+                             const Evaluator &ev)
+{
+    if (a.id == 0 || b.id == 0 || !a.vertex.empty() || !b.vertex.empty())
+        return std::nullopt;
+    auto ends = [&](const Ref &r) {
+        std::vector<Ref> v;
+        const Feature &f = ev.feature(r.id);
+        for (const char *which : {"start", "end"})
+            if (auto p = ev.typeOf(f).vertexPoint(f, which))
+                v.push_back(*p);
+        return v;
+    };
+    std::vector<Ref> ea = ends(a), eb = ends(b);
+    for (const Ref &p : ea)
+        if (std::find(eb.begin(), eb.end(), p) != eb.end())
+            return p;
+    return std::nullopt;
+}
+
 class Tangent : public Simple {
 public:
     std::string name() const override { return "tangent"; }
@@ -218,6 +242,26 @@ public:
     {
         int side = f.props.value("side", 1);
         Shape a = ev.shape(f.refs[0]), b = ev.shape(f.refs[1]);
+        // @impl 0f87-6b19-79bd-b2b8
+        // Meeting at a shared point, they are tangent there: the radius
+        // to it is normal to the line, or along the other radius. (The
+        // distance form is degenerate there: its gradient vanishes.)
+        if (auto p = sharedEnd(f.refs[0], f.refs[1], ev)) {
+            Vec2 at = ev.point(*p);
+            if (a == Shape::Circle && b == Shape::Circle) {
+                Vec2 u = ev.circle(f.refs[0]).center - at;
+                Vec2 v = ev.circle(f.refs[1]).center - at;
+                out[0] = u.cross(v) / std::max(u.norm(), 1e-12);
+            } else {
+                const Ref &l = a == Shape::Line ? f.refs[0] : f.refs[1];
+                const Ref &c = a == Shape::Line ? f.refs[1] : f.refs[0];
+                Line line = ev.line(l);
+                Vec2 d = line.q - line.p;
+                out[0] = (ev.circle(c).center - at).dot(d) /
+                         std::max(d.norm(), 1e-12);
+            }
+            return;
+        }
         if (a == Shape::Circle && b == Shape::Circle) {
             Circle c1 = ev.circle(f.refs[0]), c2 = ev.circle(f.refs[1]);
             double d = (c2.center - c1.center).norm();
