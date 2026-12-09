@@ -539,6 +539,18 @@
     "status": "proposed",
     "type": "req"
   },
+  "default-ui-language": {
+    "active": true,
+    "id": "0f87-6b19-2383-4d7a",
+    "status": "proposed",
+    "type": "req"
+  },
+  "default-unit-system": {
+    "active": true,
+    "id": "0f87-6b19-2383-85dc",
+    "status": "proposed",
+    "type": "req"
+  },
   "delete-anonymous-dependents": {
     "active": true,
     "id": "0687-6b17-e25e-2954",
@@ -742,6 +754,42 @@
     "id": "0687-6b17-c157-0c88",
     "status": "superseded",
     "type": "req"
+  },
+  "ff-binary": {
+    "active": true,
+    "id": "0f87-6b19-2383-945d",
+    "status": "open",
+    "type": "cand"
+  },
+  "ff-json": {
+    "active": true,
+    "id": "0f87-6b19-2383-1c5d",
+    "status": "open",
+    "type": "cand"
+  },
+  "ff-script": {
+    "active": true,
+    "id": "0f87-6b19-2383-1f83",
+    "status": "open",
+    "type": "cand"
+  },
+  "ff-sqlite": {
+    "active": true,
+    "id": "0f87-6b19-2383-d062",
+    "status": "open",
+    "type": "cand"
+  },
+  "ff-zip-json": {
+    "active": true,
+    "id": "0f87-6b19-2383-1b0b",
+    "status": "open",
+    "type": "cand"
+  },
+  "file-format-undefined": {
+    "active": true,
+    "id": "0f87-6b19-2383-9489",
+    "status": "recorded",
+    "type": "obs"
   },
   "freebsd-platform-gap": {
     "active": false,
@@ -956,6 +1004,12 @@
   "hover-decode": {
     "active": true,
     "id": "0687-6b16-cc60-1b53",
+    "status": "proposed",
+    "type": "req"
+  },
+  "i18n": {
+    "active": true,
+    "id": "0f87-6b19-2383-419b",
     "status": "proposed",
     "type": "req"
   },
