@@ -165,6 +165,13 @@ std::optional<Viewer::Picked> Viewer::pick(QPointF screen)
                              : std::string();
         return Picked{"point", c.input, c.at, id};
     }
+    // @impl 0f87-6b19-e19a-543b
+    // An axis of the overlay, for a tool that takes a line.
+    if (std::string axis = axisAt(screen); !axis.empty()) {
+        if (wants("line"))
+            return Picked{"line", json{{"frame", axis}}, toWorld(screen), ""};
+        return std::nullopt;
+    }
     // Then the nearest feature of a kind the tool takes.
     for (const std::string &id : under_.features) {
         const Shape *s = core_.shape(id);
@@ -286,7 +293,14 @@ void Viewer::drawPreviewNote(QPainter &p)
     std::vector<Shape> points;
     points.reserve(picked_.size());
     std::vector<const Shape *> in;
+    json refs = json::array();
     for (const Picked &k : picked_) {
+        bool axis = k.value.is_object() && k.value.contains("frame");
+        refs.push_back(axis ? k.value : json());
+        if (axis) { // drawn from the refs, as a frame
+            in.push_back(nullptr);
+            continue;
+        }
         const Shape *s = k.id.empty() ? nullptr : core_.shape(k.id);
         if (!s) {
             Shape pt;
@@ -305,7 +319,7 @@ void Viewer::drawPreviewNote(QPainter &p)
                                                          : "constraint";
     QPointF at = leaderAt(mouse_);
     props[text ? "position" : "leader"] = {at.x(), at.y()};
-    note.data = {{"props", props}, {"refs", json::array()}};
+    note.data = {{"props", props}, {"refs", refs}};
     std::size_t hits = noteHits_.size();
     p.save();
     p.setOpacity(0.8);

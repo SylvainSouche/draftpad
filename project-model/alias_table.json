@@ -1422,8 +1422,14 @@
     "type": "obs"
   },
   "gui-slice4-gaps": {
-    "active": true,
+    "active": false,
     "id": "0f87-6b19-dcdd-c33d",
+    "status": "superseded",
+    "type": "obs"
+  },
+  "gui-slice5-gaps": {
+    "active": true,
+    "id": "0f87-6b19-e19b-89b0",
     "status": "recorded",
     "type": "obs"
   },
@@ -1751,6 +1757,12 @@
     "status": "verified",
     "type": "impl"
   },
+  "impl-gui-axis-overlay": {
+    "active": true,
+    "id": "0f87-6b19-e19a-543b",
+    "status": "verified",
+    "type": "impl"
+  },
   "impl-gui-constraint-flag": {
     "active": true,
     "id": "0f87-6b19-b5f8-da85",
@@ -1784,6 +1796,12 @@
   "impl-gui-notes": {
     "active": true,
     "id": "0f87-6b19-b5f8-d7f9",
+    "status": "verified",
+    "type": "impl"
+  },
+  "impl-gui-rulers": {
+    "active": true,
+    "id": "0f87-6b19-e19a-87dc",
     "status": "verified",
     "type": "impl"
   },

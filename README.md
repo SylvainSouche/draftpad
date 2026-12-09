@@ -60,6 +60,11 @@ With Select, drag a point or a line to move it: what is attached
 follows, as far as the constraints let it. Dragging a selected feature
 moves the whole selection; a drag is one step of Undo.
 
+Drag from the top ruler to drop a horizontal guide, from the left one
+for a vertical guide (shift snaps it). The red axes in the lower-left
+corner stand for the x and y axes: a tool that takes a line, such as
+Angle, takes one there.
+
 ```sh
 build/macos-arm64/bin/dpserver [FILE]
 ```

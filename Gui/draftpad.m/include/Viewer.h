@@ -31,6 +31,7 @@ struct ViewState {
 class Viewer : public QWidget {
     Q_OBJECT
 public:
+    static constexpr double kRuler = 20; ///< a ruler's width, in pixels
     /// The commands that take mouse input; Plugin is a tool a plugin
     /// describes (a constraint or annotation).
     enum class Tool { Select, Point, Line, Circle, Plugin };
@@ -149,8 +150,18 @@ private:
     Under under_; ///< What is under the mouse.
     QPointF mouse_;
     bool space_ = false, shift_ = false;
-    enum class Gesture { None, Pan, Zoom, Click, Drag } gesture_ =
+    enum class Gesture { None, Pan, Zoom, Click, Drag, Ruler } gesture_ =
         Gesture::None;
+    // Rulers and the axis overlay (Overlay.cpp).
+    bool inRuler(QPointF screen) const;
+    void drawRulers(QPainter &p);
+    void drawAxisOverlay(QPainter &p);
+    void drawGuidePreview(QPainter &p);
+    /// The axis of the overlay under a screen position: "x-axis",
+    /// "y-axis" or empty.
+    std::string axisAt(QPointF screen) const;
+    bool guideVertical_ = false; ///< a guide dragged from the left ruler
+    std::string hoverAxis_;
     std::vector<std::string> dragIds_; ///< what a drag moves
     bool dragRecorded_ = false; ///< the drag's last move is an undo step
     void dragTo(QPointF screen);

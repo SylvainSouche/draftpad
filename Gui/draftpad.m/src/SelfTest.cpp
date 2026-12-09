@@ -227,7 +227,8 @@ int runSelfTest(MainWindow &window, Core &core, const QString &grab)
               tree.selectedItems()[0]->text(0) == "Line1");
     click(&v, v.toScreen({40, 5}), Qt::ShiftModifier);
     check("shift adds to the selection", core.selection().size() == 2);
-    click(&v, v.toScreen({-60, 60}));
+    // An empty place on the screen, clear of the rulers.
+    click(&v, QPointF(v.width() - 40, v.height() - 40));
     check("a click on nothing clears it", core.selection().empty());
     tree.clearSelection();
     for (int i = 0; i < tree.topLevelItemCount(); ++i)
@@ -482,6 +483,47 @@ int runSelfTest(MainWindow &window, Core &core, const QString &grab)
     check("drag a line", dl && gap(dl->a, {300, 304}) < 1e-6 &&
                              gap(dl->b, {310, 304}) < 1e-6 &&
                              core.selection().empty());
+
+    // --- rulers and the axis overlay ---
+    auto guides = [&] { return count("guide"); };
+    int g0 = guides();
+    // From the top ruler: a horizontal guide where it is dropped; shift
+    // snaps it.
+    QPointF drop = v.toScreen({305.3, 296.4});
+    drag(QPointF(drop.x(), 10), drop);
+    const Shape *hg = newest("guide");
+    check("guide from the top ruler",
+          guides() == g0 + 1 && hg && !hg->vertical &&
+              std::abs(hg->position - 296.4) < 0.2);
+    mouse(&v, QEvent::MouseButtonPress, QPointF(10, drop.y()),
+          Qt::LeftButton, Qt::LeftButton);
+    mouse(&v, QEvent::MouseMove, drop, Qt::NoButton, Qt::LeftButton,
+          Qt::ShiftModifier);
+    mouse(&v, QEvent::MouseButtonRelease, drop, Qt::LeftButton,
+          Qt::NoButton, Qt::ShiftModifier);
+    const Shape *vg = newest("guide");
+    check("guide from the left ruler, snapped",
+          guides() == g0 + 2 && vg && vg->vertical &&
+              std::abs(vg->position - 305) < 1e-9);
+    drag(QPointF(drop.x(), 10), QPointF(drop.x() + 30, 12));
+    check("dropped on the ruler: no guide", guides() == g0 + 2);
+    // The overlay's x axis, taken by the angle tool.
+    QPointF xAxis(Viewer::kRuler + 34 + 20, v.height() - 34);
+    window.toolAction("tool:angle")->trigger();
+    click(&v, xAxis);
+    click(&v, v.toScreen({305, 304}));
+    click(&v, v.toScreen({320, 310}));
+    const Shape *ang = newest("angle");
+    check("angle to the overlay's x axis",
+          ang && ang->data["refs"][0] == json({{"frame", "x-axis"}}));
+    {
+        QImage img = v.grab().toImage();
+        QColor axis = img.pixelColor(int(xAxis.x()), int(xAxis.y()));
+        QColor ruler = img.pixelColor(int(v.width() / 2), 3);
+        check("axis overlay and rulers drawn",
+              axis.red() > 150 && axis.green() < 100 &&
+                  ruler.red() > 200 && ruler.red() < 240);
+    }
 
     // Delete: what nothing depends on goes at once.
     core.setSelection({idOf("P")});

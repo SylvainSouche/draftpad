@@ -448,6 +448,16 @@ void Viewer::mousePressEvent(QMouseEvent *e)
         pressAt_ = at;
         gestureStart_ = view_;
         setCursor(Qt::ClosedHandCursor);
+    } else if (e->button() == Qt::LeftButton && inRuler(at)) {
+        // @impl 0f87-6b19-e19a-87dc
+        // A drag from a ruler drops a guide: from the left one a
+        // vertical guide, from the top one a horizontal one.
+        if (at.x() < kRuler && at.y() < kRuler)
+            return; // the corner
+        gesture_ = Gesture::Ruler;
+        guideVertical_ = at.x() < kRuler;
+        pressAt_ = at;
+        setCursor(guideVertical_ ? Qt::SplitHCursor : Qt::SplitVCursor);
     } else if (e->button() == Qt::LeftButton) {
         gesture_ = Gesture::Click;
         pressAt_ = at;
@@ -495,6 +505,12 @@ void Viewer::mouseMoveEvent(QMouseEvent *e)
         dragTo(mouse_);
         return;
     }
+    if (gesture_ == Gesture::Ruler) {
+        emit moved(toWorld(mouse_));
+        update();
+        return;
+    }
+    hoverAxis_ = axisAt(mouse_);
     if (gesture_ == Gesture::Zoom) {
         // Dragging down zooms in, up zooms out.
         double dy = mouse_.y() - pressAt_.y();
@@ -533,7 +549,9 @@ void Viewer::mouseMoveEvent(QMouseEvent *e)
             if (const Shape *s = core_.shape(pickPreview_->id))
                 what = s->name.isEmpty() ? s->type : s->name;
         if (pickPreview_ && pickPreview_->id.empty())
-            what = tr("point");
+            what = pickPreview_->kind == "line"
+                       ? QString::fromStdString(hoverAxis_).replace('-', ' ')
+                       : tr("point");
     } else if (under_.candidates.front().kind != Candidate::Kind::Free) {
         const Candidate &c = under_.candidates.front();
         static const char *kinds[] = {"", "", "intersection ", "on ", ""};
@@ -561,6 +579,22 @@ void Viewer::mouseReleaseEvent(QMouseEvent *e)
     }
     if (g == Gesture::Drag) {
         setCursor(Qt::ArrowCursor);
+        return;
+    }
+    if (g == Gesture::Ruler) {
+        setCursor(tool_ == Tool::Select ? Qt::ArrowCursor : Qt::CrossCursor);
+        mouse_ = e->position();
+        shift_ = e->modifiers() & Qt::ShiftModifier;
+        if (!inRuler(mouse_)) { // dropped back on a ruler: nothing
+            QPointF w = leaderAt(mouse_);
+            core_.run("feature.create",
+                      {{"type", "guide"},
+                       {"params", {guideVertical_ ? w.x() : w.y()}},
+                       {"props", {{"orientation", guideVertical_
+                                                      ? "vertical"
+                                                      : "horizontal"}}}});
+        }
+        update();
         return;
     }
     if (g == Gesture::Click && e->button() == Qt::LeftButton)
@@ -831,4 +865,10 @@ void Viewer::paintEvent(QPaintEvent *)
             p.drawRect(QRectF(c.x() - 5, c.y() - 5, 10, 10));
         }
     }
+
+    // Fixed on the screen, over everything: the guide a ruler drag
+    // drops, the axis overlay, the rulers.
+    drawGuidePreview(p);
+    drawAxisOverlay(p);
+    drawRulers(p);
 }
