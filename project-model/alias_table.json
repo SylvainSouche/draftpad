@@ -1757,6 +1757,12 @@
     "status": "verified",
     "type": "impl"
   },
+  "impl-python-client": {
+    "active": true,
+    "id": "0f87-6b19-a31b-6838",
+    "status": "verified",
+    "type": "impl"
+  },
   "impl-radius-keeps-center": {
     "active": true,
     "id": "0f87-6b19-73be-51f7",

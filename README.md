@@ -12,6 +12,7 @@ lives in `project-model/` (discovery-driven-dev); code links to it with
 | `Model`    | `libdpmodel`, the core (no Qt): document, solver, undo, JSON files, commands, plugin loader, JSON-RPC/MCP server; `dpserver`, the headless server |
 | `Plugins`  | `libdpp_basic`: point, line, circle, arc, guide, text, constraints and dimensions |
 | `Gui`      | (to come) the Qt 6 GUI |
+| `Clients`  | `python/draftpad`, the Python client |
 
 ## Build and test
 
@@ -59,3 +60,19 @@ dp.document.save{path = "square.json"}
 
 `dpserver --run SCRIPT.lua [FILE]` runs one headless. `macro.start` and
 `macro.stop` record a client's changes as such a script.
+
+### Python
+
+`Clients/python/draftpad` is a client with no dependency beyond the
+standard library:
+
+```python
+from draftpad import Client
+with Client.start("build/macos-arm64/bin/dpserver") as dp:  # or Client.connect()
+    dp.feature.create(type="point", name="A", params=[0, 0])
+    print(dp.feature.list())
+```
+
+```sh
+python3 Clients/python/test_client.py build/macos-arm64/bin/dpserver
+```
