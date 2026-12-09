@@ -209,6 +209,12 @@
     "status": "proposed",
     "type": "req"
   },
+  "architecture-mvc": {
+    "active": true,
+    "id": "0f87-6b19-35d3-bd5a",
+    "status": "recorded",
+    "type": "dec"
+  },
   "autocad-draftsight-mismatch": {
     "active": true,
     "id": "0687-6b16-c7e2-8a20",
@@ -617,10 +623,16 @@
     "status": "superseded",
     "type": "obs"
   },
+  "core-no-qt": {
+    "active": true,
+    "id": "0f87-6b19-35d3-dda0",
+    "status": "proposed",
+    "type": "req"
+  },
   "core-without-qt": {
     "active": true,
     "id": "0f87-6b19-3443-53d5",
-    "status": "proposed",
+    "status": "accepted",
     "type": "ai"
   },
   "creation-mode-dropdown": {
@@ -710,6 +722,12 @@
   "delete-cascade": {
     "active": true,
     "id": "0687-6b17-c9de-9e29",
+    "status": "proposed",
+    "type": "req"
+  },
+  "delete-check-conflicts": {
+    "active": true,
+    "id": "0f87-6b19-35d3-f900",
     "status": "proposed",
     "type": "req"
   },
@@ -1085,6 +1103,12 @@
     "status": "accepted",
     "type": "ai"
   },
+  "gui-no-logic": {
+    "active": true,
+    "id": "0f87-6b19-35d3-5202",
+    "status": "proposed",
+    "type": "req"
+  },
   "gui-nuklear": {
     "active": false,
     "id": "0f87-6b19-3008-3c34",
@@ -1415,6 +1439,12 @@
     "status": "proposed",
     "type": "req"
   },
+  "model-unit": {
+    "active": true,
+    "id": "0f87-6b19-35d3-fe7d",
+    "status": "proposed",
+    "type": "req"
+  },
   "motivation-captured": {
     "active": true,
     "id": "0f87-6b18-4671-5876",
@@ -1426,6 +1456,12 @@
     "id": "0f87-6b19-3443-f8cd",
     "status": "recorded",
     "type": "obs"
+  },
+  "mvc-architecture": {
+    "active": true,
+    "id": "0f87-6b19-35d3-bf93",
+    "status": "proposed",
+    "type": "req"
   },
   "native-format-json": {
     "active": true,
@@ -2027,6 +2063,12 @@
     "status": "accepted",
     "type": "cand"
   },
+  "undo-transactions": {
+    "active": true,
+    "id": "0f87-6b19-35d3-e25f",
+    "status": "proposed",
+    "type": "req"
+  },
   "unit-choice": {
     "active": true,
     "id": "0687-6b16-cc4a-3b86",
@@ -2042,6 +2084,18 @@
   "units-display": {
     "active": true,
     "id": "0687-6b16-cc4a-a0b5",
+    "status": "proposed",
+    "type": "req"
+  },
+  "value-unit-annotation": {
+    "active": true,
+    "id": "0f87-6b19-35d3-f851",
+    "status": "proposed",
+    "type": "req"
+  },
+  "vertex-by-call": {
+    "active": true,
+    "id": "0f87-6b19-35d3-59bf",
     "status": "proposed",
     "type": "req"
   },
