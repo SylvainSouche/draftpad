@@ -653,6 +653,18 @@
     "status": "proposed",
     "type": "req"
   },
+  "entity-ids": {
+    "active": true,
+    "id": "0f87-6b19-1d0a-b872",
+    "status": "recorded",
+    "type": "dec"
+  },
+  "entity-uuid": {
+    "active": true,
+    "id": "0f87-6b19-1d0a-07a0",
+    "status": "proposed",
+    "type": "req"
+  },
   "escape-ends-command": {
     "active": true,
     "id": "0f87-6b18-81d4-309a",
@@ -720,9 +732,9 @@
     "type": "req"
   },
   "feature-uuid": {
-    "active": true,
+    "active": false,
     "id": "0687-6b17-c157-0c88",
-    "status": "proposed",
+    "status": "superseded",
     "type": "req"
   },
   "freebsd-platform-gap": {
@@ -940,6 +952,12 @@
     "id": "0687-6b16-cc60-1b53",
     "status": "proposed",
     "type": "req"
+  },
+  "id-64-bit-generation": {
+    "active": true,
+    "id": "0f87-6b19-1d0a-3db9",
+    "status": "recorded",
+    "type": "obs"
   },
   "id-not-editable": {
     "active": true,
@@ -1432,6 +1450,12 @@
     "id": "0687-6b17-c65c-75e1",
     "status": "proposed",
     "type": "req"
+  },
+  "vertex-no-id": {
+    "active": true,
+    "id": "0f87-6b19-1d0a-5734",
+    "status": "proposed",
+    "type": "nreq"
   },
   "vertex-to-anonymous-point": {
     "active": true,
