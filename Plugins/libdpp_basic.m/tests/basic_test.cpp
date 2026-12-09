@@ -295,6 +295,73 @@ ATF_TEST_CASE_BODY(delete_cascade_and_save)
     ATF_REQUIRE(near(other.at("B").x, 10));
 }
 
+ATF_TEST_CASE_WITHOUT_HEAD(last_input_gives_way);
+ATF_TEST_CASE_BODY(last_input_gives_way)
+{
+    Fixture fx;
+    fx.create({{"type", "point"}, {"name", "A"}, {"params", {0, 0}}});
+    fx.create({{"type", "point"}, {"name", "B"}, {"params", {10, 3}}});
+    fx.create({{"type", "horizontal"}, {"refs", {"A", "B"}}});
+    ATF_REQUIRE(near(fx.at("A").y, 0) && near(fx.at("B").y, 0));
+    fx.run("edit.undo");
+    fx.create({{"type", "horizontal"}, {"refs", {"B", "A"}}});
+    ATF_REQUIRE(near(fx.at("A").y, 3) && near(fx.at("B").y, 3));
+    fx.run("edit.undo");
+    // Through a line: its end point gives way, its start stays.
+    fx.create({{"type", "line"}, {"name", "L"}, {"refs", {"A", "B"}}});
+    fx.create({{"type", "horizontal"}, {"refs", {"L"}}});
+    ATF_REQUIRE(near(fx.at("A").y, 0) && near(fx.at("B").y, 0));
+    ATF_REQUIRE(near(fx.at("A").x, 0) && near(fx.at("B").x, 10));
+}
+
+ATF_TEST_CASE_WITHOUT_HEAD(newest_gives_way);
+ATF_TEST_CASE_BODY(newest_gives_way)
+{
+    Fixture fx;
+    fx.create({{"type", "point"}, {"name", "A"}, {"params", {0, 0}}});
+    fx.create({{"type", "point"}, {"name", "B"}, {"params", {10, 0}}});
+    fx.create({{"type", "distance"}, {"name", "D"},
+               {"refs", {"A", "B"}}});
+    // Editing the value holds nothing geometric: the newest point moves.
+    fx.run("feature.set", {{"id", "D"}, {"props", {{"value", 20}}}});
+    ATF_REQUIRE(near(fx.at("A").x, 0) && near(fx.at("A").y, 0));
+    ATF_REQUIRE(near(fx.at("B").x, 20) && near(fx.at("B").y, 0));
+    // A held edit wins over age: moving B drags nothing but itself...
+    fx.run("feature.set", {{"id", "B"}, {"params", {0, 20}}});
+    ATF_REQUIRE(near(fx.at("A").x, 0) && near(fx.at("A").y, 0));
+    // ...and when B alone cannot satisfy, the older A follows.
+    fx.create({{"type", "fixed"}, {"refs", {"B"}}});
+    fx.run("feature.set", {{"id", "D"}, {"props", {{"value", 5}}}});
+    ATF_REQUIRE(near(fx.at("B").x, 0) && near(fx.at("B").y, 20));
+    ATF_REQUIRE(near((fx.at("B") - fx.at("A")).norm(), 5));
+}
+
+ATF_TEST_CASE_WITHOUT_HEAD(displacement_ignores_units);
+ATF_TEST_CASE_BODY(displacement_ignores_units)
+{
+    // The same drawing in mm and in m gives the same result.
+    double xs[2];
+    for (int i = 0; i < 2; ++i) {
+        Fixture fx;
+        double k = i == 0 ? 1 : 0.001;
+        fx.run("document.setUnit", {{"unit", i == 0 ? "mm" : "m"}});
+        fx.create({{"type", "arc"}, {"name", "K"},
+                   {"params", {0, 0, 50 * k, 0, 90}}});
+        fx.create({{"type", "point"}, {"name", "P"},
+                   {"params", {60 * k, 10 * k}}});
+        fx.create({{"type", "coincident"}, {"refs", {"end(K)", "P"}}});
+        // P gives way first and alone can satisfy: K is unchanged.
+        json kj = fx.run("feature.get", {{"id", "K"}});
+        ATF_REQUIRE(near(kj["params"][4], 90));
+        fx.run("edit.undo");
+        fx.create({{"type", "coincident"}, {"refs", {"P", "end(K)"}}});
+        kj = fx.run("feature.get", {{"id", "K"}});
+        xs[i] = kj["params"][4];
+        ATF_REQUIRE(near(fx.at("P").x, 60 * k));
+    }
+    ATF_REQUIRE(near(xs[0], xs[1]));
+}
+
 ATF_INIT_TEST_CASES(tcs)
 {
     ATF_ADD_TEST_CASE(tcs, plugin_registers);
@@ -307,4 +374,7 @@ ATF_INIT_TEST_CASES(tcs)
     ATF_ADD_TEST_CASE(tcs, guide_drives_anchored_points);
     ATF_ADD_TEST_CASE(tcs, anonymous_promoted_and_released);
     ATF_ADD_TEST_CASE(tcs, delete_cascade_and_save);
+    ATF_ADD_TEST_CASE(tcs, last_input_gives_way);
+    ATF_ADD_TEST_CASE(tcs, newest_gives_way);
+    ATF_ADD_TEST_CASE(tcs, displacement_ignores_units);
 }

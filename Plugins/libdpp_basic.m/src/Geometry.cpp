@@ -1,6 +1,8 @@
 // Geometry types of the basic plugin.
 #include "Basic.h"
 
+#include <cmath>
+
 namespace dp::basic {
 
 namespace {
@@ -120,6 +122,18 @@ public:
         std::size_t r = f.refs.empty() ? 2 : 0;
         if (f.params.size() > r && f.params[r] <= 0)
             badFeature(f, "needs a positive radius");
+    }
+    // @impl 0f87-6b19-6d53-fe35
+    /// An angle moves the arc's end by its arc length at the radius.
+    std::vector<double> displacementWeights(
+        const Feature &f, const Evaluator &ev) const override
+    {
+        std::vector<double> w = FeatureType::displacementWeights(f, ev);
+        double r = std::abs(circle(f, ev).radius);
+        for (std::size_t i = 0; i < w.size(); ++i)
+            if (params(f)[i].kind == ValueKind::Angle)
+                w[i] = toRadians(1) * r;
+        return w;
     }
     Shape shape(const Feature &) const override { return Shape::Circle; }
     // @impl 0f87-6b19-659b-a7c4

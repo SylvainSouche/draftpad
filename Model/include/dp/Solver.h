@@ -6,6 +6,7 @@
 #include <dp/Id.h>
 
 #include <map>
+#include <optional>
 #include <set>
 #include <vector>
 
@@ -31,6 +32,10 @@ struct SolveOptions {
     /// just moved: the rest of the drawing follows it. When holding them
     /// leaves the constraints unsatisfiable, they are released.
     std::set<Id> held;
+    /// Features that give way first, in order, such as the inputs of a
+    /// constraint being created, last-given first. The geometry they are
+    /// built on gives way with them.
+    std::vector<Id> preferred;
 };
 
 /// What a solve found.
@@ -49,9 +54,13 @@ struct SolveReport {
 ///
 /// The variables are the params of active geometry, the equations those
 /// of active constraints. Guides are never moved: their params are
-/// constants of the solve. Each step is the minimum-norm
-/// Gauss-Newton step, so an under-constrained drawing moves as little as
-/// it can. A solve that does not converge leaves the geometry unchanged.
+/// constants of the solve.
+///
+/// What remains free is settled by priority: held features stay; then
+/// the preferred features, then the newest, give way, as few as can
+/// satisfy the constraints; the rest goes to the least displacement in
+/// the drawing, weighted by FeatureType::displacementWeights. A solve
+/// that does not converge leaves the geometry unchanged.
 class DP_API Solver {
 public:
     /// Solves, moving the geometry, and analyses the result.
@@ -62,8 +71,9 @@ public:
                                const SolveOptions &opt = {});
 
 private:
-    static SolveReport solveOnce(Document &doc, const SolveOptions &opt,
-                                 const std::set<Id> &held);
+    static bool solveOnce(Document &doc, const SolveOptions &opt,
+                          const std::optional<std::set<Id>> &free,
+                          int &iterations);
 };
 
 } // namespace dp

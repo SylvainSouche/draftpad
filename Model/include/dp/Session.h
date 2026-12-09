@@ -48,9 +48,11 @@ public:
     const SolveReport &lastSolve() const { return lastSolve_; }
 
     /// Solves the document and keeps the report.
-    /// @param held features to keep as they are if possible, such as the
-    ///             one an edit just changed
-    const SolveReport &solve(const std::set<Id> &held = {});
+    /// @param held      features to keep as they are if possible, such as
+    ///                  the one an edit just changed
+    /// @param preferred features to give way first, in order
+    const SolveReport &solve(const std::set<Id> &held = {},
+                             const std::vector<Id> &preferred = {});
 
     /// Runs a command. One that modifies the model runs in a
     /// transaction: the drawing is solved afterwards, the change is

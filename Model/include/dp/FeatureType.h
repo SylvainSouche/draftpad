@@ -60,6 +60,13 @@ public:
     /// @throws dp::Error "bad-feature" when they do not fit the type
     virtual void validate(const Feature &f, const Evaluator &ev) const;
 
+    /// How far the drawing moves when each param changes by one, so that
+    /// the solver can prefer the least displacement. By default 1 for a
+    /// length and pi/180 (one degree at radius one) for an angle; a type
+    /// with a radius scales its angles by it.
+    virtual std::vector<double> displacementWeights(
+        const Feature &f, const Evaluator &ev) const;
+
     /// How the feature can be used by others.
     virtual Shape shape(const Feature &f) const;
 

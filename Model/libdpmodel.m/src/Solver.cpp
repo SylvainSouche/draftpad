@@ -9,6 +9,7 @@
 
 #include <cmath>
 #include <functional>
+#include <optional>
 #include <set>
 
 namespace dp {
@@ -36,7 +37,9 @@ using Eigen::VectorXd;
 /// change; analyze() restores every value it touched.
 class Problem {
 public:
-    Problem(Document &doc, const std::set<Id> &held) : doc_(doc)
+    /// The problem over every active geometry, or only over the features
+    /// of a free set when one is given.
+    Problem(Document &doc, const std::set<Id> *free) : doc_(doc)
     {
         Evaluator ev(doc);
         for (const auto &[id, f] : doc.features()) {
@@ -46,9 +49,13 @@ public:
             Role role = t.role(f);
             // @impl 0f87-6b19-6a10-24bd
             // Guides are inputs only: the solver never moves them.
-            if (role == Role::Geometry && !held.count(id))
-                for (std::size_t k = 0; k < f.params.size(); ++k)
+            if (role == Role::Geometry && (!free || free->count(id))) {
+                std::vector<double> w = t.displacementWeights(f, ev);
+                for (std::size_t k = 0; k < f.params.size(); ++k) {
                     vars_.push_back({id, k});
+                    weights_.push_back(std::max(w[k], 1e-9));
+                }
+            }
             int n = t.equationCount(f, ev);
             if (n > 0) {
                 eqs_.push_back({id, n});
@@ -62,6 +69,12 @@ public:
 
     /// The feature owning variable i.
     Id varOwner(int i) const { return vars_[i].first; }
+
+    /// How much moving each variable by one unit displaces the drawing.
+    VectorXd weights() const
+    {
+        return Eigen::Map<const VectorXd>(weights_.data(), n());
+    }
 
     /// The constraint owning equation row e.
     Id eqOwner(int e) const
@@ -129,6 +142,7 @@ public:
 private:
     Document &doc_;
     std::vector<std::pair<Id, std::size_t>> vars_;
+    std::vector<double> weights_;
     std::vector<std::pair<Id, int>> eqs_;
     int m_ = 0;
 };
@@ -218,36 +232,100 @@ void analyse(Problem &p, const Document &doc, const SolveOptions &opt,
 
 } // namespace
 
+namespace {
+
+/// The geometry features with solver variables, in the order they give
+/// way: the preferred ones first, then the newest.
+std::vector<Id> moveOrder(const Document &doc, const SolveOptions &opt,
+                          bool hold)
+{
+    std::vector<Id> order;
+    std::set<Id> seen;
+    auto movable = [&](Id id) {
+        const Feature *f = doc.find(id);
+        return f && f->active && !f->params.empty() &&
+               doc.typeOf(*f).role(*f) == Role::Geometry &&
+               !(hold && opt.held.count(id));
+    };
+    // A preferred feature gives way through what it is built on, last
+    // input first: a line through its end point, then its start point.
+    std::function<void(Id)> prefer = [&](Id id) {
+        const Feature *f = doc.find(id);
+        if (!f || seen.count(id))
+            return;
+        if (movable(id) && seen.insert(id).second)
+            order.push_back(id);
+        for (auto r = f->refs.rbegin(); r != f->refs.rend(); ++r)
+            if (r->id != 0)
+                prefer(r->id);
+    };
+    for (Id id : opt.preferred)
+        prefer(id);
+    const auto &features = doc.features();
+    for (auto it = features.rbegin(); it != features.rend(); ++it)
+        if (movable(it->first) && seen.insert(it->first).second)
+            order.push_back(it->first);
+    return order;
+}
+
+} // namespace
+
 // @impl 0f87-6b19-659a-32d5
 SolveReport Solver::solve(Document &doc, const SolveOptions &opt)
 {
-    if (!opt.held.empty()) {
-        Document before = doc;
-        SolveReport held = solveOnce(doc, opt, opt.held);
-        if (held.converged) {
-            // States are those of the drawing, held features included.
-            SolveReport full = analyze(doc, opt);
-            full.iterations = held.iterations;
-            return full;
+    Document before = doc;
+    for (bool hold : {true, false}) {
+        if (!hold && opt.held.empty())
+            break;
+        // The fewest features that can give way, newest first: older
+        // geometry stays where it is while the constraints allow it.
+        std::vector<Id> order = moveOrder(doc, opt, hold);
+        std::size_t k = std::min<std::size_t>(1, order.size());
+        for (;;) {
+            std::set<Id> free(order.begin(), order.begin() + k);
+            int iterations = 0;
+            if (solveOnce(doc, opt, free, iterations)) {
+                SolveReport report = analyze(doc, opt);
+                report.iterations = iterations;
+                return report;
+            }
+            doc = before;
+            if (k == order.size())
+                break;
+            k = std::min(order.size(), 2 * k);
         }
-        doc = before;
     }
-    return solveOnce(doc, opt, {});
+    // Unsatisfiable: analysed at the least-squares point of the whole
+    // drawing, so that the conflict shows, then given back unchanged.
+    // @impl 0f87-6b19-6d53-fe35
+    Problem p(doc, nullptr);
+    SolveReport report;
+    int iterations = 0;
+    solveOnce(doc, opt, std::nullopt, iterations);
+    report.iterations = iterations;
+    report.residual = maxAbs(p.residuals());
+    report.converged = false;
+    analyse(p, doc, opt, report);
+    doc = before;
+    return report;
 }
 
-SolveReport Solver::solveOnce(Document &doc, const SolveOptions &opt,
-                              const std::set<Id> &held)
+bool Solver::solveOnce(Document &doc, const SolveOptions &opt,
+                       const std::optional<std::set<Id>> &free,
+                       int &iterations)
 {
-    Problem p(doc, held);
-    SolveReport report;
-    VectorXd x0 = p.x();
+    Problem p(doc, free ? &*free : nullptr);
     VectorXd r = p.residuals();
-    while (maxAbs(r) > opt.tolerance &&
-           report.iterations < opt.maxIterations) {
-        ++report.iterations;
-        MatrixXd j = p.jacobian();
+    // @impl 0f87-6b19-6d53-fe35
+    // Steps of least weighted displacement: with W the displacement
+    // weights, the minimum-norm solution of (J W^-1) y = -r, x = W^-1 y.
+    VectorXd w = p.weights();
+    while (maxAbs(r) > opt.tolerance && iterations < opt.maxIterations &&
+           p.n() > 0) {
+        ++iterations;
+        MatrixXd j = p.jacobian() * w.cwiseInverse().asDiagonal();
         Eigen::CompleteOrthogonalDecomposition<MatrixXd> cod(j);
-        VectorXd dx = cod.solve(-r); // minimum-norm step
+        VectorXd dx = (cod.solve(-r)).cwiseQuotient(w);
         VectorXd x = p.x();
         double before = r.squaredNorm();
         bool improved = false;
@@ -265,21 +343,14 @@ SolveReport Solver::solveOnce(Document &doc, const SolveOptions &opt,
             break;
         }
     }
-    report.residual = maxAbs(r);
-    report.converged = report.residual <= opt.tolerance;
-    // Analysed where the solve stopped, so that a conflict shows in the
-    // residuals; then a failed solve gives the geometry back.
-    analyse(p, doc, opt, report);
-    if (!report.converged)
-        p.set(x0);
-    return report;
+    return maxAbs(r) <= opt.tolerance;
 }
 
 SolveReport Solver::analyze(const Document &doc, const SolveOptions &opt)
 {
     // Analysis perturbs values to differentiate, and puts them back.
     Document &mutableDoc = const_cast<Document &>(doc);
-    Problem p(mutableDoc, {});
+    Problem p(mutableDoc, nullptr);
     SolveReport report;
     report.residual = maxAbs(p.residuals());
     report.converged = report.residual <= opt.tolerance;

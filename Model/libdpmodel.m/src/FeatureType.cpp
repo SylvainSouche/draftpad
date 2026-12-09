@@ -21,6 +21,15 @@ ValueKind FeatureType::valueKind(const Feature &) const
 
 void FeatureType::validate(const Feature &, const Evaluator &) const {}
 
+std::vector<double>
+FeatureType::displacementWeights(const Feature &f, const Evaluator &) const
+{
+    std::vector<double> w;
+    for (const ParamSpec &p : params(f))
+        w.push_back(p.kind == ValueKind::Angle ? toRadians(1) : 1.0);
+    return w;
+}
+
 Shape FeatureType::shape(const Feature &) const { return Shape::None; }
 
 Vec2 FeatureType::point(const Feature &f, const Evaluator &) const

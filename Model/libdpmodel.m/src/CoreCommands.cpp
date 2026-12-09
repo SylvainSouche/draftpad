@@ -282,8 +282,14 @@ void addFeatureCommands(Registry &r)
                 f.props = propsArg(doc, f, p.at("props"));
             f.params = paramsArg(doc, f, p.value("params", json()));
             doc.typeOf(f).complete(f, Evaluator(doc));
+            // @impl 0f87-6b19-6d53-fe35
+            // The inputs of a new constraint give way, last-given first.
+            std::vector<Id> preferred;
+            for (auto r = f.refs.rbegin(); r != f.refs.rend(); ++r)
+                if (r->id != 0)
+                    preferred.push_back(r->id);
             Id id = doc.add(std::move(f));
-            s.solve();
+            s.solve({}, preferred);
             json j = describe(s, doc.get(id));
             j["solve"] = solveSummary(s);
             return j;
