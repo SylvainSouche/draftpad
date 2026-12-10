@@ -10,6 +10,7 @@
 #include <QFontMetricsF>
 #include <QPainter>
 
+#include <algorithm>
 #include <cmath>
 
 using plane::distanceToSegment;
@@ -111,6 +112,58 @@ void Viewer::drawGuidePreview(QPainter &p)
         p.drawLine(QPointF(at.x(), 0), QPointF(at.x(), height()));
     else
         p.drawLine(QPointF(0, at.y()), QPointF(width(), at.y()));
+    p.restore();
+}
+
+// @impl 0f87-6b1a-7566-cd71
+// The guide being dropped or dragged: whether vertical, and its place.
+std::optional<std::pair<bool, double>> Viewer::movingGuide()
+{
+    if (gesture_ == Gesture::Ruler && !inRuler(mouse_)) {
+        QPointF w = leaderAt(mouse_);
+        return std::pair(guideVertical_, guideVertical_ ? w.x() : w.y());
+    }
+    if (const Shape *g = core_.shape(guideId_);
+        g && gesture_ == Gesture::Drag)
+        return std::pair(g->vertical, g->position);
+    return std::nullopt;
+}
+
+QString Viewer::guideValueText()
+{
+    auto g = movingGuide();
+    if (!g)
+        return QString();
+    // As many decimals as a pixel is worth, as in the status bar.
+    int d = std::clamp(int(std::ceil(-std::log10(1 / view_.scale))), 0, 6);
+    return QString("%1 = %2 %3")
+        .arg(g->first ? "x" : "y")
+        .arg(g->second, 0, 'f', d)
+        .arg(core_.unit());
+}
+
+void Viewer::drawGuideValue(QPainter &p)
+{
+    auto g = movingGuide();
+    if (!g)
+        return;
+    const bool vertical = g->first;
+    const double value = g->second;
+    QString text = guideValueText();
+    // Beside the line, at the mouse: right of a vertical guide, above a
+    // horizontal one.
+    QPointF line = toScreen(vertical ? QPointF(value, 0) : QPointF(0, value));
+    QPointF at = vertical ? QPointF(line.x() + 8, mouse_.y() - 8)
+                          : QPointF(mouse_.x() + 8, line.y() - 8);
+    QFontMetricsF m(p.font());
+    QRectF box = m.boundingRect(text).adjusted(-5, -3, 5, 3);
+    box.moveBottomLeft(at);
+    p.save();
+    p.setPen(QPen(palette::guide, 1));
+    p.setBrush(QColor(255, 255, 255, 230));
+    p.drawRoundedRect(box, 3, 3);
+    p.setPen(palette::rulerInk);
+    p.drawText(box, Qt::AlignCenter, text);
     p.restore();
 }
 

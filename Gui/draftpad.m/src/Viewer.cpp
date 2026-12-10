@@ -693,6 +693,11 @@ void Viewer::mouseMoveEvent(QMouseEvent *e)
             }
             gesture_ = Gesture::Drag;
             dragRecorded_ = false;
+            guideId_.clear();
+            if (s->kind == Shape::Kind::Guide) {
+                guideId_ = id;
+                guideFrom_ = s->position;
+            }
             // Its moves undo one another: no script in between.
             core_.holdRequests(true);
             setCursor(Qt::SizeAllCursor);
@@ -713,7 +718,7 @@ void Viewer::mouseMoveEvent(QMouseEvent *e)
         return;
     }
     if (gesture_ == Gesture::Drag) {
-        dragTo(mouse_);
+        dragTo(mouse_, shift_);
         return;
     }
     if (gesture_ == Gesture::NoteDrag) {
@@ -792,6 +797,7 @@ void Viewer::mouseReleaseEvent(QMouseEvent *e)
         return;
     }
     if (g == Gesture::Drag || g == Gesture::NoteDrag) {
+        guideId_.clear();
         core_.holdRequests(false);
         restoreCursor();
         return;
@@ -829,7 +835,7 @@ void Viewer::mouseReleaseEvent(QMouseEvent *e)
 }
 
 // @impl 0f87-6b19-dcd4-06fc
-void Viewer::dragTo(QPointF screen)
+void Viewer::dragTo(QPointF screen, bool snap)
 {
     // Each move starts again from where the drag began: the last one is
     // undone first, so the whole drag is one step of the history, and
@@ -837,6 +843,16 @@ void Viewer::dragTo(QPointF screen)
     if (dragRecorded_)
         core_.run("edit.undo");
     QPointF d = toWorld(screen) - toWorld(pressAt_);
+    // @impl 0f87-6b1a-7566-cd71
+    // A guide taken with shift lands where the core quantizes an input:
+    // the rest of the selection moves by as much.
+    const Shape *guide = core_.shape(guideId_);
+    if (guide && snap) {
+        double to = guideFrom_ + (guide->vertical ? d.x() : d.y());
+        if (auto r = core_.run("input.snap", {{"at", {to, to}}}))
+            to = (*r)["at"][guide->vertical ? 0 : 1].get<double>();
+        (guide->vertical ? d.rx() : d.ry()) = to - guideFrom_;
+    }
     json ids = json::array();
     for (const std::string &id : dragIds_)
         ids.push_back(id);
@@ -1165,6 +1181,7 @@ void Viewer::paintEvent(QPaintEvent *)
     // Fixed on the screen, over everything: the guide a ruler drag
     // drops, the axis overlay, the rulers.
     drawGuidePreview(p);
+    drawGuideValue(p);
     drawBox(p);
     drawAxisOverlay(p);
     drawRulers(p);

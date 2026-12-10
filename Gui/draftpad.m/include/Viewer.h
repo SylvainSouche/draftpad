@@ -97,6 +97,9 @@ public:
     void redoView();
     /// The scale of the view against paper, as "1:2" or "5:1".
     QString scaleText() const;
+    /// The coordinate of the guide being dropped from a ruler or
+    /// dragged, as shown beside it ("x = 12.5 mm"); empty otherwise.
+    QString guideValueText();
     /// The scale as a ratio of the view to the real size, and set as
     /// one, about the view's center.
     double scaleRatio() const;
@@ -168,7 +171,7 @@ private:
     /// Ends a command, or readies it for the next one if persistent.
     void finish();
     /// Moves what a drag takes, from where it began to a screen point.
-    void dragTo(QPointF screen);
+    void dragTo(QPointF screen, bool snap = false);
     bool fit(const std::vector<const Shape *> &shapes);
     void recordView();
     void restoreCursor();
@@ -231,6 +234,9 @@ private:
     void drawRulers(QPainter &p);
     void drawAxisOverlay(QPainter &p);
     void drawGuidePreview(QPainter &p);
+    /// The coordinate of the guide being dropped or dragged, by it.
+    void drawGuideValue(QPainter &p);
+    std::optional<std::pair<bool, double>> movingGuide();
     /// Box selection: the rectangle being dragged, and what it takes.
     void drawBox(QPainter &p);
     void selectBox(QPointF from, QPointF to, bool add);
@@ -259,6 +265,9 @@ private:
     QElapsedTimer wheelTimer_;
     bool guideVertical_ = false; ///< a guide dragged from the left ruler
     std::vector<std::string> dragIds_; ///< what a drag moves
+    /// The guide a drag took, its place when taken; empty otherwise.
+    std::string guideId_;
+    double guideFrom_ = 0;
     bool dragRecorded_ = false; ///< the drag's last move is an undo step
 
     // The geometry tools and the operations.

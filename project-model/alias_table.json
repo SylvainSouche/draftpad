@@ -1511,6 +1511,18 @@
     "status": "rejected",
     "type": "cand"
   },
+  "guide-coordinate-shown": {
+    "active": true,
+    "id": "0f87-6b1a-7566-8bb8",
+    "status": "proposed",
+    "type": "req"
+  },
+  "guide-drag-snap": {
+    "active": true,
+    "id": "0f87-6b1a-7566-366b",
+    "status": "proposed",
+    "type": "req"
+  },
   "guide-drives-geometry": {
     "active": false,
     "id": "0687-6b17-c157-eb77",
@@ -1952,6 +1964,12 @@
   "impl-gui-viewer": {
     "active": true,
     "id": "0f87-6b19-a995-19de",
+    "status": "verified",
+    "type": "impl"
+  },
+  "impl-guide-coordinate": {
+    "active": true,
+    "id": "0f87-6b1a-7566-cd71",
     "status": "verified",
     "type": "impl"
   },
@@ -3704,6 +3722,12 @@
   "test-gui-gaps": {
     "active": true,
     "id": "0f87-6b1a-4b78-5ec2",
+    "status": "passing",
+    "type": "test"
+  },
+  "test-gui-guide-coordinate": {
+    "active": true,
+    "id": "0f87-6b1a-7567-1083",
     "status": "passing",
     "type": "test"
   },

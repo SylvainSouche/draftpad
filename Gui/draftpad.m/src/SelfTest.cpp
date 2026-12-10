@@ -666,6 +666,41 @@ int runSelfTest(MainWindow &window, Core &core)
     vg = core.shape(vgId);
     check("drag a guide", vg && std::abs(vg->position - 308) < 1e-6);
     core.run("edit.undo");
+    // @impl 0f87-6b1a-7566-cd71
+    // While it moves, its coordinate shows beside it; shift snaps it.
+    {
+        QPointF from = v.toScreen({305, 290});
+        mouse(&v, QEvent::MouseButtonPress, from, Qt::LeftButton,
+              Qt::LeftButton);
+        mouse(&v, QEvent::MouseMove, v.toScreen({306.2, 290}),
+              Qt::NoButton, Qt::LeftButton);
+        QString free = v.guideValueText();
+        mouse(&v, QEvent::MouseMove, v.toScreen({308.4, 291}),
+              Qt::NoButton, Qt::LeftButton, Qt::ShiftModifier);
+        QString snapped = v.guideValueText();
+        mouse(&v, QEvent::MouseButtonRelease, v.toScreen({308.4, 291}),
+              Qt::LeftButton, Qt::NoButton, Qt::ShiftModifier);
+        vg = core.shape(vgId);
+        check("guide coordinate shown while dragged",
+              free.startsWith("x = 306.") && snapped.startsWith("x = 308") &&
+                  snapped.endsWith(core.unit()),
+              free + " / " + snapped);
+        check("guide drag snaps with shift",
+              vg && std::abs(vg->position - 308) < 1e-9 &&
+                  v.guideValueText().isEmpty());
+        core.run("edit.undo");
+        mouse(&v, QEvent::MouseButtonPress, QPointF(drop.x(), 10),
+              Qt::LeftButton, Qt::LeftButton);
+        mouse(&v, QEvent::MouseMove, v.toScreen({305, 296.4}),
+              Qt::NoButton, Qt::LeftButton);
+        QString dropping = v.guideValueText();
+        mouse(&v, QEvent::MouseMove, QPointF(drop.x(), 10), Qt::NoButton,
+              Qt::LeftButton);
+        mouse(&v, QEvent::MouseButtonRelease, QPointF(drop.x(), 10),
+              Qt::LeftButton, Qt::NoButton);
+        check("guide coordinate shown while dropped",
+              dropping.startsWith("y = 296."), dropping);
+    }
     // The overlay's x axis, taken by the angle tool.
     QPointF xAxis(Viewer::kRuler + 34 + 20, v.height() - 34);
     window.toolAction("tool:angle")->trigger();
