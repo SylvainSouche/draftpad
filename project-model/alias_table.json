@@ -2135,9 +2135,51 @@
     "status": "recorded",
     "type": "dec"
   },
+  "layer-current": {
+    "active": true,
+    "id": "0f87-6b19-f164-dc30",
+    "status": "proposed",
+    "type": "req"
+  },
+  "layer-current-highlight": {
+    "active": true,
+    "id": "0f87-6b19-f164-41dc",
+    "status": "proposed",
+    "type": "req"
+  },
+  "layer-make-current": {
+    "active": true,
+    "id": "0f87-6b19-f164-07c2",
+    "status": "proposed",
+    "type": "req"
+  },
   "layer-membership": {
     "active": true,
     "id": "0f87-6b19-f029-2b8b",
+    "status": "proposed",
+    "type": "req"
+  },
+  "layer-reassign": {
+    "active": true,
+    "id": "0f87-6b19-f164-7ad8",
+    "status": "proposed",
+    "type": "req"
+  },
+  "layer-rename-reorder": {
+    "active": true,
+    "id": "0f87-6b19-f164-81d0",
+    "status": "proposed",
+    "type": "req"
+  },
+  "layer-select-visible": {
+    "active": true,
+    "id": "0f87-6b19-f164-b0cf",
+    "status": "proposed",
+    "type": "req"
+  },
+  "layer-stacking-order": {
+    "active": true,
+    "id": "0f87-6b19-f164-aa3b",
     "status": "proposed",
     "type": "req"
   },
@@ -2148,8 +2190,14 @@
     "type": "req"
   },
   "layer-visibility-eye": {
-    "active": true,
+    "active": false,
     "id": "0f87-6b19-f029-94f1",
+    "status": "superseded",
+    "type": "req"
+  },
+  "layer-visibility-eye-v2": {
+    "active": true,
+    "id": "0f87-6b19-f15d-46a6",
     "status": "proposed",
     "type": "req"
   },
@@ -3281,9 +3329,33 @@
     "status": "proposed",
     "type": "req"
   },
+  "tab-default-layer": {
+    "active": true,
+    "id": "0f87-6b19-f164-02c8",
+    "status": "proposed",
+    "type": "req"
+  },
+  "tab-move-by-paste": {
+    "active": true,
+    "id": "0f87-6b19-f169-a2bf",
+    "status": "proposed",
+    "type": "req"
+  },
+  "tab-move-by-paste-dec": {
+    "active": true,
+    "id": "0f87-6b19-f169-ab7b",
+    "status": "recorded",
+    "type": "dec"
+  },
   "tab-others-as-construction": {
     "active": true,
     "id": "0f87-6b19-f029-7072",
+    "status": "proposed",
+    "type": "req"
+  },
+  "tab-others-snap-constrain": {
+    "active": true,
+    "id": "0f87-6b19-f164-71c2",
     "status": "proposed",
     "type": "req"
   },
@@ -3293,9 +3365,21 @@
     "status": "proposed",
     "type": "req"
   },
-  "tabs-layers-open": {
+  "tabs-layers-answers": {
     "active": true,
+    "id": "0f87-6b19-f158-8323",
+    "status": "recorded",
+    "type": "dec"
+  },
+  "tabs-layers-open": {
+    "active": false,
     "id": "0f87-6b19-f030-cb0e",
+    "status": "superseded",
+    "type": "obs"
+  },
+  "tabs-layers-open-2": {
+    "active": true,
+    "id": "0f87-6b19-f171-86cd",
     "status": "recorded",
     "type": "obs"
   },
