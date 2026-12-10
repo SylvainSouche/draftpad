@@ -152,7 +152,7 @@ void Viewer::reframe()
 {
     std::vector<const Shape *> all;
     for (const Shape &s : core_.shapes())
-        if (s.active)
+        if (s.active && core_.onActiveTab(s) && core_.shown(s))
             all.push_back(&s);
     if (!fit(all))
         setView(ViewState{});
@@ -678,10 +678,10 @@ void Viewer::drawGrid(QPainter &p)
 }
 
 void Viewer::drawShape(QPainter &p, const Shape &s, const QColor &color,
-                       double thick)
+                       double thick, bool label)
 {
     QPen pen(color, thick);
-    if (s.construction)
+    if (s.construction || !label)
         pen.setStyle(Qt::DashLine);
     p.setPen(pen);
     p.setBrush(Qt::NoBrush);
@@ -696,7 +696,8 @@ void Viewer::drawShape(QPainter &p, const Shape &s, const QColor &color,
             p.setPen(QPen(color, thick));
             p.drawLine(c + QPointF(-4, -4), c + QPointF(4, 4));
             p.drawLine(c + QPointF(-4, 4), c + QPointF(4, -4));
-            p.drawText(c + QPointF(6, -6), s.name);
+            if (label)
+                p.drawText(c + QPointF(6, -6), s.name);
         }
         break;
     }
@@ -775,11 +776,29 @@ void Viewer::paintEvent(QPaintEvent *)
     framePen("frame:origin");
     p.drawEllipse(o, 2.5, 2.5);
 
-    // Guides under the rest, points over it; inactive features hidden.
+    // @impl 0f87-6b19-fa5e-d130
+    // Other tabs' geometry first, faint, as construction lines without
+    // names: there to snap and constrain to. Hidden layers do not show,
+    // in any tab.
+    for (const Shape &s : core_.shapes())
+        if (s.active && !core_.onActiveTab(s) && core_.shown(s) &&
+            s.role == "geometry")
+            drawShape(p, s, palette::otherTab, 1, false);
+
+    // The active tab, its layers from the bottom of the list up, so
+    // that the top one is drawn over the rest; in each, guides under
+    // the rest, points over it; inactive features hidden.
+    std::vector<const Shape *> order;
+    for (const Shape &s : core_.shapes())
+        if (s.active && core_.onActiveTab(s) && core_.shown(s))
+            order.push_back(&s);
+    std::stable_sort(order.begin(), order.end(),
+                     [this](const Shape *a, const Shape *b) {
+                         return core_.layerRank(*a) > core_.layerRank(*b);
+                     });
     for (int pass = 0; pass < 3; ++pass)
-        for (const Shape &s : core_.shapes()) {
-            if (!s.active)
-                continue;
+        for (const Shape *shape : order) {
+            const Shape &s = *shape;
             int want = s.kind == Shape::Kind::Guide   ? 0
                        : s.kind == Shape::Kind::Point ? 2
                                                       : 1;
@@ -806,9 +825,9 @@ void Viewer::paintEvent(QPaintEvent *)
     // @impl 0f87-6b19-b5f8-d7f9
     // Constraints and annotations over the geometry.
     noteHits_.clear();
-    for (const Shape &s : core_.shapes())
-        if (s.active && (s.role == "constraint" || s.role == "annotation"))
-            drawNote(p, s);
+    for (const Shape *s : order)
+        if (s->role == "constraint" || s->role == "annotation")
+            drawNote(p, *s);
 
     // A plugin tool: the point it would take, and where its note goes.
     if (tool_ == Tool::Plugin) {

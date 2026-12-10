@@ -7,6 +7,7 @@
 #include <QActionGroup>
 #include <QApplication>
 #include <QCloseEvent>
+#include <QComboBox>
 #include <QFileDialog>
 #include <QFileInfo>
 #include <QHeaderView>
@@ -17,9 +18,13 @@
 #include <QMessageBox>
 #include <QSplitter>
 #include <QStatusBar>
+#include <QTabBar>
+#include <QTabWidget>
 #include <QTableWidget>
 #include <QToolBar>
 #include <QTreeWidget>
+#include <QTreeWidgetItemIterator>
+#include <QVBoxLayout>
 
 #include <algorithm>
 #include <cmath>
@@ -47,11 +52,17 @@ MainWindow::MainWindow(Core &core, QWidget *parent)
     viewer_ = new Viewer(core_, this);
 
     // @impl 0f87-6b19-a995-59a9
-    // The left pane: the feature tree, the parameter editor below it.
+    // The left pane: the feature tree and the Layers pane, as tabs, the
+    // parameter editor below them.
     tree_ = new QTreeWidget;
-    tree_->setHeaderLabels({tr("Feature")});
-    tree_->setRootIsDecorated(false);
+    tree_->setObjectName("tree");
+    tree_->setHeaderHidden(true);
     tree_->setSelectionMode(QAbstractItemView::ExtendedSelection);
+    leftTabs_ = new QTabWidget;
+    leftTabs_->setObjectName("leftTabs");
+    leftTabs_->setDocumentMode(true);
+    leftTabs_->addTab(tree_, tr("Features"));
+    leftTabs_->addTab(buildLayers(), tr("Layers"));
     params_ = new QTableWidget(0, 2);
     params_->setHorizontalHeaderLabels({tr("Parameter"), tr("Value")});
     params_->horizontalHeader()->setStretchLastSection(true);
@@ -60,13 +71,20 @@ MainWindow::MainWindow(Core &core, QWidget *parent)
                              QAbstractItemView::EditKeyPressed |
                              QAbstractItemView::AnyKeyPressed);
     auto *left = new QSplitter(Qt::Vertical);
-    left->addWidget(tree_);
+    left->addWidget(leftTabs_);
     left->addWidget(params_);
     left->setStretchFactor(0, 3);
     left->setStretchFactor(1, 2);
+    // The viewer, the drawing's tabs below it.
+    auto *canvas = new QWidget;
+    auto *column = new QVBoxLayout(canvas);
+    column->setContentsMargins(0, 0, 0, 0);
+    column->setSpacing(0);
+    column->addWidget(viewer_, 1);
+    column->addWidget(buildSheets());
     auto *split = new QSplitter;
     split->addWidget(left);
-    split->addWidget(viewer_);
+    split->addWidget(canvas);
     split->setStretchFactor(1, 1);
     split->setSizes({240, 800});
     setCentralWidget(split);
@@ -123,11 +141,33 @@ MainWindow::MainWindow(Core &core, QWidget *parent)
     tree_->setContextMenuPolicy(Qt::CustomContextMenu);
     connect(tree_, &QWidget::customContextMenuRequested, this,
             [this](QPoint at) {
-                if (QTreeWidgetItem *item = tree_->itemAt(at))
+                QTreeWidgetItem *item = tree_->itemAt(at);
+                if (!item)
+                    return;
+                QPoint global = tree_->viewport()->mapToGlobal(at);
+                QString folder = item->data(0, Qt::UserRole + 2).toString();
+                if (folder.startsWith("tab:"))
+                    tabMenu(folder.mid(4).toStdString())->exec(global);
+                else if (folder.startsWith("layer:"))
+                    layerMenu(folder.mid(6).toStdString())->exec(global);
+                else
                     contextMenu(item->data(0, Qt::UserRole)
                                     .toString()
                                     .toStdString())
-                        ->exec(tree_->viewport()->mapToGlobal(at));
+                        ->exec(global);
+            });
+    // The folders the user closes stay closed.
+    connect(tree_, &QTreeWidget::itemCollapsed, this,
+            [this](QTreeWidgetItem *item) {
+                if (!syncing_)
+                    collapsed_.insert(
+                        item->data(0, Qt::UserRole + 2).toString());
+            });
+    connect(tree_, &QTreeWidget::itemExpanded, this,
+            [this](QTreeWidgetItem *item) {
+                if (!syncing_)
+                    collapsed_.erase(
+                        item->data(0, Qt::UserRole + 2).toString());
             });
     // @impl 0f87-6b19-b088-ecd0
     // One selection set, made in the view or in the tree.
@@ -207,8 +247,10 @@ void MainWindow::buildMenus()
             v.push_back(id);
         return v;
     };
+    // @impl 0f87-6b19-fa5e-d130
+    // Cut is a deletion: what depends on it is asked about.
     cut_ = edit->addAction(tr("Cu&t"), QKeySequence::Cut, this, [this, ids] {
-        if (core_.run("edit.cut", {{"ids", ids()}}))
+        if (runDeletion("edit.cut", {{"ids", ids()}}))
             core_.setSelection({});
     });
     copy_ = edit->addAction(tr("&Copy"), QKeySequence::Copy, this,
@@ -418,43 +460,11 @@ void MainWindow::refresh()
 {
     // The tree, in creation order; anonymous features are not in it.
     syncing_ = true;
-    tree_->clear();
-    // @impl 0f87-6b19-dcd4-a891
-    // A row: an icon for the type, its name in the tooltip.
-    auto add = [this](const Shape &s, IconStyle style) {
-        auto *item = new QTreeWidgetItem(
-            {s.name.isEmpty() ? QString::fromStdString(s.id) : s.name});
-        item->setIcon(0, dpIcon(s.type, style));
-        item->setToolTip(0, s.type);
-        item->setData(0, Qt::UserRole, QString::fromStdString(s.id));
-        item->setData(0, Qt::UserRole + 1, s.type);
-        tree_->addTopLevelItem(item);
-        return item;
-    };
-    // @impl 0f87-6b19-e83a-3cd4
-    // The frame first: Origin and the two axes, red.
-    for (const Shape &s : core_.frames())
-        add(s, IconStyle::Frame);
-    for (const Shape &s : core_.shapes()) {
-        if (s.anonymous)
-            continue;
-        // A constraint's icon in the color of its state.
-        IconStyle style = iconStyleOf(s.role);
-        if (s.role == "constraint")
-            style = core_.overConstrained(s.id) ? IconStyle::Over
-                    : core_.groupFull(s.id)     ? IconStyle::Full
-                                                : IconStyle::Constraint;
-        QTreeWidgetItem *item = add(s, style);
-        if (!s.active)
-            item->setForeground(0, Qt::gray);
-        if (s.construction) {
-            QFont f = item->font(0);
-            f.setItalic(true);
-            item->setFont(0, f);
-        }
-    }
+    fillTree();
     syncing_ = false;
     tree_->resizeColumnToContents(0);
+    refreshSheets();
+    refreshLayers();
     syncTreeSelection();
     showParams();
     undo_->setEnabled(core_.canUndo());
@@ -472,8 +482,8 @@ void MainWindow::syncTreeSelection()
 {
     syncing_ = true;
     tree_->clearSelection();
-    for (int i = 0; i < tree_->topLevelItemCount(); ++i) {
-        QTreeWidgetItem *item = tree_->topLevelItem(i);
+    for (QTreeWidgetItemIterator it(tree_); *it; ++it) {
+        QTreeWidgetItem *item = *it;
         if (core_.selected(
                 item->data(0, Qt::UserRole).toString().toStdString())) {
             item->setSelected(true);
@@ -521,6 +531,27 @@ void MainWindow::showParams()
     if (Core::isFrame(s->id)) {
         syncing_ = false;
         return;
+    }
+    // @impl 0f87-6b19-fa5e-d130
+    // The layer, among those of its tab: a drop-down.
+    if (const TabInfo *t = core_.tabOfLayer(s->layer)) {
+        row(tr("layer"), QString());
+        auto *box = new QComboBox;
+        box->setObjectName("layerBox");
+        box->setFrame(false);
+        for (const LayerInfo &l : t->layers) {
+            box->addItem(displayName(l.name), QString::fromStdString(l.id));
+            if (l.id == s->layer)
+                box->setCurrentIndex(box->count() - 1);
+        }
+        std::string id = s->id;
+        connect(box, &QComboBox::activated, this, [this, box, id](int i) {
+            std::string layer = box->itemData(i).toString().toStdString();
+            const Shape *now = core_.shape(id);
+            if (now && now->layer != layer)
+                core_.run("feature.set", {{"id", id}, {"layer", layer}});
+        });
+        params_->setCellWidget(params_->rowCount() - 1, 1, box);
     }
     const json &names = f.value("paramNames", json::array());
     const json &values = f.value("params", json::array());
@@ -609,15 +640,17 @@ void MainWindow::deleteSelection()
     json ids = json::array();
     for (const std::string &id : core_.selectedFeatures())
         ids.push_back(id);
-    if (ids.empty())
-        return;
-    json p = {{"ids", ids}};
-    if (core_.run("feature.delete", p)) {
+    if (!ids.empty() && runDeletion("feature.delete", {{"ids", ids}}))
         core_.setSelection({});
-        return;
-    }
+}
+
+std::optional<json> MainWindow::runDeletion(const std::string &command,
+                                            json p)
+{
+    if (auto r = core_.run(command, p))
+        return r;
     if (core_.lastErrorCode() != "has-dependents")
-        return;
+        return std::nullopt;
     // Reassigning dependents comes with the deletion panel; until then,
     // the choice is to delete them too, or not to delete.
     std::size_t n = core_.lastErrorData().size();
@@ -627,10 +660,9 @@ void MainWindow::deleteSelection()
            "too?", "", int(n)),
         QMessageBox::YesToAll | QMessageBox::Cancel, QMessageBox::Cancel);
     if (answer != QMessageBox::YesToAll)
-        return;
+        return std::nullopt;
     p["cascade"] = true;
-    if (core_.run("feature.delete", p))
-        core_.setSelection({});
+    return core_.run(command, p);
 }
 
 void MainWindow::updateStatus()

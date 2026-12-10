@@ -128,8 +128,9 @@ private:
     void restoreCursor();
     void updatePrompt();
     void drawGrid(QPainter &p);
+    /// Draws a feature; another tab's (label false) has no names.
     void drawShape(QPainter &p, const Shape &s, const QColor &color,
-                   double thick);
+                   double thick, bool label = true);
 
     // The plugin tools and their notes (Notes.cpp).
     std::optional<Picked> pick(QPointF screen);

@@ -301,8 +301,14 @@ std::string Viewer::featureAt(QPointF screen)
             return it->second;
     if (std::string id = frameAt(screen); !id.empty())
         return id;
+    // @impl 0f87-6b19-fa5e-d130
+    // On the canvas, what is selected is on the active tab; another
+    // tab's geometry is there for the tools, and in the tree.
     look(screen);
-    return under_.features.empty() ? std::string() : under_.features.front();
+    for (const std::string &id : under_.features)
+        if (const Shape *s = core_.shape(id); s && core_.onActiveTab(*s))
+            return id;
+    return std::string();
 }
 
 void Viewer::contextMenuEvent(QContextMenuEvent *e)

@@ -1895,6 +1895,12 @@
     "status": "verified",
     "type": "impl"
   },
+  "impl-gui-tabs-layers": {
+    "active": true,
+    "id": "0f87-6b19-fa5e-d130",
+    "status": "verified",
+    "type": "impl"
+  },
   "impl-gui-tools": {
     "active": true,
     "id": "0f87-6b19-b5f8-84b4",
@@ -3608,6 +3614,12 @@
   "test-gui-selftest": {
     "active": true,
     "id": "0f87-6b19-a995-5566",
+    "status": "passing",
+    "type": "test"
+  },
+  "test-gui-tabs-layers": {
+    "active": true,
+    "id": "0f87-6b19-fa5e-dc46",
     "status": "passing",
     "type": "test"
   },

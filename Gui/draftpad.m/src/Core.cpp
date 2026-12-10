@@ -36,6 +36,8 @@ Shape shapeOf(const json &f)
     s.anonymous = f.value("anonymous", false);
     s.construction = f.value("construction", false);
     s.active = f.value("active", true);
+    s.layer = f.value("layer", "");
+    s.tab = f.value("tab", "");
     s.data = f;
     const json &v = f.value("vertices", json::object());
     const json &props = f.value("props", json::object());
@@ -147,7 +149,11 @@ std::optional<json> Core::run(const std::string &command, const json &params)
         errorCode_ = "error";
         emit failed(QString::fromStdString(e.what()));
     }
-    bool document = command.rfind("document.", 0) == 0;
+    // Documents, and tabs and layers: what is current is no change of
+    // the drawing, but changes what is shown.
+    bool document = command.rfind("document.", 0) == 0 ||
+                    command.rfind("tab.", 0) == 0 ||
+                    command.rfind("layer.", 0) == 0;
     if (result && (command == "document.save" || command == "document.open" ||
                    command == "document.new" || command == "document.close"))
         savedVersion_ = session_->version();
@@ -166,6 +172,18 @@ void Core::refresh()
     try {
         for (const json &f : session_->execute("feature.list", json::object()))
             shapes_.push_back(shapeOf(f));
+        tabs_.clear();
+        // Kept: a range over a member of a temporary would outlive it.
+        const json list = session_->execute("tab.list", json::object());
+        for (const json &t : list["tabs"]) {
+            TabInfo ti{t["id"], QString::fromStdString(t["name"]),
+                       t["active"], {}};
+            for (const json &l : t["layers"])
+                ti.layers.push_back({l["id"],
+                                     QString::fromStdString(l["name"]),
+                                     l["visible"], l["current"]});
+            tabs_.push_back(std::move(ti));
+        }
         json info = session_->execute("document.info", json::object());
         unit_ = QString::fromStdString(info.value("unit", ""));
         path_ = QString::fromStdString(info.value("path", ""));
@@ -235,6 +253,61 @@ void Core::findGroups()
     for (const Shape &s : shapes_)
         if (auto it = full.find(root(s.id)); it != full.end() && it->second)
             fullGroup_.insert(s.id);
+}
+
+const TabInfo &Core::activeTab() const
+{
+    for (const TabInfo &t : tabs_)
+        if (t.active)
+            return t;
+    return tabs_.front();
+}
+
+const LayerInfo &Core::currentLayer() const
+{
+    const TabInfo &t = activeTab();
+    for (const LayerInfo &l : t.layers)
+        if (l.current)
+            return l;
+    return t.layers.front();
+}
+
+const TabInfo *Core::tabOfLayer(const std::string &layer) const
+{
+    for (const TabInfo &t : tabs_)
+        for (const LayerInfo &l : t.layers)
+            if (l.id == layer)
+                return &t;
+    return nullptr;
+}
+
+const LayerInfo *Core::layer(const std::string &id) const
+{
+    for (const TabInfo &t : tabs_)
+        for (const LayerInfo &l : t.layers)
+            if (l.id == id)
+                return &l;
+    return nullptr;
+}
+
+bool Core::onActiveTab(const Shape &s) const
+{
+    return s.tab.empty() || s.tab == activeTab().id;
+}
+
+bool Core::shown(const Shape &s) const
+{
+    const LayerInfo *l = layer(s.layer);
+    return !l || l->visible;
+}
+
+int Core::layerRank(const Shape &s) const
+{
+    if (const TabInfo *t = tabOfLayer(s.layer))
+        for (std::size_t i = 0; i < t->layers.size(); ++i)
+            if (t->layers[i].id == s.layer)
+                return int(i);
+    return 0;
 }
 
 json Core::refOf(const std::string &id)

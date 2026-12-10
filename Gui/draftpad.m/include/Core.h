@@ -37,6 +37,8 @@ struct Shape {
     bool infinite = false;
     bool vertical = false; ///< Guide.
     double position = 0;   ///< Guide: x of a vertical one, y otherwise.
+    std::string layer;     ///< The layer it is on; none for the frame.
+    std::string tab;       ///< The tab of that layer.
     nlohmann::json data;   ///< The core's description.
 
     /// What the user calls it: its name, or else its type.
@@ -45,6 +47,22 @@ struct Shape {
     /// name them: "point", "line", "circle", "curve", "feature".
     /// Constraints and annotations are none.
     std::vector<std::string> inputKinds() const;
+};
+
+/// A layer of a tab, as tab.list describes it.
+struct LayerInfo {
+    std::string id;
+    QString name;
+    bool visible = true;
+    bool current = false; ///< The one new features go on, in its tab.
+};
+
+/// A tab of the drawing, with its layers top first.
+struct TabInfo {
+    std::string id;
+    QString name;
+    bool active = false;
+    std::vector<LayerInfo> layers;
 };
 
 /// What a point input can be at a place, as input.candidates gives it.
@@ -82,6 +100,23 @@ public:
 
     /// The features, in creation order.
     const std::vector<Shape> &shapes() const { return shapes_; }
+
+    /// The tabs, in their order, each with its layers top first.
+    const std::vector<TabInfo> &tabs() const { return tabs_; }
+    /// The active tab.
+    const TabInfo &activeTab() const;
+    /// The current layer of the active tab.
+    const LayerInfo &currentLayer() const;
+    /// The tab and the layer of a layer id, or null.
+    const TabInfo *tabOfLayer(const std::string &layer) const;
+    const LayerInfo *layer(const std::string &id) const;
+    /// Whether a feature is on the active tab (the frame is on all).
+    bool onActiveTab(const Shape &s) const;
+    /// Whether a feature's layer is visible (the frame always is).
+    bool shown(const Shape &s) const;
+    /// Where a feature's layer is in its tab's list, 0 the top one;
+    /// what is drawn last is on top.
+    int layerRank(const Shape &s) const;
     /// The fixed frame, selectable like features: the point Origin
     /// ("frame:origin") and the X and Y axes ("frame:x-axis",
     /// "frame:y-axis"). They are not in shapes().
@@ -152,6 +187,7 @@ private:
     std::unique_ptr<dp::Registry> registry_;
     std::unique_ptr<dp::Session> session_;
     std::vector<Shape> shapes_, frames_;
+    std::vector<TabInfo> tabs_;
     std::set<std::string> fullGroup_; ///< in a group with no freedom
     std::vector<std::string> selection_;
     std::set<std::string> over_;

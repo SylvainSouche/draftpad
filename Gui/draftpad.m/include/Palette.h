@@ -11,11 +11,15 @@ inline const QColor background(0xf6, 0xf6, 0xf6);
 inline const QColor geometry(0x20, 0x20, 0x20);
 inline const QColor construction(0x80, 0x80, 0x80);
 inline const QColor guide(0x7a, 0x9c, 0xc0);
+/// Other tabs' geometry: faint construction lines, to snap to.
+inline const QColor otherTab(0xb8, 0xb8, 0xc4);
 /// The frame: Origin and the axes.
 inline const QColor frame(0xd0, 0x20, 0x20);
 /// What a click would take, snaps and previews.
 inline const QColor hover(0x1e, 0x6f, 0xd9);
 inline const QColor selected(0x8e, 0x44, 0xad);
+/// The current layer's folder, in the tree.
+inline const QColor currentLayer(0xdc, 0xe9, 0xfa);
 /// Constraints: green, orange once their group has no degree of
 /// freedom left, deep red when the solve cannot satisfy them.
 inline const QColor constraint(0x1e, 0x9e, 0x48);

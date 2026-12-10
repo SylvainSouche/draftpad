@@ -18,6 +18,10 @@
 #include <QTemporaryDir>
 #include <QToolBar>
 #include <QTreeWidget>
+#include <QComboBox>
+#include <QToolButton>
+#include <QTabBar>
+#include <QTreeWidgetItemIterator>
 #include <QWheelEvent>
 
 #include <cmath>
@@ -29,6 +33,16 @@ using json = nlohmann::json;
 namespace {
 
 int failures = 0;
+
+/// The feature rows of the tree, in order, without its folders.
+std::vector<QTreeWidgetItem *> treeItems(QTreeWidget &tree)
+{
+    std::vector<QTreeWidgetItem *> v;
+    for (QTreeWidgetItemIterator it(&tree); *it; ++it)
+        if ((*it)->data(0, Qt::UserRole + 2).toString().isEmpty())
+            v.push_back(*it);
+    return v;
+}
 
 void check(const char *name, bool ok, const QString &why = QString())
 {
@@ -195,14 +209,19 @@ int runSelfTest(MainWindow &window, Core &core)
     core.run("feature.create",
              {{"type", "point"}, {"name", "P"}, {"params", {1, 1}}});
     QTreeWidget &tree = window.tree();
-    bool lastIsP = tree.topLevelItemCount() > 0 &&
-                   tree.topLevelItem(tree.topLevelItemCount() - 1)
-                           ->text(0) == "P";
+    std::vector<QTreeWidgetItem *> rows = treeItems(tree);
+    bool lastIsP = !rows.empty() && rows.back()->text(0) == "P";
     // The frame (Origin and the axes) first, then two lines, a circle,
-    // four points; not the anonymous points.
-    check("tree", lastIsP && tree.topLevelItemCount() == 3 + 7 &&
-                      tree.topLevelItem(0)->text(0) == "Origin");
-    tree.setCurrentItem(tree.topLevelItem(tree.topLevelItemCount() - 1));
+    // four points; not the anonymous points; in the Default tab's
+    // Default layer.
+    check("tree", lastIsP && rows.size() == 3 + 7 &&
+                      rows[0]->text(0) == "Origin" &&
+                      tree.topLevelItemCount() == 3 + 1 &&
+                      tree.topLevelItem(3)->child(0)->text(0) ==
+                          "Default" &&
+                      rows.back()->parent() ==
+                          tree.topLevelItem(3)->child(0));
+    tree.setCurrentItem(rows.back());
     check("tree selects", core.selection().size() == 1);
     check("parameter editor", window.params().rowCount() >= 2);
 
@@ -248,9 +267,9 @@ int runSelfTest(MainWindow &window, Core &core)
     click(&v, QPointF(v.width() - 40, v.height() - 40));
     check("a click on nothing clears it", core.selection().empty());
     tree.clearSelection();
-    for (int i = 0; i < tree.topLevelItemCount(); ++i)
-        if (tree.topLevelItem(i)->text(0) == "Circle1")
-            tree.topLevelItem(i)->setSelected(true);
+    for (QTreeWidgetItem *i : treeItems(tree))
+        if (i->text(0) == "Circle1")
+            i->setSelected(true);
     check("select in the tree",
           core.selection() == std::vector<std::string>{idOf("Circle1")});
 
@@ -419,10 +438,10 @@ int runSelfTest(MainWindow &window, Core &core)
     // The constraints linked together turn orange at 0 DOF, in the
     // view and in the tree; others stay green.
     auto treeIcon = [&](const std::string &id) {
-        for (int i = 0; i < tree.topLevelItemCount(); ++i)
-            if (tree.topLevelItem(i)->data(0, Qt::UserRole).toString() ==
+        for (QTreeWidgetItem *i : treeItems(tree))
+            if (i->data(0, Qt::UserRole).toString() ==
                 QString::fromStdString(id))
-                return tree.topLevelItem(i)->icon(0).pixmap(16).toImage();
+                return i->icon(0).pixmap(16).toImage();
         return QImage();
     };
     auto hasColor = [](const QImage &img, int r, int g, int b) {
@@ -489,9 +508,8 @@ int runSelfTest(MainWindow &window, Core &core)
           note && note->data["props"].value("text", "") == "hello");
     // Constraints are features of the tree.
     bool inTree = false;
-    for (int i = 0; i < tree.topLevelItemCount(); ++i)
-        inTree = inTree || tree.topLevelItem(i)->data(0, Qt::UserRole + 1) ==
-                                  "distance";
+    for (QTreeWidgetItem *i : treeItems(tree))
+        inTree = inTree || i->data(0, Qt::UserRole + 1) == "distance";
     check("constraints in the tree", inTree);
 
     // --- drag ---
@@ -630,6 +648,84 @@ int runSelfTest(MainWindow &window, Core &core)
     QColor c = img.pixelColor(int(o.x() + 20 * img.devicePixelRatio()),
                               int(o.y()));
     check("origin reference", c.red() > 150 && c.green() < 120);
+
+    // --- tabs and layers ---
+    // @impl 0f87-6b19-fa5e-d130
+    QTabBar &sheets = window.sheets();
+    check("one tab", sheets.count() == 1 && sheets.tabText(0) == "Default");
+    const Shape *line1 = shapeNamed("Line1");
+    QPointF end1 = line1 ? line1->b : QPointF();
+    window.findChild<QToolButton *>("addSheet")->click();
+    check("new tab", sheets.count() == 2 && sheets.currentIndex() == 1 &&
+                         sheets.tabText(1) == "Tab2" &&
+                         core.activeTab().name == "Tab2");
+    check("its layers", window.layers().topLevelItemCount() == 1 &&
+                            window.layers().topLevelItem(0)->text(1) ==
+                                "Default");
+    check("tab folders", tree.topLevelItemCount() == 3 + 2 &&
+                             tree.topLevelItem(4)->font(0).bold());
+    // The other tab's geometry: not selected on the canvas, but taken
+    // by a tool.
+    click(&v, (v.toScreen(end1) + v.toScreen(line1 ? line1->a : end1)) / 2);
+    check("another tab's geometry is not selected", core.selection().empty());
+    window.toolAction(Viewer::Tool::Line)->trigger();
+    click(&v, v.toScreen(end1));
+    click(&v, v.toScreen(end1 + QPointF(7, 9)));
+    const Shape *across = core.shapes().empty() ? nullptr
+                                                : &core.shapes().back();
+    for (const Shape &s : core.shapes())
+        if (s.type == "line" && s.tab == core.activeTab().id)
+            across = &s;
+    const Shape *from =
+        across ? core.shape(across->data["refs"][0].is_string()
+                                ? across->data["refs"][0].get<std::string>()
+                                : std::string())
+               : nullptr;
+    check("snapped to another tab",
+          across && across->tab == core.activeTab().id && from &&
+              from->tab != across->tab);
+    // A new layer: on top, current; a feature moves to it with the
+    // parameter editor's drop-down.
+    window.findChild<QToolButton *>("addLayer")->click();
+    QTreeWidget &layers = window.layers();
+    check("new layer", layers.topLevelItemCount() == 2 &&
+                           layers.topLevelItem(0)->text(1) == "Layer2" &&
+                           layers.topLevelItem(0)->font(1).bold() &&
+                           core.currentLayer().name == "Layer2");
+    std::string acrossId = across ? across->id : std::string();
+    core.setSelection({acrossId});
+    QComboBox *box = nullptr;
+    for (int r = 0; r < window.params().rowCount(); ++r)
+        if (window.params().item(r, 0)->text() == "layer")
+            box = qobject_cast<QComboBox *>(window.params().cellWidget(r, 1));
+    check("layer drop-down", box && box->count() == 2);
+    if (box)
+        emit box->activated(box->findText("Layer2"));
+    across = core.shape(acrossId);
+    check("moved to a layer",
+          across && across->layer == core.currentLayer().id);
+    // The eye hides a layer: still there, not shown.
+    emit layers.itemClicked(layers.topLevelItem(0), 0);
+    check("hidden layer", !core.currentLayer().visible &&
+                              core.shape(acrossId) &&
+                              !core.shown(*core.shape(acrossId)));
+    emit layers.itemClicked(layers.topLevelItem(0), 0);
+    // Deleting a tab deletes what is on it; undo brings it back.
+    std::string tab2 = core.activeTab().id;
+    QMenu *sheetMenu = window.tabMenu(tab2);
+    QAction *del = sheetMenu->findChild<QAction *>("deleteTab");
+    check("delete tab enabled", del && del->isEnabled());
+    if (del)
+        del->trigger();
+    delete sheetMenu;
+    check("tab deleted", sheets.count() == 1 && !core.shape(acrossId));
+    core.run("edit.undo");
+    check("tab back", sheets.count() == 2 && core.shape(acrossId));
+    core.run("tab.move", {{"tab", tab2}, {"index", 0}});
+    check("tab moved", sheets.tabText(0) == "Tab2");
+    check("default names translated",
+          MainWindow::displayName("Layer7") == "Layer7" &&
+              MainWindow::displayName("Roof") == "Roof");
 
     std::printf("%d failed\n", failures);
     return failures ? 1 : 0;

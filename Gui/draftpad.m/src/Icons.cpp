@@ -220,6 +220,60 @@ const std::map<QString, Draw> &drawings()
              p.drawLine(QPointF(7, 17), QPointF(11, 13));
              letter(p, QRectF(8, 1, 16, 12), "xy", 9);
          }},
+        // The tabs and layers.
+        {"add",
+         [](QPainter &p, const QColor &) {
+             p.drawLine(QPointF(12, 5), QPointF(12, 19));
+             p.drawLine(QPointF(5, 12), QPointF(19, 12));
+         }},
+        {"trash",
+         [](QPainter &p, const QColor &) {
+             p.drawLine(QPointF(4, 7), QPointF(20, 7));
+             p.drawLine(QPointF(10, 11), QPointF(10, 17));
+             p.drawLine(QPointF(14, 11), QPointF(14, 17));
+             p.drawPolyline(QPolygonF({QPointF(5, 7), QPointF(6, 19),
+                                       QPointF(7, 20), QPointF(17, 20),
+                                       QPointF(18, 19), QPointF(19, 7)}));
+             p.drawPolyline(QPolygonF({QPointF(9, 7), QPointF(9, 4),
+                                       QPointF(15, 4), QPointF(15, 7)}));
+         }},
+        {"eye",
+         [](QPainter &p, const QColor &) {
+             QPainterPath eye;
+             eye.moveTo(3, 12);
+             eye.quadTo(12, 3, 21, 12);
+             eye.quadTo(12, 21, 3, 12);
+             p.drawPath(eye);
+             p.drawEllipse(QPointF(12, 12), 2.5, 2.5);
+         }},
+        {"eyeOff",
+         [](QPainter &p, const QColor &c) {
+             QColor faint = c;
+             faint.setAlpha(110);
+             p.setPen(QPen(faint, 1.6, Qt::SolidLine, Qt::RoundCap));
+             QPainterPath eye;
+             eye.moveTo(3, 12);
+             eye.quadTo(12, 3, 21, 12);
+             eye.quadTo(12, 21, 3, 12);
+             p.drawPath(eye);
+             p.drawLine(QPointF(4, 4), QPointF(20, 20));
+         }},
+        {"tab",
+         [](QPainter &p, const QColor &) {
+             p.drawPolyline(QPolygonF({QPointF(3, 19), QPointF(3, 5),
+                                       QPointF(10, 5), QPointF(12, 8),
+                                       QPointF(21, 8), QPointF(21, 19),
+                                       QPointF(3, 19)}));
+         }},
+        {"layer",
+         [](QPainter &p, const QColor &) {
+             p.drawPolygon(QPolygonF({QPointF(12, 4), QPointF(20, 8),
+                                      QPointF(12, 12), QPointF(4, 8)}));
+             p.drawPolyline(QPolygonF({QPointF(4, 12), QPointF(12, 16),
+                                       QPointF(20, 12)}));
+             p.drawPolyline(QPolygonF({QPointF(4, 16), QPointF(12, 20),
+                                       QPointF(20, 16)}));
+         }},
     };
     return d;
 }

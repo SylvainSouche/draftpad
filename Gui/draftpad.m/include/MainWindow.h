@@ -1,19 +1,27 @@
 /// @file MainWindow.h
-/// The main window: menus, toolbars, the feature tree and parameter
-/// editor on the left, the viewer, and the status bar.
+/// The main window: menus, toolbars, on the left the feature tree and
+/// the Layers pane over the parameter editor, the viewer with the
+/// drawing's tabs below it, and the status bar.
 #pragma once
 
 #include "Viewer.h"
 
 #include <QMainWindow>
 
+#include <nlohmann/json.hpp>
+
 #include <functional>
 #include <map>
+#include <optional>
+#include <set>
 
 class QAction;
 class QLabel;
+class QTabBar;
+class QTabWidget;
 class QTableWidget;
 class QTreeWidget;
+class QTreeWidgetItem;
 
 class MainWindow : public QMainWindow {
     Q_OBJECT
@@ -22,6 +30,17 @@ public:
 
     Viewer &viewer() { return *viewer_; }
     QTreeWidget &tree() { return *tree_; }
+    /// The Layers pane: the active tab's layers, top first.
+    QTreeWidget &layers() { return *layers_; }
+    /// The drawing's tabs, below the viewer.
+    QTabBar &sheets() { return *sheets_; }
+    /// The left pane's tabs: the feature tree, the Layers pane.
+    QTabWidget &leftTabs() { return *leftTabs_; }
+    /// The context menus of a tab and of a layer.
+    class QMenu *tabMenu(const std::string &tab);
+    class QMenu *layerMenu(const std::string &layer);
+    /// A tab's or layer's name as shown: the default ones translated.
+    static QString displayName(const QString &name);
     QTableWidget &params() { return *params_; }
     QAction *toolAction(Viewer::Tool t) { return tools_.at(t); }
     /// The action of a tool by its key ("point", "tool:distance").
@@ -48,6 +67,23 @@ private:
     void paramEdited(class QTableWidgetItem *item);
     /// Deletes the selection, asking about what depends on it.
     void deleteSelection();
+    /// Runs a deleting command (feature.delete, edit.cut, tab.delete,
+    /// layer.delete), asking about what depends on what it deletes.
+    std::optional<nlohmann::json> runDeletion(const std::string &command,
+                                              nlohmann::json params);
+    // The drawing's tabs and the Layers pane (Layers.cpp).
+    QWidget *buildSheets();
+    QWidget *buildLayers();
+    void refreshSheets();
+    void refreshLayers();
+    /// Fills the tree: the frame, then a folder per tab, a folder per
+    /// layer in it, its features in them.
+    void fillTree();
+    /// Edits a tab's name in place, on the tab bar.
+    void renameSheet(int index);
+    void addLayer();
+    void deleteLayer(const std::string &layer);
+    void deleteTab(const std::string &tab);
     void syncTreeSelection();
     void updateStatus();
     /// Whether the user lets unsaved changes go (saving them if asked).
@@ -55,7 +91,11 @@ private:
 
     Core &core_;
     Viewer *viewer_;
-    QTreeWidget *tree_;
+    QTreeWidget *tree_, *layers_ = nullptr;
+    QTabWidget *leftTabs_ = nullptr;
+    QTabBar *sheets_ = nullptr;
+    /// The tree's folders the user closed ("tab:<id>", "layer:<id>").
+    std::set<QString> collapsed_;
     QTableWidget *params_;
     QLabel *feedback_, *hovered_, *prompt_, *position_, *units_, *scale_;
     std::map<Viewer::Tool, QAction *> tools_;
