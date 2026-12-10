@@ -2567,6 +2567,12 @@
     "status": "proposed",
     "type": "req"
   },
+  "new-document-tab": {
+    "active": true,
+    "id": "0f87-6b19-f322-f3fa",
+    "status": "proposed",
+    "type": "req"
+  },
   "new-point-from-extremity": {
     "active": false,
     "id": "0f87-6b19-32f4-26e8",
@@ -3366,8 +3372,14 @@
     "type": "dec"
   },
   "tab-default-layer": {
-    "active": true,
+    "active": false,
     "id": "0f87-6b19-f164-02c8",
+    "status": "superseded",
+    "type": "req"
+  },
+  "tab-default-layer-v2": {
+    "active": true,
+    "id": "0f87-6b19-f322-8159",
     "status": "proposed",
     "type": "req"
   },
@@ -3383,6 +3395,12 @@
     "status": "proposed",
     "type": "req"
   },
+  "tab-layer-names": {
+    "active": true,
+    "id": "0f87-6b19-f322-341c",
+    "status": "recorded",
+    "type": "dec"
+  },
   "tab-move-by-paste": {
     "active": true,
     "id": "0f87-6b19-f169-a2bf",
@@ -3394,6 +3412,12 @@
     "id": "0f87-6b19-f169-ab7b",
     "status": "recorded",
     "type": "dec"
+  },
+  "tab-names": {
+    "active": true,
+    "id": "0f87-6b19-f322-7fe7",
+    "status": "proposed",
+    "type": "req"
   },
   "tab-others-as-construction": {
     "active": true,
@@ -3486,8 +3510,14 @@
     "type": "obs"
   },
   "tabs-layers-open-6": {
-    "active": true,
+    "active": false,
     "id": "0f87-6b19-f2b1-ac81",
+    "status": "superseded",
+    "type": "obs"
+  },
+  "tabs-layers-open-7": {
+    "active": true,
+    "id": "0f87-6b19-f327-ebeb",
     "status": "recorded",
     "type": "obs"
   },
