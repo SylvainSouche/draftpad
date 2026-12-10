@@ -1319,6 +1319,12 @@
     "status": "superseded",
     "type": "req"
   },
+  "gpu-qpainter-slower": {
+    "active": true,
+    "id": "0f87-6b1a-933d-92f4",
+    "status": "recorded",
+    "type": "obs"
+  },
   "grid": {
     "active": true,
     "id": "0687-6b16-cc4a-5b41",
@@ -1857,6 +1863,12 @@
     "active": false,
     "id": "0f87-6b1a-7f99-677f",
     "status": "superseded",
+    "type": "impl"
+  },
+  "impl-gpu-renderer": {
+    "active": true,
+    "id": "0f87-6b1a-933d-d70d",
+    "status": "verified",
     "type": "impl"
   },
   "impl-grid-cache": {
@@ -3299,6 +3311,12 @@
     "status": "accepted",
     "type": "ai"
   },
+  "renderer-choice": {
+    "active": true,
+    "id": "0f87-6b1a-933c-a470",
+    "status": "proposed",
+    "type": "req"
+  },
   "resolver-constraint-state": {
     "active": true,
     "id": "0687-6b17-e630-e413",
@@ -3800,6 +3818,12 @@
   "test-gui-operations": {
     "active": true,
     "id": "0f87-6b19-fc44-6261",
+    "status": "passing",
+    "type": "test"
+  },
+  "test-gui-renderer": {
+    "active": true,
+    "id": "0f87-6b1a-933d-c6e5",
     "status": "passing",
     "type": "test"
   },

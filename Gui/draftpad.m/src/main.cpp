@@ -74,6 +74,9 @@ int main(int argc, char **argv)
     }
 
     MainWindow window(core);
+    // The self test and screenshots draw, but show nothing on screen.
+    if (selfTest || !shots.isEmpty())
+        window.setAttribute(Qt::WA_DontShowOnScreen);
     window.show();
     if (selfTest)
         return runSelfTest(window, core);

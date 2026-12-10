@@ -1,4 +1,5 @@
 #include "Viewer.h"
+#include "GpuSurface.h"
 
 #include "Palette.h"
 #include "Plane.h"
@@ -15,6 +16,7 @@
 #include <algorithm>
 #include <numbers>
 #include <cmath>
+#include <cstdio>
 
 using json = nlohmann::json;
 
@@ -37,7 +39,38 @@ Viewer::Viewer(Core &core, QWidget *parent) : QWidget(parent), core_(core)
         update();
     });
     connect(&core_, &Core::selectionChanged, this,
-            qOverload<>(&QWidget::update));
+            qOverload<>(&Viewer::update));
+}
+
+// @impl 0f87-6b1a-933d-d70d
+Viewer::Renderer Viewer::setRenderer(Renderer r)
+{
+    const bool gpu = r == Renderer::Gpu && GpuSurface::available();
+    if (gpu && !gpu_) {
+        gpu_ = new GpuSurface(*this);
+        gpu_->setGeometry(rect());
+        gpu_->show();
+    } else if (!gpu && gpu_) {
+        delete gpu_;
+        gpu_ = nullptr;
+    }
+    gridKey_.clear(); // drawn again, for the surface in use
+    update();
+    return renderer();
+}
+
+void Viewer::update()
+{
+    QWidget::update();
+    if (gpu_)
+        gpu_->update();
+}
+
+void Viewer::resizeEvent(QResizeEvent *e)
+{
+    if (gpu_)
+        gpu_->setGeometry(rect());
+    QWidget::resizeEvent(e);
 }
 
 QPointF Viewer::toWorld(QPointF s) const
@@ -1100,7 +1133,19 @@ void Viewer::drawShape(QPainter &p, const Shape &s, const QColor &color,
 
 void Viewer::paintEvent(QPaintEvent *)
 {
+    if (gpu_)
+        return; // the GPU surface over it draws
     QPainter p(this);
+    paintView(p);
+}
+
+void Viewer::paintView(QPainter &p)
+{
+    // With DRAFTPAD_PROFILE set, the time each frame takes.
+    static const bool profile = qEnvironmentVariableIsSet("DRAFTPAD_PROFILE");
+    QElapsedTimer frame;
+    if (profile)
+        frame.start();
     p.setRenderHint(QPainter::Antialiasing);
     drawGrid(p); // the background too
 
@@ -1237,4 +1282,7 @@ void Viewer::paintEvent(QPaintEvent *)
     drawBox(p);
     drawAxisOverlay(p);
     drawRulers(p);
+    if (profile)
+        std::fprintf(stderr, "draftpad: %s frame %.2f ms\n",
+                     gpu_ ? "gpu" : "cpu", frame.nsecsElapsed() / 1e6);
 }

@@ -24,6 +24,9 @@ struct ViewSettings {
     /// The length unit of new drawings; its system (metric or imperial)
     /// follows from it.
     QString unit = "mm";
+    /// Whether the view is drawn by the GPU (OpenGL) rather than the
+    /// CPU; the CPU where OpenGL is not there.
+    bool gpu = false;
 
     ViewSettings();
     /// The settings in use.

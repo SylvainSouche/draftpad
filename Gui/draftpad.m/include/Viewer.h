@@ -17,6 +17,7 @@
 #include <vector>
 
 class QPainter;
+class GpuSurface;
 
 /// Where the view looks: the drawing point at its center, and pixels
 /// per drawing unit.
@@ -108,6 +109,18 @@ public:
     /// Pixels per drawing unit at 1:1.
     double paperScale() const;
 
+    /// What draws the view: the CPU (QPainter's raster engine, the
+    /// default) or the GPU (QPainter's OpenGL engine). The GPU is taken
+    /// only where OpenGL is there; setRenderer says which is in use.
+    enum class Renderer { Cpu, Gpu };
+    Renderer setRenderer(Renderer r);
+    Renderer renderer() const { return gpu_ ? Renderer::Gpu : Renderer::Cpu; }
+    /// Asks for a repaint, on whichever renderer is in use. (It hides
+    /// QWidget::update, so every repaint the viewer asks goes there.)
+    void update();
+    /// Draws the whole view: either renderer calls it.
+    void paintView(QPainter &p);
+
 signals:
     void toolChanged();
     /// Escape was pressed: what waits for a click may give up.
@@ -124,6 +137,7 @@ signals:
 
 protected:
     void paintEvent(QPaintEvent *) override;
+    void resizeEvent(QResizeEvent *) override;
     void mousePressEvent(QMouseEvent *) override;
     void mouseMoveEvent(QMouseEvent *) override;
     void mouseReleaseEvent(QMouseEvent *) override;
@@ -180,6 +194,7 @@ private:
     void drawGrid(QPainter &p);
     /// The background and grid, drawn again only when the view, the
     /// size or the settings change: a mouse move only copies it.
+    GpuSurface *gpu_ = nullptr;
     QPixmap gridCache_;
     void paintGrid(QPainter &p);
     QString gridKey_;

@@ -1,5 +1,6 @@
 #include "SelfTest.h"
 #include "DeletionPanel.h"
+#include "GpuSurface.h"
 #include "Settings.h"
 
 #include "Core.h"
@@ -1210,6 +1211,50 @@ int runSelfTest(MainWindow &window, Core &core)
         check("settings: unit kept", reread.unit == "ft");
         ViewSettings::current() = saved;
         saved.save();
+    }
+    // @impl 0f87-6b1a-933d-d70d
+    // The renderer: chosen in Settings and kept; the GPU where OpenGL
+    // is there, the CPU otherwise (the offscreen test platform has none).
+    {
+        bool listed = false;
+        QTimer::singleShot(0, [&] {
+            auto *d =
+                qobject_cast<QDialog *>(QApplication::activeModalWidget());
+            auto *r = d ? d->findChild<QComboBox *>("renderer") : nullptr;
+            if (!r) {
+                if (d)
+                    d->reject();
+                return;
+            }
+            listed = r->count() == 2 && r->currentIndex() == 0;
+            r->setCurrentIndex(1);
+            d->accept();
+        });
+        window.findChild<QAction *>("settings")->trigger();
+        ViewSettings reread;
+        reread.load();
+        const bool gpu = v.renderer() == Viewer::Renderer::Gpu;
+        check("settings: renderer chosen and kept",
+              listed && ViewSettings::current().gpu && reread.gpu);
+        check("renderer: the GPU where OpenGL is there",
+              gpu == GpuSurface::available());
+        if (gpu) { // the same picture as the CPU's
+            v.setView({{0, 0}, 10}, false);
+            QApplication::processEvents(); // the GPU draws the new view
+            QImage onGpu = v.grab().toImage();
+            v.setRenderer(Viewer::Renderer::Cpu);
+            QImage onCpu = v.grab().toImage();
+            QPointF o = v.toScreen({10, -15.5});
+            check("renderer: the GPU draws as the CPU",
+                  onGpu.size() == onCpu.size() &&
+                      onGpu.pixelColor(o.toPoint()) ==
+                          onCpu.pixelColor(o.toPoint()));
+        }
+        ViewSettings::current() = saved;
+        saved.save();
+        v.setRenderer(Viewer::Renderer::Cpu);
+        check("renderer: back to the CPU",
+              v.renderer() == Viewer::Renderer::Cpu);
     }
 
     // --- the local socket: a script changes the open drawing ---

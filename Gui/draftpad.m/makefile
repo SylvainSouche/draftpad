@@ -3,5 +3,5 @@
 PROG=draftpad
 CXXSTD=c++20
 LIBS=dpmodel
-QT_MODULES=Core Gui Widgets
+QT_MODULES=Core Gui Widgets OpenGL OpenGLWidgets
 .include "mk.prog.mk"

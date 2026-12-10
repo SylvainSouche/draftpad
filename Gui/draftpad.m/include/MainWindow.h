@@ -117,6 +117,7 @@ private:
     /// The scale, and a menu of the unit's usual scales.
     class QToolButton *scale_;
     void fillScales();
+    void applyRenderer();
     void fillUnits();
     void setUnit(const QString &unit);
     std::map<Viewer::Tool, QAction *> tools_;

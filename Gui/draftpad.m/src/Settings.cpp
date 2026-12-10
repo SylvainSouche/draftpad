@@ -44,6 +44,8 @@ void ViewSettings::load()
                               1, 40);
     // @impl 0f87-6b1a-783f-f0ed
     unit = q.value("drawing/unit", d.unit).toString();
+    // @impl 0f87-6b1a-933d-d70d
+    gpu = q.value("view/renderer", "cpu").toString() == "gpu";
     if (!metricUnits().contains(unit) && !imperialUnits().contains(unit))
         unit = d.unit;
 }
@@ -74,6 +76,7 @@ void ViewSettings::save() const
     q.setValue("view/gridSpacing", gridSpacing);
     q.setValue("view/dragDistance", dragDistance);
     q.setValue("drawing/unit", unit);
+    q.setValue("view/renderer", gpu ? "gpu" : "cpu");
 }
 
 // @impl 0f87-6b1a-4b77-d8f3
@@ -162,6 +165,15 @@ bool editSettings(QWidget *parent)
     drag->setToolTip(QObject::tr("A press moved further than this is a "
                                  "drag, not a click"));
     form->addRow(QObject::tr("Drag sensitivity"), drag);
+    // @impl 0f87-6b1a-933d-d70d
+    auto *renderer = new QComboBox;
+    renderer->setObjectName("renderer");
+    renderer->addItems({QObject::tr("CPU (QPainter, raster)"),
+                        QObject::tr("GPU (QPainter, OpenGL)")});
+    renderer->setCurrentIndex(s.gpu ? 1 : 0);
+    renderer->setToolTip(QObject::tr("What draws the view; the CPU is used "
+                                     "where OpenGL is not available"));
+    form->addRow(QObject::tr("Drawing"), renderer);
     // @impl 0f87-6b1a-783f-f0ed
     // New drawings: the unit system, then a unit of it. Changing the
     // system takes its usual unit, mm or in.
@@ -201,6 +213,7 @@ bool editSettings(QWidget *parent)
                          spacing->setValue(d.gridSpacing);
                          drag->setValue(d.dragDistance);
                          showUnit(d.unit);
+                         renderer->setCurrentIndex(d.gpu ? 1 : 0);
                          for (auto &show : shows)
                              show();
                      });
@@ -213,6 +226,7 @@ bool editSettings(QWidget *parent)
     s.gridSpacing = spacing->value();
     s.dragDistance = drag->value();
     s.unit = unit->currentText();
+    s.gpu = renderer->currentIndex() == 1;
     ViewSettings::current() = s;
     s.save();
     return true;

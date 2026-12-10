@@ -159,6 +159,7 @@ MainWindow::MainWindow(Core &core, QWidget *parent)
     statusBar()->addPermanentWidget(units_);
 
     buildMenus();
+    applyRenderer();
 
     connect(&core_, &Core::changed, this, &MainWindow::refresh);
     // @impl 0f87-6b19-b5f8-d7f9
@@ -419,7 +420,7 @@ void MainWindow::buildMenus()
     });
     QAction *settings = view->addAction(tr("Se&ttings..."), this, [this] {
         if (editSettings(this))
-            viewer_->update();
+            applyRenderer();
     });
     settings->setObjectName("settings");
     settings->setIcon(dpIcon("settings", IconStyle::Geometry));
@@ -948,6 +949,18 @@ void MainWindow::runDeletion(const std::string &command, json p,
         });
         panel->show();
     }
+}
+
+// @impl 0f87-6b1a-933d-d70d
+// The renderer the settings ask for; the CPU's when OpenGL is not there.
+void MainWindow::applyRenderer()
+{
+    const bool gpu = ViewSettings::current().gpu;
+    Viewer::Renderer got = viewer_->setRenderer(
+        gpu ? Viewer::Renderer::Gpu : Viewer::Renderer::Cpu);
+    if (gpu && got != Viewer::Renderer::Gpu)
+        feedback_->setText(tr("No OpenGL here: the view is drawn by "
+                              "the CPU"));
 }
 
 void MainWindow::fillScales()
