@@ -1871,6 +1871,12 @@
     "status": "verified",
     "type": "impl"
   },
+  "impl-gui-operations": {
+    "active": true,
+    "id": "0f87-6b19-fc44-7cc4",
+    "status": "verified",
+    "type": "impl"
+  },
   "impl-gui-rulers": {
     "active": true,
     "id": "0f87-6b19-e19a-87dc",
@@ -3609,6 +3615,12 @@
     "active": true,
     "id": "0f87-6b19-9bac-35ab",
     "status": "proposed",
+    "type": "test"
+  },
+  "test-gui-operations": {
+    "active": true,
+    "id": "0f87-6b19-fc44-6261",
+    "status": "passing",
     "type": "test"
   },
   "test-gui-selftest": {

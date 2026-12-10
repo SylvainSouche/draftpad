@@ -192,7 +192,7 @@ MainWindow::MainWindow(Core &core, QWidget *parent)
         syncTreeSelection();
         showParams();
         bool any = !core_.selectedFeatures().empty();
-        for (QAction *a : {cut_, copy_, delete_})
+        for (QAction *a : {cut_, copy_, delete_, duplicate_})
             a->setEnabled(any);
         zoomSel_->setEnabled(!core_.selection().empty());
     });
@@ -267,12 +267,33 @@ void MainWindow::buildMenus()
             core_.setSelection(made);
         }
     });
+    // @impl 0f87-6b19-fc44-7cc4
+    // Duplicate: a copy moved by 5% of the view, right and down,
+    // selected to be moved on.
+    duplicate_ = edit->addAction(tr("&Duplicate"),
+                                 QKeySequence(Qt::CTRL | Qt::Key_D), this,
+                                 [this, ids] {
+        double dx = 0.05 * viewer_->width() / viewer_->view().scale;
+        double dy = -0.05 * viewer_->height() / viewer_->view().scale;
+        if (auto r = core_.run("edit.duplicate",
+                               {{"ids", ids()}, {"offset", {dx, dy}}})) {
+            std::vector<std::string> made;
+            for (const json &f : (*r)["created"])
+                made.push_back(f.is_object() ? f["id"].get<std::string>()
+                                             : f.get<std::string>());
+            core_.setSelection(made);
+        }
+    });
+    duplicate_->setObjectName("duplicate");
+    duplicate_->setIcon(dpIcon("duplicate", IconStyle::Geometry));
+    duplicate_->setToolTip(tr("Duplicate: copies the selection, without "
+                              "its constraints, a little right and down"));
     // Delete is no item of the Edit menu, only a key.
     delete_ = new QAction(tr("Delete"), this);
     delete_->setShortcuts({QKeySequence::Delete, Qt::Key_Backspace});
     connect(delete_, &QAction::triggered, this, &MainWindow::deleteSelection);
     addAction(delete_);
-    for (QAction *a : {cut_, copy_, delete_})
+    for (QAction *a : {cut_, copy_, delete_, duplicate_})
         a->setEnabled(false);
     cut_->setObjectName("cut");
     copy_->setObjectName("copy");
@@ -340,28 +361,67 @@ void MainWindow::buildMenus()
     features->setObjectName("features");
     auto *actions = new QActionGroup(this);
     actions->setExclusionPolicy(QActionGroup::ExclusionPolicy::None);
-    for (auto [tool, key, name] :
-         {std::tuple{Viewer::Tool::Point, "point", tr("Point")},
-          std::tuple{Viewer::Tool::Line, "line", tr("Line")},
-          std::tuple{Viewer::Tool::Circle, "circle", tr("Circle")}}) {
+    // @impl 0f87-6b19-fc44-7cc4
+    // A third toolbar, the geometric operations, and their group in the
+    // Geometry menu.
+    QToolBar *operations = addToolBar(tr("Operations"));
+    operations->setObjectName("operations");
+    geometry->addSection(tr("Create"));
+    auto addTool = [&](QToolBar *bar, Viewer::Tool tool, const char *key,
+                       const QString &name, const QString &what) {
         QAction *a = new QAction(name, this);
+        a->setObjectName(key);
         a->setIcon(dpIcon(key, IconStyle::Geometry));
         a->setCheckable(true);
-        a->setToolTip(name + tr(": click once for one, twice to keep "
-                                "it on (Escape ends)"));
+        a->setToolTip(name + ": " + what +
+                      tr(" (click once for one, twice to keep it on; "
+                         "Escape ends)"));
+        a->setStatusTip(a->toolTip());
         connect(a, &QAction::triggered, this, [this, tool] {
             viewer_->setTool(tool, false);
             viewer_->setFocus();
         });
         actions->addAction(a);
-        features->addAction(a);
+        bar->addAction(a);
         geometry->addAction(a);
-        QWidget *button = features->widgetForAction(a);
+        QWidget *button = bar->widgetForAction(a);
         button->installEventFilter(this);
         keepOn_[button] = [this, tool] { viewer_->setTool(tool, true); };
         tools_[tool] = a;
         keyed_[key] = a;
-    }
+    };
+    addTool(features, Viewer::Tool::Point, "point", tr("Point"),
+            tr("a point where you click"));
+    addTool(features, Viewer::Tool::Line, "line", tr("Line"),
+            tr("a segment between two points"));
+    addTool(features, Viewer::Tool::Circle, "circle", tr("Circle"),
+            tr("its center, then a point on it"));
+    addTool(features, Viewer::Tool::Arc, "arc", tr("Arc"),
+            tr("its center, its start, its end, counterclockwise"));
+    addTool(features, Viewer::Tool::Polyline, "polyline", tr("Polyline"),
+            tr("connected segments, and arcs where you drag"));
+    geometry->addSection(tr("Operations"));
+    addTool(operations, Viewer::Tool::Split, "split", tr("Split"),
+            tr("cuts a line, circle or arc where you click on it"));
+    addTool(operations, Viewer::Tool::Cut, "cut", tr("Cut"),
+            tr("cuts a line, circle or arc where another crosses it"));
+    addTool(operations, Viewer::Tool::Relimit, "relimit", tr("Relimit"),
+            tr("cuts, and keeps the part you click"));
+    addTool(operations, Viewer::Tool::Symmetry, "symmetry", tr("Symmetry"),
+            tr("copies features about an axis or a center"));
+    QAction *keep = new QAction(tr("Keep Symmetric"), this);
+    keep->setObjectName("keepSymmetric");
+    keep->setIcon(dpIcon("symmetric", IconStyle::Constraint));
+    keep->setCheckable(true);
+    keep->setToolTip(tr("Keep Symmetric: what Symmetry makes stays "
+                        "symmetric, by a constraint; otherwise it is a "
+                        "one-time copy"));
+    connect(keep, &QAction::toggled, viewer_, &Viewer::setKeepSymmetric);
+    operations->addAction(keep);
+    geometry->addAction(keep);
+    operations->addSeparator();
+    operations->addAction(duplicate_);
+    geometry->addAction(duplicate_);
 
     // @impl 0f87-6b19-b5f8-84b4
     // The constraint and annotation toolbars, and their menus, from the

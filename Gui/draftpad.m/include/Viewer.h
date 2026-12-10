@@ -34,9 +34,22 @@ public:
     static constexpr double kRuler = 20; ///< a ruler's width, in pixels
     /// The length of the origin reference's arms, in pixels.
     static constexpr double kOriginArm = 40;
-    /// The commands that take mouse input; Plugin is a tool a plugin
-    /// describes (a constraint or annotation).
-    enum class Tool { Select, Point, Line, Circle, Plugin };
+    /// The commands that take mouse input: Select, the geometry, the
+    /// geometric operations; Plugin is a tool a plugin describes (a
+    /// constraint or annotation).
+    enum class Tool {
+        Select,
+        Point,
+        Line,
+        Circle,
+        Arc,
+        Polyline,
+        Split,
+        Cut,
+        Relimit,
+        Symmetry,
+        Plugin
+    };
 
     explicit Viewer(Core &core, QWidget *parent = nullptr);
 
@@ -48,6 +61,13 @@ public:
     /// The active command, as "select", "point", "line", "circle" or
     /// "tool:<name>".
     QString toolKey() const;
+    /// Whether Symmetry keeps what it makes symmetric, by a constraint,
+    /// or makes a one-shot copy.
+    void setKeepSymmetric(bool on) { keepSymmetric_ = on; }
+    bool keepSymmetric() const { return keepSymmetric_; }
+    /// Ends a command that takes any number of clicks (polyline, split,
+    /// the features of a symmetry), as Enter or a double click do.
+    void complete();
     /// Asks the text of a text annotation; nothing when cancelled.
     std::function<std::optional<QString>()> askText;
     bool persistent() const { return persistent_; }
@@ -87,6 +107,7 @@ protected:
     void mousePressEvent(QMouseEvent *) override;
     void mouseMoveEvent(QMouseEvent *) override;
     void mouseReleaseEvent(QMouseEvent *) override;
+    void mouseDoubleClickEvent(QMouseEvent *) override;
     void wheelEvent(QWheelEvent *) override;
     void keyPressEvent(QKeyEvent *) override;
     void keyReleaseEvent(QKeyEvent *) override;
@@ -109,7 +130,15 @@ private:
         QPointF at;
         std::string id;       ///< The feature, when one was clicked.
     };
-    enum class Gesture { None, Pan, Zoom, Click, Drag, Ruler };
+    /// PolyDrag: a press dragged while drawing a polyline, which makes
+    /// the next element an arc.
+    enum class Gesture { None, Pan, Zoom, Click, Drag, Ruler, PolyDrag };
+    /// An element of the polyline being drawn.
+    struct PolyElement {
+        Input to;
+        bool arc = false;
+        std::optional<QPointF> direction; ///< a first arc's, dragged
+    };
 
     // The view and the commands (Viewer.cpp).
     /// Works out what is under a screen position (hover decoding).
@@ -131,6 +160,26 @@ private:
     /// Draws a feature; another tab's (label false) has no names.
     void drawShape(QPainter &p, const Shape &s, const QColor &color,
                    double thick, bool label = true);
+
+    // The arc, the polyline and the operations (GeometryTools.cpp).
+    void clickArc(const Input &in);
+    void clickPolyline(const Input &in, bool drag, QPointF direction);
+    /// Makes the polyline drawn so far, closed or not.
+    void runPolyline(bool close);
+    /// Forgets the inputs the geometry tools and operations took.
+    void resetOperation();
+    void clickOperation(QPointF screen);
+    /// A line, circle or arc of the active tab under a screen position.
+    std::string curveAt(QPointF screen);
+    /// A point, line, circle or arc under a screen position, of any tab.
+    std::string cutterAt(QPointF screen);
+    /// Whether the tool takes its inputs as features, not places.
+    bool picksFeatures() const;
+    void drawToolPreview(QPainter &p);
+    /// Draws an arc given in drawing units: angles in degrees,
+    /// counterclockwise.
+    void drawWorldArc(QPainter &p, QPointF center, double r, double start,
+                      double sweep);
 
     // The plugin tools and their notes (Notes.cpp).
     std::optional<Picked> pick(QPointF screen);
@@ -186,6 +235,16 @@ private:
     bool guideVertical_ = false; ///< a guide dragged from the left ruler
     std::vector<std::string> dragIds_; ///< what a drag moves
     bool dragRecorded_ = false; ///< the drag's last move is an undo step
+
+    // The geometry tools and the operations.
+    std::vector<PolyElement> poly_;
+    bool polyArcNext_ = false;
+    std::optional<QPointF> polyDirection_;
+    std::string target_, cutter_; ///< what an operation cuts, and with
+    std::vector<QPointF> at_;     ///< where a split cuts
+    std::vector<std::string> opIds_; ///< what a symmetry copies
+    bool opIdsDone_ = false;
+    bool keepSymmetric_ = false;
 
     // The plugin tool.
     nlohmann::json plugin_;

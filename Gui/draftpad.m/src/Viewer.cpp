@@ -192,6 +192,7 @@ void Viewer::setTool(Tool tool, bool persistent)
     picked_.clear();
     placing_ = false;
     pickPreview_.reset();
+    resetOperation();
     restoreCursor();
     if (tool != Tool::Select)
         consumeSelection();
@@ -236,10 +237,36 @@ void Viewer::consumeSelection()
             core_.setSelection({});
         return;
     }
-    if (points.empty() || tool_ == Tool::Point)
+    // @impl 0f87-6b19-fc44-7cc4
+    // Symmetry copies what is selected; split, cut and relimit take a
+    // selected line, circle or arc.
+    if (tool_ == Tool::Symmetry) {
+        for (const std::string &id : core_.selectedFeatures())
+            if (!Core::isFrame(id))
+                opIds_.push_back(id);
+        opIdsDone_ = !opIds_.empty();
+        if (opIdsDone_)
+            core_.setSelection({});
+        return;
+    }
+    if (tool_ == Tool::Split || tool_ == Tool::Cut ||
+        tool_ == Tool::Relimit) {
+        if (core_.selection().size() == 1)
+            if (const Shape *s = core_.shape(core_.selection().front());
+                s && core_.onActiveTab(*s) &&
+                (s->kind == Shape::Kind::Line ||
+                 s->kind == Shape::Kind::Circle ||
+                 s->kind == Shape::Kind::Arc)) {
+                target_ = s->id;
+                core_.setSelection({});
+            }
+        return;
+    }
+    if (points.empty() || tool_ == Tool::Point ||
+        tool_ == Tool::Polyline)
         return;
     core_.setSelection({});
-    std::size_t want = tool_ == Tool::Line ? 2 : 1;
+    std::size_t want = tool_ == Tool::Line || tool_ == Tool::Arc ? 2 : 1;
     if (points.size() > want)
         points.resize(want);
     inputs_ = points;
@@ -273,6 +300,44 @@ void Viewer::updatePrompt()
     case Tool::Circle:
         what = inputs_.empty() ? tr("Circle: click its center")
                                : tr("Circle: click a point on it");
+        break;
+    case Tool::Arc:
+        what = inputs_.empty()       ? tr("Arc: click its center")
+               : inputs_.size() == 1 ? tr("Arc: click where it starts")
+                                     : tr("Arc: click where it ends, "
+                                          "counterclockwise");
+        break;
+    case Tool::Polyline:
+        what = inputs_.empty()
+                   ? tr("Polyline: click its first point; drag for an "
+                        "arc")
+                   : tr("Polyline: click the next point, drag for an "
+                        "arc; double click the last one, Enter ends, "
+                        "the first point closes");
+        break;
+    case Tool::Split:
+        what = target_.empty() ? tr("Split: click a line, circle or arc")
+                               : tr("Split: click where to cut it; a "
+                                    "double click or Enter ends");
+        break;
+    case Tool::Cut:
+        what = target_.empty() ? tr("Cut: click a line, circle or arc")
+                               : tr("Cut: click what cuts it, a line, "
+                                    "circle or point");
+        break;
+    case Tool::Relimit:
+        what = target_.empty()   ? tr("Relimit: click a line, circle or "
+                                      "arc")
+               : cutter_.empty() ? tr("Relimit: click what cuts it")
+                                 : tr("Relimit: click the part to keep");
+        break;
+    case Tool::Symmetry:
+        what = !opIdsDone_ ? tr("Symmetry: click what to copy; a double "
+                                "click or Enter goes on")
+               : keepSymmetric_
+                   ? tr("Symmetry: click the axis or center; the copy "
+                        "stays symmetric")
+                   : tr("Symmetry: click the axis or center");
         break;
     case Tool::Plugin: {
         what = QString::fromStdString(plugin_.value("label", "")) + ": ";
@@ -352,11 +417,26 @@ void Viewer::click(QPointF s, Qt::KeyboardModifiers mods)
         clickPlugin(s);
         return;
     }
+    if (tool_ == Tool::Split || tool_ == Tool::Cut ||
+        tool_ == Tool::Relimit || tool_ == Tool::Symmetry) {
+        clickOperation(s);
+        return;
+    }
     Input in = inputAt(s, mods & Qt::ShiftModifier);
     std::optional<json> made;
     switch (tool_) {
     case Tool::Select:
     case Tool::Plugin:
+    case Tool::Split:
+    case Tool::Cut:
+    case Tool::Relimit:
+    case Tool::Symmetry:
+        return;
+    case Tool::Arc:
+        clickArc(in);
+        return;
+    case Tool::Polyline:
+        clickPolyline(in, false, {});
         return;
     case Tool::Point:
         // A named point where the candidate is, anchored as it says.
@@ -412,6 +492,7 @@ void Viewer::finish()
         preview_.reset();
         picked_.clear();
         placing_ = false;
+        resetOperation();
         updatePrompt();
         update();
     } else {
@@ -493,6 +574,15 @@ void Viewer::mouseMoveEvent(QMouseEvent *e)
             gesture_ = Gesture::None; // not a click any more
         }
     }
+    // @impl 0f87-6b19-fc44-7cc4
+    // Drawing a polyline, a press dragged makes the next element an arc.
+    if (gesture_ == Gesture::Click && tool_ == Tool::Polyline &&
+        distance(mouse_, pressAt_) > 4)
+        gesture_ = Gesture::PolyDrag;
+    if (gesture_ == Gesture::PolyDrag) {
+        update();
+        return;
+    }
     if (gesture_ == Gesture::Drag) {
         dragTo(mouse_);
         return;
@@ -524,6 +614,12 @@ void Viewer::mouseMoveEvent(QMouseEvent *e)
     hoverId_.clear();
     if (tool_ == Tool::Select)
         hoverId_ = featureAt(mouse_);
+    else if (picksFeatures())
+        hoverId_ = tool_ == Tool::Symmetry && !opIdsDone_
+                       ? featureAt(mouse_)
+                   : target_.empty() && tool_ != Tool::Symmetry
+                       ? curveAt(mouse_)
+                       : cutterAt(mouse_);
     else if (tool_ == Tool::Plugin && pickPreview_)
         hoverId_ = pickPreview_->id;
     else if (tool_ != Tool::Plugin &&
@@ -566,6 +662,12 @@ void Viewer::mouseReleaseEvent(QMouseEvent *e)
         restoreCursor();
         return;
     }
+    if (g == Gesture::PolyDrag) {
+        clickPolyline(inputAt(pressAt_, e->modifiers() & Qt::ShiftModifier),
+                      true, toWorld(e->position()) - toWorld(pressAt_));
+        update();
+        return;
+    }
     if (g == Gesture::Ruler) {
         restoreCursor();
         mouse_ = e->position();
@@ -604,6 +706,20 @@ void Viewer::dragTo(QPointF screen)
     update();
 }
 
+void Viewer::mouseDoubleClickEvent(QMouseEvent *e)
+{
+    // The first click of the two took the last input; the second ends.
+    bool ends = tool_ == Tool::Polyline ||
+                (tool_ == Tool::Split && !target_.empty()) ||
+                (tool_ == Tool::Symmetry && !opIdsDone_);
+    if (e->button() == Qt::LeftButton && ends) {
+        gesture_ = Gesture::None;
+        complete();
+        return;
+    }
+    QWidget::mouseDoubleClickEvent(e);
+}
+
 void Viewer::wheelEvent(QWheelEvent *e)
 {
     double steps = e->angleDelta().y() / 120.0;
@@ -619,6 +735,8 @@ void Viewer::keyPressEvent(QKeyEvent *e)
 {
     if (e->key() == Qt::Key_Escape) {
         setTool(Tool::Select);
+    } else if (e->key() == Qt::Key_Return || e->key() == Qt::Key_Enter) {
+        complete();
     } else if (e->key() == Qt::Key_Space && !e->isAutoRepeat()) {
         space_ = true;
         setCursor(Qt::OpenHandCursor);
@@ -811,6 +929,9 @@ void Viewer::paintEvent(QPaintEvent *)
             bool pre = s.id == hoverId_;
             for (const Picked &k : picked_)
                 pre = pre || k.id == s.id;
+            pre = pre || s.id == target_ || s.id == cutter_ ||
+                  std::find(opIds_.begin(), opIds_.end(), s.id) !=
+                      opIds_.end();
             QColor color = s.kind == Shape::Kind::Guide ? palette::guide
                            : s.construction ? palette::construction
                                             : palette::geometry;
@@ -859,7 +980,8 @@ void Viewer::paintEvent(QPaintEvent *)
     }
     // The snap: a square on a point or vertex, a cross on a crossing,
     // a ring on a curve.
-    if (tool_ != Tool::Select && preview_ &&
+    drawToolPreview(p);
+    if (tool_ != Tool::Select && !picksFeatures() && preview_ &&
         preview_->kind != Candidate::Kind::Free) {
         p.setPen(QPen(palette::hover, 1.5));
         p.setBrush(Qt::NoBrush);

@@ -519,7 +519,10 @@ void addCopyCommands(Registry &r)
         "Creates the symmetric of features about a line (axial) or a "
         "point (central); with constrained, kept symmetric",
         schema({{"ids", kStrings},
-                {"about", kString},
+                {"about",
+                 {{"description", "the axis, a line, or the center, a "
+                                  "point: its id, or a frame reference "
+                                  "such as {\"frame\": \"y-axis\"}"}}},
                 {"constrained", {{"type", "boolean"}}}},
                {"ids", "about"}),
         true, [](Session &s, const json &p) {

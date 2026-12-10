@@ -727,6 +727,101 @@ int runSelfTest(MainWindow &window, Core &core)
           MainWindow::displayName("Layer7") == "Layer7" &&
               MainWindow::displayName("Roof") == "Roof");
 
+    // --- arcs, polylines and the geometric operations ---
+    // @impl 0f87-6b19-fc44-7cc4
+    core.run("document.new");
+    v.setView({{0, 0}, 10}, false);
+    auto spot = [&](double x, double y) { return v.toScreen({x, y}); };
+    // An arc: center, start, end, counterclockwise.
+    window.toolAction(Viewer::Tool::Arc)->trigger();
+    click(&v, spot(10, 10));
+    click(&v, spot(20, 10));
+    click(&v, spot(10, 25));
+    const Shape *arc = nullptr;
+    for (const Shape &s : core.shapes())
+        if (s.type == "arc")
+            arc = &s;
+    check("arc", arc && std::abs(arc->radius - 10) < 1e-6 &&
+                     std::abs(arc->sweep - 90) < 1e-6);
+    // A polyline: clicks, a double click on the last point.
+    window.toolAction(Viewer::Tool::Polyline)->trigger();
+    click(&v, spot(30, 0));
+    click(&v, spot(40, 0));
+    click(&v, spot(40, 10));
+    mouse(&v, QEvent::MouseButtonDblClick, spot(40, 10), Qt::LeftButton,
+          Qt::LeftButton);
+    mouse(&v, QEvent::MouseButtonRelease, spot(40, 10), Qt::LeftButton,
+          Qt::NoButton);
+    check("polyline", ::count(core, "line", false) == 2 &&
+                          v.tool() == Viewer::Tool::Select);
+    // A press dragged: the next element is an arc, tangent.
+    window.toolAction(Viewer::Tool::Polyline)->trigger();
+    click(&v, spot(60, 0));
+    mouse(&v, QEvent::MouseButtonPress, spot(70, 0), Qt::LeftButton,
+          Qt::LeftButton);
+    mouse(&v, QEvent::MouseMove, spot(73, 2), Qt::NoButton, Qt::LeftButton);
+    mouse(&v, QEvent::MouseButtonRelease, spot(73, 2), Qt::LeftButton,
+          Qt::NoButton);
+    click(&v, spot(75, 5));
+    key(&v, Qt::Key_Return);
+    check("polyline arc", ::count(core, "arc", false) == 2 &&
+                              ::count(core, "tangent", false) == 1);
+    // Split: the line, where to cut it, Enter.
+    core.run("feature.create", {{"type", "line"},
+                                {"name", "S"},
+                                {"refs", {{0, -20}, {20, -20}}}});
+    window.toolAction(Viewer::Tool::Split)->trigger();
+    click(&v, spot(5, -20));
+    click(&v, spot(12, -20));
+    key(&v, Qt::Key_Return);
+    check("split", shapeNamed("S.1") && shapeNamed("S.2"));
+    // Cut: the line, then the line across it.
+    core.run("feature.create", {{"type", "line"},
+                                {"name", "C"},
+                                {"refs", {{0, -30}, {20, -30}}}});
+    core.run("feature.create", {{"type", "line"},
+                                {"name", "V"},
+                                {"refs", {{10, -36}, {10, -24}}}});
+    window.toolAction(Viewer::Tool::Cut)->trigger();
+    click(&v, spot(3, -30));
+    click(&v, spot(10, -34));
+    check("cut", shapeNamed("C.1") && shapeNamed("C.2"));
+    // Relimit: the line, the cutter, the part to keep.
+    core.run("feature.create", {{"type", "line"},
+                                {"name", "R"},
+                                {"refs", {{0, -40}, {20, -40}}}});
+    core.run("feature.create", {{"type", "line"},
+                                {"name", "W"},
+                                {"refs", {{15, -46}, {15, -38}}}});
+    window.toolAction(Viewer::Tool::Relimit)->trigger();
+    click(&v, spot(3, -40));
+    click(&v, spot(15, -45));
+    click(&v, spot(5, -40));
+    const Shape *kept = shapeNamed("R.1");
+    check("relimit", kept && !shapeNamed("R.2") &&
+                         std::abs(std::max(kept->a.x(), kept->b.x()) - 15) <
+                             1e-6);
+    // Symmetry: what is selected, about a line; kept symmetric.
+    core.setSelection({idOf("S.1")});
+    window.findChild<QAction *>("keepSymmetric")->setChecked(true);
+    window.toolAction(Viewer::Tool::Symmetry)->trigger();
+    lines = ::count(core, "line", false);
+    click(&v, spot(10, -27));
+    check("symmetry", ::count(core, "line", false) == lines + 1 &&
+                          ::count(core, "symmetric", false) >= 1);
+    window.findChild<QAction *>("keepSymmetric")->setChecked(false);
+    // Duplicate: moved right and down, selected.
+    core.setSelection({idOf("C.1")});
+    lines = ::count(core, "line", false);
+    window.findChild<QAction *>("duplicate")->trigger();
+    const Shape *copy = nullptr;
+    for (const std::string &id : core.selection())
+        if (const Shape *s = core.shape(id); s && s->type == "line")
+            copy = s;
+    check("duplicate", ::count(core, "line", false) == lines + 1 && copy &&
+                           copy->a.x() > shapeNamed("C.1")->a.x() &&
+                           copy->a.y() < shapeNamed("C.1")->a.y());
+
     std::printf("%d failed\n", failures);
     return failures ? 1 : 0;
 }

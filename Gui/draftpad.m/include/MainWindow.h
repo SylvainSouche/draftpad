@@ -106,5 +106,6 @@ private:
     QAction *undoView_ = nullptr, *redoView_ = nullptr;
     QAction *cut_ = nullptr, *copy_ = nullptr, *paste_ = nullptr;
     QAction *delete_ = nullptr, *zoomSel_ = nullptr;
+    QAction *duplicate_ = nullptr;
     bool syncing_ = false; ///< tree or editor being filled by code
 };

@@ -220,6 +220,48 @@ const std::map<QString, Draw> &drawings()
              p.drawLine(QPointF(7, 17), QPointF(11, 13));
              letter(p, QRectF(8, 1, 16, 12), "xy", 9);
          }},
+        // The geometric operations.
+        {"split",
+         [](QPainter &p, const QColor &) {
+             p.drawLine(QPointF(3, 17), QPointF(10, 13));
+             p.drawLine(QPointF(14, 11), QPointF(21, 7));
+             dot(p, {10, 13});
+             dot(p, {14, 11});
+         }},
+        {"cut",
+         [](QPainter &p, const QColor &c) {
+             p.drawLine(QPointF(3, 14), QPointF(10, 14));
+             p.drawLine(QPointF(14, 14), QPointF(21, 14));
+             QColor faint = c;
+             faint.setAlpha(120);
+             p.setPen(QPen(faint, 1.4, Qt::DashLine));
+             p.drawLine(QPointF(12, 3), QPointF(12, 21));
+         }},
+        {"relimit",
+         [](QPainter &p, const QColor &c) {
+             p.drawLine(QPointF(3, 14), QPointF(12, 14));
+             p.drawLine(QPointF(12, 4), QPointF(12, 21));
+             QColor faint = c;
+             faint.setAlpha(90);
+             p.setPen(QPen(faint, 1.4, Qt::DotLine));
+             p.drawLine(QPointF(13, 14), QPointF(21, 14));
+         }},
+        {"symmetry",
+         [](QPainter &p, const QColor &c) {
+             QPen pen = p.pen();
+             p.setPen(QPen(c, 1, Qt::DashLine));
+             p.drawLine(QPointF(12, 2), QPointF(12, 22));
+             p.setPen(pen);
+             p.drawPolygon(QPolygonF({QPointF(9, 6), QPointF(9, 18),
+                                      QPointF(3, 18)}));
+             p.drawPolygon(QPolygonF({QPointF(15, 6), QPointF(15, 18),
+                                      QPointF(21, 18)}));
+         }},
+        {"duplicate",
+         [](QPainter &p, const QColor &) {
+             p.drawRect(QRectF(3, 3, 12, 12));
+             p.drawRect(QRectF(9, 9, 12, 12));
+         }},
         // The tabs and layers.
         {"add",
          [](QPainter &p, const QColor &) {

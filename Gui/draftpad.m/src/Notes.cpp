@@ -53,6 +53,18 @@ QString Viewer::toolKey() const
         return "line";
     case Tool::Circle:
         return "circle";
+    case Tool::Arc:
+        return "arc";
+    case Tool::Polyline:
+        return "polyline";
+    case Tool::Split:
+        return "split";
+    case Tool::Cut:
+        return "cut";
+    case Tool::Relimit:
+        return "relimit";
+    case Tool::Symmetry:
+        return "symmetry";
     case Tool::Plugin:
         return "tool:" + QString::fromStdString(plugin_.value("name", ""));
     case Tool::Select:
