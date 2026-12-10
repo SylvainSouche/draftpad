@@ -680,6 +680,7 @@ void Viewer::mouseMoveEvent(QMouseEvent *e)
                          props[place][1].get<double>()};
             gesture_ = Gesture::NoteDrag;
             dragRecorded_ = false;
+            core_.holdRequests(true);
             setCursor(Qt::SizeAllCursor);
         } else if (movable(s)) {
             dragIds_.clear();
@@ -692,6 +693,8 @@ void Viewer::mouseMoveEvent(QMouseEvent *e)
             }
             gesture_ = Gesture::Drag;
             dragRecorded_ = false;
+            // Its moves undo one another: no script in between.
+            core_.holdRequests(true);
             setCursor(Qt::SizeAllCursor);
         } else {
             // @impl 0f87-6b1a-4f8d-740f
@@ -789,6 +792,7 @@ void Viewer::mouseReleaseEvent(QMouseEvent *e)
         return;
     }
     if (g == Gesture::Drag || g == Gesture::NoteDrag) {
+        core_.holdRequests(false);
         restoreCursor();
         return;
     }

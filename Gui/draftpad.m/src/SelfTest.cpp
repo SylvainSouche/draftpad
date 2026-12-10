@@ -962,6 +962,33 @@ int runSelfTest(MainWindow &window, Core &core)
     check("deletion cancelled", panel && shapeNamed("N") && shapeNamed("E") &&
                                     shapeNamed("E")->data["refs"][1] ==
                                         idOf("N"));
+    // A dependent deleted too, whose own dependent then joins the list.
+    core.run("feature.create",
+             {{"type", "point"}, {"name", "Q"}, {"params", {0, 40}}});
+    core.run("feature.create",
+             {{"type", "line"}, {"name", "K"}, {"refs", {"Q", {10, 40}}}});
+    core.run("feature.create",
+             {{"type", "distance"}, {"name", "H"}, {"refs", {"P", "K"}}});
+    core.setSelection({idOf("Q")});
+    window.findChild<QAction *>("delete")->trigger();
+    panel = panelNow();
+    auto alsoDelete = [&] {
+        if (auto *b = panel->findChild<QPushButton *>("deleteDependent"))
+            b->click();
+    };
+    if (panel) {
+        alsoDelete(); // K
+        panel->okButton().click();
+    }
+    check("second-level dependent listed",
+          panel && panel->list().count() == 2 && shapeNamed("Q") &&
+              !panel->okButton().isEnabled());
+    if (panel) {
+        alsoDelete(); // H
+        panel->okButton().click();
+    }
+    check("second-level deleted", !shapeNamed("Q") && !shapeNamed("K") &&
+                                      !shapeNamed("H"));
     // Delete them too.
     window.askDeletion = [](const json &) {
         return MainWindow::DeletionChoice::Cascade;
@@ -1034,6 +1061,23 @@ int runSelfTest(MainWindow &window, Core &core)
             QApplication::processEvents(QEventLoop::AllEvents, 50);
         check("a script changes the open drawing",
               connected && shapeNamed("FromScript"));
+        // A script switching tabs changes no version, but what is shown.
+        std::string first = core.tabs().front().id;
+        core.run("tab.create");
+        json activate = {{"jsonrpc", "2.0"},
+                         {"id", 2},
+                         {"method", "tools/call"}};
+        activate["params"] = {{"name", "tab_activate"},
+                              {"arguments", {{"tab", first}}}};
+        std::string again = activate.dump() + "\n";
+        if (connected)
+            connected = ::write(fd, again.data(), again.size()) ==
+                        ssize_t(again.size());
+        t.restart();
+        while (core.activeTab().id != first && t.elapsed() < 3000)
+            QApplication::processEvents(QEventLoop::AllEvents, 50);
+        check("a script's tab switch shows",
+              connected && core.activeTab().id == first);
         if (fd >= 0)
             ::close(fd);
     }

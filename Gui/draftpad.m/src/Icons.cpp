@@ -337,6 +337,11 @@ QPainterPath svgPath(const char *d)
         skip();
         char *end = nullptr;
         double v = std::strtod(s, &end);
+        if (end == s) { // not a number: the path ends here
+            static const char none = 0;
+            s = &none;
+            return 0.0;
+        }
         s = end;
         return v;
     };

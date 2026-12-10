@@ -146,8 +146,23 @@ QString Core::serve(const QString &path)
     // what they change shows at once.
     serving_ = new QTimer(this);
     connect(serving_, &QTimer::timeout, this, [this] {
-        server_->step(0);
-        if (session_->version() != version_) {
+        if (holding_)
+            return;
+        try {
+            server_->step(0);
+        } catch (const std::exception &e) {
+            // No more requests; the GUI goes on.
+            serving_->stop();
+            emit failed(tr("The socket failed: %1").arg(e.what()));
+            return;
+        }
+        // A script's tab.activate or layer.setCurrent changes no
+        // version, but changes what is shown.
+        const dp::Document &doc = session_->document();
+        std::pair<std::uint64_t, std::uint64_t> view{
+            doc.activeTab(), doc.currentLayer()};
+        if (session_->version() != version_ || view != viewState_) {
+            viewState_ = view;
             refresh();
             emit changed();
         }
@@ -218,9 +233,9 @@ void Core::refresh()
     try {
         for (const json &f : session_->execute("feature.list", json::object()))
             shapes_.push_back(shapeOf(f));
-        tabs_.clear();
         // Kept: a range over a member of a temporary would outlive it.
         const json list = session_->execute("tab.list", json::object());
+        tabs_.clear();
         for (const json &t : list["tabs"]) {
             TabInfo ti{t["id"], QString::fromStdString(t["name"]),
                        t["active"], {}};
@@ -303,10 +318,12 @@ void Core::findGroups()
 
 const TabInfo &Core::activeTab() const
 {
+    // Before the first refresh, or if it failed: no tab yet.
+    static const TabInfo none{{}, {}, true, {LayerInfo{}}};
     for (const TabInfo &t : tabs_)
         if (t.active)
             return t;
-    return tabs_.front();
+    return tabs_.empty() ? none : tabs_.front();
 }
 
 const LayerInfo &Core::currentLayer() const
@@ -315,7 +332,8 @@ const LayerInfo &Core::currentLayer() const
     for (const LayerInfo &l : t.layers)
         if (l.current)
             return l;
-    return t.layers.front();
+    static const LayerInfo none;
+    return t.layers.empty() ? none : t.layers.front();
 }
 
 const TabInfo *Core::tabOfLayer(const std::string &layer) const

@@ -44,24 +44,7 @@ DeletionPanel::DeletionPanel(Core &core, Viewer &viewer, std::string command,
     setWindowTitle(tr("Delete"));
     setWindowFlag(Qt::Tool);
     setAttribute(Qt::WA_DeleteOnClose);
-    // One row per dependent, whatever number of deleted inputs it uses.
-    for (const json &c : conflicts) {
-        std::string id = c.value("id", "");
-        std::string uses = c.value("dependsOn", "");
-        auto it = std::find_if(dependents_.begin(), dependents_.end(),
-                               [&](const Dependent &d) { return d.id == id; });
-        if (it == dependents_.end()) {
-            QString name = QString::fromStdString(c.value("name", ""));
-            if (name.isEmpty())
-                name = tr("anonymous %1").arg(
-                    QString::fromStdString(c.value("type", "")));
-            dependents_.push_back({id, name, {}, {}});
-            it = dependents_.end() - 1;
-        }
-        if (std::find(it->uses.begin(), it->uses.end(), uses) ==
-            it->uses.end())
-            it->uses.push_back(uses);
-    }
+    addConflicts(conflicts);
 
     auto *intro = new QLabel(
         tr("%n feature(s) depend on what is deleted. Give each one new "
@@ -186,6 +169,33 @@ void DeletionPanel::take(const Viewer::Pick &k)
     refresh();
 }
 
+// One row per dependent, whatever number of deleted inputs it uses.
+bool DeletionPanel::addConflicts(const json &conflicts)
+{
+    bool added = false;
+    for (const json &c : conflicts) {
+        std::string id = c.value("id", "");
+        std::string uses = c.value("dependsOn", "");
+        auto it = std::find_if(dependents_.begin(), dependents_.end(),
+                               [&](const Dependent &d) { return d.id == id; });
+        if (it == dependents_.end()) {
+            QString name = QString::fromStdString(c.value("name", ""));
+            if (name.isEmpty())
+                name = tr("anonymous %1").arg(
+                    QString::fromStdString(c.value("type", "")));
+            dependents_.push_back({id, name, {}, {}});
+            it = dependents_.end() - 1;
+            added = true;
+        }
+        if (std::find(it->uses.begin(), it->uses.end(), uses) ==
+            it->uses.end()) {
+            it->uses.push_back(uses);
+            added = true;
+        }
+    }
+    return added;
+}
+
 void DeletionPanel::deleteCurrent()
 {
     if (current_ < 0 || current_ >= int(dependents_.size()))
@@ -250,6 +260,19 @@ void DeletionPanel::run(json params)
                      [&failure](const QString &m) { failure = m; });
     std::optional<json> r = core_.run(command_, params);
     disconnect(c);
+    if (!r && core_.lastErrorCode() == "has-dependents" &&
+        addConflicts(core_.lastErrorData())) {
+        // What is deleted too has dependents of its own: they join the
+        // list, to be resolved in turn.
+        error_->clear();
+        for (std::size_t i = 0; i < dependents_.size(); ++i)
+            if (!dependents_[i].resolved()) {
+                choose(int(i));
+                return;
+            }
+        refresh();
+        return;
+    }
     if (!r) {
         // The core changed nothing: the panel stays, to try again.
         error_->setText(tr("The deletion failed: %1").arg(failure));

@@ -67,6 +67,9 @@ private:
         }
     };
     void refresh();
+    /// Adds the dependents a core's has-dependents error lists; whether
+    /// any was new.
+    bool addConflicts(const nlohmann::json &conflicts);
     /// The deleted input the current dependent needs a new one for.
     std::optional<std::string> pending() const;
     void run(nlohmann::json params);

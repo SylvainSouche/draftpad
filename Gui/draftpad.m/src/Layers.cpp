@@ -10,6 +10,7 @@
 #include <QLineEdit>
 #include <QMenu>
 #include <QRegularExpression>
+#include <QShortcut>
 #include <QTabBar>
 #include <QTabWidget>
 #include <QToolButton>
@@ -151,6 +152,13 @@ void MainWindow::renameSheet(int index)
                       {{"tab", id}, {"name", name.toStdString()}});
     };
     connect(edit, &QLineEdit::editingFinished, this, finish);
+    // Escape leaves the name as it was.
+    auto *cancel = new QShortcut(QKeySequence(Qt::Key_Escape), edit);
+    cancel->setContext(Qt::WidgetShortcut);
+    connect(cancel, &QShortcut::activated, edit, [edit, done] {
+        *done = true;
+        edit->deleteLater();
+    });
 }
 
 void MainWindow::refreshSheets()

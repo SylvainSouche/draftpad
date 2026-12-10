@@ -182,6 +182,9 @@ public:
     QString serve(const QString &path = QString());
     /// The socket's path, empty when not serving.
     QString socketPath() const;
+    /// Holds the socket's requests back, during a drag: its moves undo
+    /// one another, and nothing else may come in between.
+    void holdRequests(bool hold) { holding_ = hold; }
 
 signals:
     /// The drawing changed: shapes, unit, file or undo state.
@@ -199,6 +202,10 @@ private:
     std::unique_ptr<dp::Session> session_;
     std::unique_ptr<dp::LocalServer> server_;
     QTimer *serving_ = nullptr;
+    bool holding_ = false;
+    /// What the GUI shows of the session's view state: the active tab
+    /// and its current layer, which change no version.
+    std::pair<std::uint64_t, std::uint64_t> viewState_;
     std::vector<Shape> shapes_, frames_;
     std::vector<TabInfo> tabs_;
     std::set<std::string> fullGroup_; ///< in a group with no freedom

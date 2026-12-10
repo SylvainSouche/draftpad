@@ -782,6 +782,9 @@ void MainWindow::replaceInput(int index)
         return k->kind == Shape::Kind::Arc ? Shape::Kind::Circle : k->kind;
     };
     Shape::Kind kind = kindOf(was);
+    if (old.is_object() && old.contains("frame")) // the origin, an axis
+        kind = old["frame"] == "origin" ? Shape::Kind::Point
+                                        : Shape::Kind::Line;
     QString what = kind == Shape::Kind::Point  ? tr("a point, or a place")
                    : kind == Shape::Kind::Line ? tr("a line")
                                                : tr("a circle or an arc");
