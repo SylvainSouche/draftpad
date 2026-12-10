@@ -1325,6 +1325,12 @@
     "status": "recorded",
     "type": "obs"
   },
+  "gpu-renderer-native-decided": {
+    "active": true,
+    "id": "0f87-6b1a-964d-2950",
+    "status": "recorded",
+    "type": "dec"
+  },
   "grid": {
     "active": true,
     "id": "0687-6b16-cc4a-5b41",
