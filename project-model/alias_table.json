@@ -3329,9 +3329,21 @@
     "status": "proposed",
     "type": "req"
   },
+  "tab-add-plus": {
+    "active": true,
+    "id": "0f87-6b19-f1b0-09ce",
+    "status": "proposed",
+    "type": "req"
+  },
   "tab-default-layer": {
     "active": true,
     "id": "0f87-6b19-f164-02c8",
+    "status": "proposed",
+    "type": "req"
+  },
+  "tab-delete-menu": {
+    "active": true,
+    "id": "0f87-6b19-f1b0-a075",
     "status": "proposed",
     "type": "req"
   },
@@ -3371,6 +3383,12 @@
     "status": "recorded",
     "type": "dec"
   },
+  "tabs-layers-answers-2": {
+    "active": true,
+    "id": "0f87-6b19-f1b0-bc84",
+    "status": "recorded",
+    "type": "dec"
+  },
   "tabs-layers-open": {
     "active": false,
     "id": "0f87-6b19-f030-cb0e",
@@ -3378,10 +3396,28 @@
     "type": "obs"
   },
   "tabs-layers-open-2": {
-    "active": true,
+    "active": false,
     "id": "0f87-6b19-f171-86cd",
+    "status": "superseded",
+    "type": "obs"
+  },
+  "tabs-layers-open-3": {
+    "active": true,
+    "id": "0f87-6b19-f1b5-2472",
     "status": "recorded",
     "type": "obs"
+  },
+  "tabs-layers-stored": {
+    "active": true,
+    "id": "0f87-6b19-f1b0-acd6",
+    "status": "proposed",
+    "type": "req"
+  },
+  "tabs-undo-document": {
+    "active": true,
+    "id": "0f87-6b19-f1b0-be56",
+    "status": "proposed",
+    "type": "req"
   },
   "target-platforms": {
     "active": true,
