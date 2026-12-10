@@ -1148,6 +1148,16 @@ void Viewer::paintView(QPainter &p)
         frame.start();
     p.setRenderHint(QPainter::Antialiasing);
     drawGrid(p); // the background too
+    // @impl 0f87-6b1a-a49c-c727
+    // The hidden world, tinted, so that it is not taken for the other.
+    if (core_.showing().hidden) {
+        p.fillRect(rect(), palette::hiddenWorld);
+        QColor ink = palette::hiddenWorld;
+        ink.setAlpha(255);
+        p.setPen(ink.darker(160));
+        p.drawText(rect().adjusted(0, 0, -10, -8),
+                   Qt::AlignRight | Qt::AlignBottom, tr("Hidden elements"));
+    }
 
     // @impl 0f87-6b19-a995-19de
     // The origin reference, red; its point and axes are selectable.
@@ -1176,7 +1186,7 @@ void Viewer::paintView(QPainter &p)
     // in any tab.
     for (const Shape &s : core_.shapes())
         if (s.active && !core_.onActiveTab(s) && core_.shown(s) &&
-            s.role == "geometry")
+            s.role == "geometry" && core_.showing().otherTabs)
             drawShape(p, s, palette::otherTab, 1, false);
 
     // The active tab, its layers from the bottom of the list up, so

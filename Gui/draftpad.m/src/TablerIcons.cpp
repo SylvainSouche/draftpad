@@ -30,6 +30,10 @@ const std::map<QString, std::vector<const char *>> &tablerIcons()
         {"add", // plus
          {"M12 5l0 14",
           "M5 12l14 0"}},
+        {"allLayers", // stack-front
+         {"M12 4l-8 4l8 4l8 -4l-8 -4",
+          "M8 14l-4 2l8 4l8 -4l-4 -2",
+          "M8 10l-4 2l8 4l8 -4l-4 -2"}},
         {"copy", // copy
          {"M7 9.667a2.667 2.667 0 0 1 2.667 -2.667h8.666a2.667 2.667 0 0 "
           "1 2.667 2.667v8.666a2.667 2.667 0 0 1 -2.667 2.667h-8.666a2.66"
@@ -64,6 +68,13 @@ const std::map<QString, std::vector<const char *>> &tablerIcons()
          {"M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0",
           "M12 17l0 .01",
           "M12 13.5a1.5 1.5 0 0 1 1 -1.5a2.6 2.6 0 1 0 -3 -4"}},
+        {"hideShow", // eye-off
+         {"M10.585 10.587a2 2 0 0 0 2.829 2.828",
+          "M16.681 16.673a8.717 8.717 0 0 1 -4.681 1.327c-3.6 0 -6.6 -2 -"
+          "9 -6c1.272 -2.12 2.712 -3.678 4.32 -4.674m2.86 -1.146a9.055 9."
+          "055 0 0 1 1.82 -.18c3.6 0 6.6 2 9 6c-.666 1.11 -1.379 2.067 -2"
+          ".138 2.87",
+          "M3 3l18 18"}},
         {"layer", // stack-2
          {"M12 4l-8 4l8 4l8 -4l-8 -4",
           "M4 12l8 4l8 -4",
@@ -82,6 +93,12 @@ const std::map<QString, std::vector<const char *>> &tablerIcons()
          {"M5 19l2.757 -7.351a1 1 0 0 1 .936 -.649h12.307a1 1 0 0 1 .986 "
           "1.164l-.996 5.211a2 2 0 0 1 -1.964 1.625h-14.026a2 2 0 0 1 -2 "
           "-2v-11a2 2 0 0 1 2 -2h4l3 3h7a2 2 0 0 1 2 2v2"}},
+        {"otherTabs", // files
+         {"M15 3v4a1 1 0 0 0 1 1h4",
+          "M18 17h-7a2 2 0 0 1 -2 -2v-10a2 2 0 0 1 2 -2h4l5 5v7a2 2 0 0 1"
+          " -2 2",
+          "M16 17v2a2 2 0 0 1 -2 2h-7a2 2 0 0 1 -2 -2v-10a2 2 0 0 1 2 -2h"
+          "2"}},
         {"paste", // clipboard
          {"M9 5h-2a2 2 0 0 0 -2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2 -2v-12a"
           "2 2 0 0 0 -2 -2h-2",
@@ -116,6 +133,11 @@ const std::map<QString, std::vector<const char *>> &tablerIcons()
           "1.724 0 0 0 1.066 -2.573c-.94 -1.543 .826 -3.31 2.37 -2.37c1 ."
           "608 2.296 .07 2.572 -1.065",
           "M9 12a3 3 0 1 0 6 0a3 3 0 0 0 -6 0"}},
+        {"swapSpace", // switch-horizontal
+         {"M16 3l4 4l-4 4",
+          "M10 7l10 0",
+          "M8 13l-4 4l4 4",
+          "M4 17l9 0"}},
         {"symmetry", // flip-vertical
          {"M3 12l18 0",
           "M7 16l10 0l-10 5l0 -5",
@@ -139,6 +161,14 @@ const std::map<QString, std::vector<const char *>> &tablerIcons()
         {"undo", // arrow-back-up
          {"M9 14l-4 -4l4 -4",
           "M5 10h11a4 4 0 1 1 0 8h-1"}},
+        {"viewBack", // arrow-left
+         {"M5 12l14 0",
+          "M5 12l6 6",
+          "M5 12l6 -6"}},
+        {"viewForward", // arrow-right
+         {"M5 12l14 0",
+          "M13 18l6 -6",
+          "M13 6l6 6"}},
         {"zoomSelection", // zoom-scan
          {"M8 11a3 3 0 1 0 6 0a3 3 0 0 0 -6 0",
           "M16 16l-2.5 -2.5",

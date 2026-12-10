@@ -49,6 +49,8 @@ struct DP_API Feature {
     bool anonymous = false;    ///< Created implicitly, with no name.
     bool construction = false; ///< A construction entity.
     bool active = true;        ///< Inactive features are ignored.
+    /// Hidden: drawn, and offered to a click, only in the hidden world.
+    bool hidden = false;
     Id layer = 0;              ///< The layer it is on (Document::add).
     std::vector<double> params; ///< Solver variables, in type order.
     std::vector<Ref> refs;     ///< Inputs, in type order.

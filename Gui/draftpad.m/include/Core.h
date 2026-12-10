@@ -33,6 +33,7 @@ struct Shape {
     bool anonymous = false;
     bool construction = false;
     bool active = true;
+    bool hidden = false; ///< In the hidden world.
     QPointF a, b;        ///< A point; a line's ends; a circle's center.
     double radius = 0;   ///< Circle and arc.
     double start = 0;    ///< Arc: start angle, degrees.
@@ -115,7 +116,20 @@ public:
     const LayerInfo *layer(const std::string &id) const;
     /// Whether a feature is on the active tab (the frame is on all).
     bool onActiveTab(const Shape &s) const;
-    /// Whether a feature's layer is visible (the frame always is).
+    /// @impl 0f87-6b1a-a49c-c727
+    /// What the view shows: the shown world or the hidden one; hidden
+    /// layers or not; other tabs' geometry or not. A state of this GUI,
+    /// not of the drawing.
+    struct Showing {
+        bool hidden = false;
+        bool allLayers = false;
+        bool otherTabs = true;
+        bool operator==(const Showing &) const = default;
+    };
+    const Showing &showing() const { return showing_; }
+    void setShowing(const Showing &s);
+    /// Whether a feature is in the world shown and on a layer shown
+    /// (the frame always is); another tab's, see showing().otherTabs.
     bool shown(const Shape &s) const;
     /// Where a feature's layer is in its tab's list, 0 the top one;
     /// what is drawn last is on top.
@@ -210,6 +224,7 @@ private:
     std::vector<TabInfo> tabs_;
     std::set<std::string> fullGroup_; ///< in a group with no freedom
     std::vector<std::string> selection_;
+    Showing showing_;
     std::set<std::string> over_;
     std::optional<std::vector<nlohmann::json>> tools_;
     std::string errorCode_;

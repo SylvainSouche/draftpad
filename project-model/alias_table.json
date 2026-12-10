@@ -1031,6 +1031,12 @@
     "status": "recorded",
     "type": "dec"
   },
+  "element-hide-show": {
+    "active": true,
+    "id": "0f87-6b1a-a49c-00f3",
+    "status": "confirmed",
+    "type": "req"
+  },
   "embedded-language-open": {
     "active": true,
     "id": "0f87-6b19-35ff-2616",
@@ -1673,6 +1679,12 @@
     "status": "accepted",
     "type": "ai"
   },
+  "hidden-world": {
+    "active": true,
+    "id": "0f87-6b1a-a49c-80f6",
+    "status": "confirmed",
+    "type": "req"
+  },
   "hover-decode": {
     "active": true,
     "id": "0687-6b16-cc60-1b53",
@@ -2201,6 +2213,12 @@
     "status": "verified",
     "type": "impl"
   },
+  "impl-view-toolbar": {
+    "active": true,
+    "id": "0f87-6b1a-a49c-c727",
+    "status": "verified",
+    "type": "impl"
+  },
   "impl-windows-port": {
     "active": true,
     "id": "0f87-6b1a-6395-9921",
@@ -2664,8 +2682,14 @@
     "type": "req"
   },
   "menu-view": {
-    "active": true,
+    "active": false,
     "id": "0f87-6b19-2f2e-3f46",
+    "status": "superseded",
+    "type": "req"
+  },
+  "menu-view-v2": {
+    "active": true,
+    "id": "0f87-6b1a-a49c-d48c",
     "status": "proposed",
     "type": "req"
   },
@@ -3443,6 +3467,18 @@
     "status": "accepted",
     "type": "cand"
   },
+  "show-all-layers": {
+    "active": true,
+    "id": "0f87-6b1a-a49c-4e25",
+    "status": "confirmed",
+    "type": "req"
+  },
+  "show-other-tabs": {
+    "active": true,
+    "id": "0f87-6b1a-a49c-be49",
+    "status": "confirmed",
+    "type": "req"
+  },
   "simple-and-free": {
     "active": true,
     "id": "0687-6b16-c77e-1ebe",
@@ -3869,6 +3905,18 @@
     "status": "passing",
     "type": "test"
   },
+  "test-gui-view-toolbar": {
+    "active": true,
+    "id": "0f87-6b1a-a49d-7072",
+    "status": "passing",
+    "type": "test"
+  },
+  "test-hidden-world": {
+    "active": true,
+    "id": "0f87-6b1a-a49d-ca1b",
+    "status": "passing",
+    "type": "test"
+  },
   "test-input-candidates": {
     "active": true,
     "id": "0f87-6b19-b088-a0e8",
@@ -4210,6 +4258,18 @@
     "id": "0f87-6b1a-853e-69a8",
     "status": "proposed",
     "type": "req"
+  },
+  "view-toolbar": {
+    "active": true,
+    "id": "0f87-6b1a-a49c-5426",
+    "status": "confirmed",
+    "type": "req"
+  },
+  "view-toolbar-decided": {
+    "active": true,
+    "id": "0f87-6b1a-a49b-ed6e",
+    "status": "recorded",
+    "type": "dec"
   },
   "view-zoom-drag": {
     "active": true,

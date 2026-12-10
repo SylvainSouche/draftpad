@@ -128,8 +128,18 @@ std::vector<Vec2> crossings(const Curve &a, const Curve &b)
 
 } // namespace
 
+// @impl 0f87-6b1a-a49c-c727
+bool Showing::offers(const Document &doc, const Feature &f) const
+{
+    if (f.hidden != hidden || (!allLayers && !doc.visible(f)))
+        return false;
+    const Tab *tab = doc.tabOf(f);
+    return otherTabs || !tab || tab->id == doc.activeTab();
+}
+
 // @impl 0f87-6b19-b088-7850
-json inputCandidates(const Document &doc, Vec2 at, double tol)
+json inputCandidates(const Document &doc, Vec2 at, double tol,
+                     const Showing &showing)
 {
     Evaluator ev(doc);
     json cands = json::array(), hits = json::array();
@@ -158,7 +168,7 @@ json inputCandidates(const Document &doc, Vec2 at, double tol)
     std::set<std::string> guides;
     std::map<std::string, int> dims; // what is under the mouse: 0, 1
     for (const auto &[id, f] : doc.features()) {
-        if (!f.active || !doc.visible(f))
+        if (!f.active || !showing.offers(doc, f))
             continue;
         const FeatureType &t = doc.typeOf(f);
         Role role = t.role(f);
@@ -204,7 +214,7 @@ json inputCandidates(const Document &doc, Vec2 at, double tol)
     }
     // Vertices that are not points of their own.
     for (const auto &[id, f] : doc.features()) {
-        if (!f.active || !doc.visible(f) ||
+        if (!f.active || !showing.offers(doc, f) ||
             doc.typeOf(f).role(f) != Role::Geometry)
             continue;
         const FeatureType &t = doc.typeOf(f);

@@ -1303,6 +1303,102 @@ int runSelfTest(MainWindow &window, Core &core)
               v.renderer() == Viewer::Renderer::Cpu);
     }
 
+    // --- the view toolbar ---
+    // @impl 0f87-6b1a-a49c-c727
+    {
+        auto act = [&](const char *name) {
+            return window.findChild<QAction *>(name);
+        };
+        auto *bar = window.findChild<QToolBar *>("viewBar");
+        QStringList names;
+        if (bar)
+            for (QAction *a : bar->actions())
+                if (!a->isSeparator())
+                    names << a->objectName();
+        check("view toolbar: its buttons",
+              names == QStringList{"fitAll", "undoView", "redoView",
+                                   "hideShow", "hiddenWorld", "allLayers",
+                                   "otherTabs"});
+        auto line = [&](double x0, double y0, double x1, double y1) {
+            auto r = core.run("feature.create",
+                              {{"type", "line"},
+                               {"refs", {{x0, y0}, {x1, y1}}}});
+            return r ? (*r)["id"].get<std::string>() : std::string();
+        };
+        const std::string near = line(700, 700, 720, 700);
+        const std::string far = line(90000, 90000, 90010, 90000);
+        auto underIt = [&](const std::string &id, QPointF at) {
+            Under u = core.under(at, 0.5);
+            return std::find(u.features.begin(), u.features.end(), id) !=
+                   u.features.end();
+        };
+        auto hidden = [&](const std::string &id) {
+            const Shape *sh = core.shape(id);
+            return sh && sh->hidden;
+        };
+        // Hide/Show: the selection goes to the hidden world, with its
+        // end points; nothing of it is shown or offered to a click.
+        check("hide/show: off without a selection",
+              (core.setSelection({}), !act("hideShow")->isEnabled()));
+        core.setSelection({far});
+        check("hide/show: on with one", act("hideShow")->isEnabled());
+        act("hideShow")->trigger();
+        const Shape *farLine = core.shape(far);
+        const std::string end =
+            farLine ? farLine->data["refs"][0].get<std::string>() : "";
+        check("hide/show: hidden, with its end points",
+              hidden(far) && hidden(end) && core.selection().empty() &&
+                  !core.shown(*core.shape(far)));
+        // Fit All In: what is shown, not the hidden.
+        act("fitAll")->trigger();
+        check("fit all in: not the hidden",
+              v.rect().contains(v.toScreen({710, 700}).toPoint()) &&
+                  !v.rect().contains(v.toScreen({90000, 90000}).toPoint()));
+        check("undo view change: back",
+              (act("undoView")->trigger(),
+               !v.rect().contains(v.toScreen({710, 700}).toPoint()) ||
+                   act("redoView")->isEnabled()));
+        act("redoView")->trigger();
+        // The hidden world: only the hidden, tinted, to select there.
+        QPoint empty = v.toScreen({710, 730}).toPoint();
+        QColor before = v.grab().toImage().pixelColor(empty);
+        act("hiddenWorld")->setChecked(true);
+        QColor tinted = v.grab().toImage().pixelColor(empty);
+        check("hidden world: the hidden shown, the shown hidden",
+              core.shown(*core.shape(far)) &&
+                  !core.shown(*core.shape(near)) &&
+                  !underIt(near, {710, 700}) && tinted != before);
+        core.setSelection({far});
+        act("hideShow")->trigger();
+        check("hidden world: hide/show shows again",
+              !hidden(far) && !hidden(end) && !core.shown(*core.shape(far)));
+        act("hiddenWorld")->setChecked(false);
+        check("shown world: back", core.shown(*core.shape(far)) &&
+                                       underIt(near, {710, 700}));
+        // Show All Layers: the hidden layers' features too.
+        const std::string layer = core.shape(near)->layer;
+        core.run("layer.setVisible", {{"layer", layer}, {"visible", false}});
+        bool gone = !core.shown(*core.shape(near)) &&
+                    !underIt(near, {710, 700});
+        act("allLayers")->setChecked(true);
+        check("show all layers: the hidden layers' too",
+              gone && core.shown(*core.shape(near)) &&
+                  underIt(near, {710, 700}));
+        act("allLayers")->setChecked(false);
+        core.run("layer.setVisible", {{"layer", layer}, {"visible", true}});
+        // Show Other Tabs: another tab's geometry, faint, to snap to.
+        core.run("tab.create", nlohmann::json::object());
+        bool offered = underIt(near, {710, 700});
+        act("otherTabs")->setChecked(false);
+        check("show other tabs: on by default, off on demand",
+              offered && !underIt(near, {710, 700}));
+        act("otherTabs")->setChecked(true);
+        // Undone, back to before the first line.
+        for (int i = 0; i < 12 && core.shape(near); ++i)
+            core.run("edit.undo", nlohmann::json());
+        check("view toolbar: undone", !core.shape(near) && !core.shape(far));
+    }
+
     // --- the local socket: a script changes the open drawing ---
     // @impl 0f87-6b1a-4b77-4b19
 #ifndef _WIN32

@@ -250,6 +250,7 @@ MainWindow::MainWindow(Core &core, QWidget *parent)
         for (QAction *a : {cut_, copy_, delete_, duplicate_})
             a->setEnabled(any);
         zoomSel_->setEnabled(!core_.selection().empty());
+        hideShow_->setEnabled(any);
     });
     connect(params_, &QTableWidget::itemChanged, this,
             &MainWindow::paramEdited);
@@ -398,9 +399,11 @@ void MainWindow::buildMenus()
     delete_->setIcon(dpIcon("trash", IconStyle::Geometry));
 
     QMenu *view = menuBar()->addMenu(tr("&View"));
-    view->addAction(tr("&Reframe"), QKeySequence(Qt::Key_F), viewer_,
-                    [this] { viewer_->reframe(); })
-        ->setIcon(dpIcon("reframe", IconStyle::Geometry));
+    QAction *fitAll =
+        view->addAction(tr("&Fit All In"), QKeySequence(Qt::Key_F), viewer_,
+                        [this] { viewer_->reframe(); });
+    fitAll->setObjectName("fitAll");
+    fitAll->setIcon(dpIcon("reframe", IconStyle::Geometry));
     zoomSel_ = view->addAction(tr("&Zoom on Selection"),
                                QKeySequence(Qt::SHIFT | Qt::Key_F), viewer_,
                                [this] { viewer_->zoomOnSelection(); });
@@ -413,6 +416,63 @@ void MainWindow::buildMenus()
     redoView_ = view->addAction(tr("Redo View C&hange"),
                                 QKeySequence(Qt::ALT | Qt::Key_Right),
                                 viewer_, [this] { viewer_->redoView(); });
+    undoView_->setObjectName("undoView");
+    undoView_->setIcon(dpIcon("viewBack", IconStyle::Geometry));
+    redoView_->setObjectName("redoView");
+    redoView_->setIcon(dpIcon("viewForward", IconStyle::Geometry));
+    // @impl 0f87-6b1a-a49c-c727
+    // Hide/Show switches each selected element between the shown world
+    // and the hidden one; the view shows one world at a time, the hidden
+    // layers or not, the other tabs' geometry or not.
+    view->addSeparator();
+    hideShow_ = view->addAction(tr("&Hide/Show"), this, [this] {
+        std::vector<std::string> ids = core_.selectedFeatures();
+        if (ids.empty())
+            return;
+        core_.setSelection({});
+        core_.run("feature.hide", {{"ids", ids}});
+    });
+    hideShow_->setObjectName("hideShow");
+    hideShow_->setIcon(dpIcon("hideShow", IconStyle::Geometry));
+    hideShow_->setToolTip(tr("Hide/Show: the selected elements go to the "
+                             "other world, the hidden one or the shown one"));
+    hideShow_->setEnabled(false);
+    auto showing = [this, view](const QString &text, const char *name,
+                                const char *icon, const QString &tip,
+                                bool Core::Showing::*flag) {
+        QAction *a = view->addAction(text);
+        a->setObjectName(name);
+        a->setIcon(dpIcon(icon, IconStyle::Geometry));
+        a->setToolTip(tip);
+        a->setCheckable(true);
+        a->setChecked(core_.showing().*flag);
+        connect(a, &QAction::toggled, this, [this, flag](bool on) {
+            Core::Showing s = core_.showing();
+            s.*flag = on;
+            core_.setShowing(s);
+        });
+        return a;
+    };
+    QAction *swap = showing(tr("Show the Hidden &World"), "hiddenWorld",
+                            "swapSpace",
+                            tr("The hidden elements, or the shown ones"),
+                            &Core::Showing::hidden);
+    QAction *allLayers = showing(tr("Show &All Layers"), "allLayers",
+                                 "allLayers",
+                                 tr("The hidden layers too"),
+                                 &Core::Showing::allLayers);
+    QAction *otherTabs = showing(tr("Show &Other Tabs"), "otherTabs",
+                                 "otherTabs",
+                                 tr("Other tabs' geometry, faint, to snap "
+                                    "to"),
+                                 &Core::Showing::otherTabs);
+    QToolBar *viewing = addToolBar(tr("View"));
+    viewing->setObjectName("viewBar");
+    for (QAction *a : {fitAll, undoView_, redoView_})
+        viewing->addAction(a);
+    viewing->addSeparator();
+    for (QAction *a : {hideShow_, swap, allLayers, otherTabs})
+        viewing->addAction(a);
     view->addSeparator();
     view->addAction(tr("&Scale..."), this, [this] {
         scale_->showMenu();
@@ -623,6 +683,8 @@ QMenu *MainWindow::contextMenu(const std::string &id)
     }
     menu->addSeparator();
     menu->addAction(zoomSel_);
+    if (!Core::isFrame(id))
+        menu->addAction(hideShow_);
     if (!Core::isFrame(id))
         menu->addAction(delete_);
     return menu;

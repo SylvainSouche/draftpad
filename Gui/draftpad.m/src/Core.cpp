@@ -40,6 +40,7 @@ Shape shapeOf(const json &f)
     s.anonymous = f.value("anonymous", false);
     s.construction = f.value("construction", false);
     s.active = f.value("active", true);
+    s.hidden = f.value("hidden", false);
     s.layer = f.value("layer", "");
     s.tab = f.value("tab", "");
     s.data = f;
@@ -360,10 +361,23 @@ bool Core::onActiveTab(const Shape &s) const
     return s.tab.empty() || s.tab == activeTab().id;
 }
 
+// @impl 0f87-6b1a-a49c-c727
 bool Core::shown(const Shape &s) const
 {
+    if (isFrame(s.id))
+        return true;
+    if (s.hidden != showing_.hidden)
+        return false;
     const LayerInfo *l = layer(s.layer);
-    return !l || l->visible;
+    return showing_.allLayers || !l || l->visible;
+}
+
+void Core::setShowing(const Showing &s)
+{
+    if (s == showing_)
+        return;
+    showing_ = s;
+    emit changed(); // the view and the tree show something else
 }
 
 int Core::layerRank(const Shape &s) const
@@ -431,7 +445,10 @@ Under Core::under(QPointF at, double tolerance)
     try {
         r = session_->execute("input.candidates",
                               {{"at", {at.x(), at.y()}},
-                               {"tolerance", tolerance}});
+                               {"tolerance", tolerance},
+                               {"hidden", showing_.hidden},
+                               {"allLayers", showing_.allLayers},
+                               {"otherTabs", showing_.otherTabs}});
     } catch (const dp::Error &) {
     }
     static const std::map<std::string, Candidate::Kind> kinds = {

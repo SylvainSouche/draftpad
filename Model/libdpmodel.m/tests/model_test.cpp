@@ -855,6 +855,62 @@ ATF_TEST_CASE_BODY(tabs_and_layers)
     ATF_REQUIRE(s.document().findByName("B") != nullptr);
 }
 
+// @impl 0f87-6b1a-a49c-c727
+ATF_TEST_CASE_WITHOUT_HEAD(hidden_world);
+ATF_TEST_CASE_BODY(hidden_world)
+{
+    auto reg = makeRegistry();
+    Session s(*reg);
+    s.execute("feature.create",
+              {{"type", "pt"}, {"name", "A"}, {"params", {0, 0}}});
+    std::string p = s.execute("feature.create", {{"type", "pt"},
+                                                  {"anonymous", true},
+                                                  {"params", {3, 4}}})["id"];
+    s.execute("feature.create",
+              {{"type", "link"}, {"name", "L1"}, {"refs", {"A", p}}});
+    s.execute("feature.create",
+              {{"type", "link"}, {"name", "L2"}, {"refs", {"A", p}}});
+    const Document &doc = s.document();
+    auto hidden = [&](const std::string &id) {
+        return doc.get(doc.findByName(id) ? doc.findByName(id)->id
+                                          : idFromString(id))
+            .hidden;
+    };
+    auto offered = [&](double x, double y, nlohmann::json show) {
+        show["at"] = {x, y};
+        show["tolerance"] = 0.1;
+        return s.execute("input.candidates", show)["candidates"][0]["kind"] ==
+               "point";
+    };
+    // An anonymous point is hidden when all that uses it is.
+    s.execute("feature.hide", {{"ids", {"L1"}}});
+    ATF_REQUIRE(hidden("L1") && !hidden(p));
+    s.execute("feature.hide", {{"ids", {"L2"}}, {"hidden", true}});
+    ATF_REQUIRE(hidden("L2") && hidden(p) && !hidden("A"));
+    // A click is offered the world shown: the hidden one, or the other.
+    ATF_REQUIRE(!offered(3, 4, nlohmann::json::object()));
+    ATF_REQUIRE(offered(3, 4, {{"hidden", true}}));
+    ATF_REQUIRE(offered(0, 0, nlohmann::json::object()));
+    ATF_REQUIRE(!offered(0, 0, {{"hidden", true}}));
+    // Without hidden, each one switches; it is one undoable step.
+    s.execute("feature.hide", {{"ids", {"L1", "A"}}});
+    ATF_REQUIRE(!hidden("L1") && hidden("A") && !hidden(p));
+    s.execute("edit.undo", nullptr);
+    ATF_REQUIRE(hidden("L1") && !hidden("A") && hidden(p));
+    // Saved with the feature.
+    ATF_REQUIRE(featureToJson(*doc.findByName("L1")).value("hidden", false));
+    ATF_REQUIRE(featureFromJson(featureToJson(*doc.findByName("L1"))).hidden);
+    ATF_REQUIRE(!featureToJson(*doc.findByName("A")).contains("hidden"));
+    // Hidden layers, on demand; other tabs', unless only the active one.
+    s.execute("layer.setVisible", {{"layer", "Default"}, {"visible", false}});
+    ATF_REQUIRE(!offered(0, 0, nlohmann::json::object()));
+    ATF_REQUIRE(offered(0, 0, {{"allLayers", true}}));
+    s.execute("layer.setVisible", {{"layer", "Default"}, {"visible", true}});
+    s.execute("tab.create", nlohmann::json::object());
+    ATF_REQUIRE(offered(0, 0, nlohmann::json::object()));
+    ATF_REQUIRE(!offered(0, 0, {{"otherTabs", false}}));
+}
+
 // @impl 0f87-6b19-f781-c154
 ATF_TEST_CASE_WITHOUT_HEAD(undo_keeps_focus);
 ATF_TEST_CASE_BODY(undo_keeps_focus)
@@ -930,4 +986,5 @@ ATF_INIT_TEST_CASES(tcs)
     ATF_ADD_TEST_CASE(tcs, plugin_abi_check);
     ATF_ADD_TEST_CASE(tcs, rpc_and_mcp);
     ATF_ADD_TEST_CASE(tcs, undo_keeps_focus);
+    ATF_ADD_TEST_CASE(tcs, hidden_world);
 }

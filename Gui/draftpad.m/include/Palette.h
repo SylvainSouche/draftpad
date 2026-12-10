@@ -13,6 +13,8 @@ inline const QColor construction(0x80, 0x80, 0x80);
 inline const QColor guide(0x7a, 0x9c, 0xc0);
 /// Other tabs' geometry: faint construction lines, to snap to.
 inline const QColor otherTab(0xb8, 0xb8, 0xc4);
+/// The hidden world's tint, over the background.
+inline const QColor hiddenWorld(0x3c, 0xa0, 0x5a, 0x28);
 /// The frame: Origin and the axes.
 inline const QColor frame(0xd0, 0x20, 0x20);
 /// The interface's accent: what is current, checked or focused.

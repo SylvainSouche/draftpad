@@ -399,6 +399,7 @@ void addFeatureCommands(Registry &r)
                 {"props", {{"type", "object"}}},
                 {"construction", kBool},
                 {"active", kBool},
+                {"hidden", kBool},
                 {"layer", kString}},
                {"id"}),
         true, [](Session &s, const json &p) {
@@ -435,6 +436,8 @@ void addFeatureCommands(Registry &r)
                 f.construction = p.at("construction");
             if (p.contains("active"))
                 f.active = p.at("active");
+            if (p.contains("hidden"))
+                f.hidden = p.at("hidden");
             if (p.contains("name")) {
                 f.name = p.at("name");
                 changed = true;
@@ -464,6 +467,40 @@ void addFeatureCommands(Registry &r)
             json conflicts;
             doc.deletionOf(idsArg(doc, p), conflicts);
             return json{{"conflicts", conflicts}};
+        }));
+    // @impl 0f87-6b1a-a49c-c727
+    r.addCommand(std::make_unique<SimpleCommand>(
+        "feature.hide",
+        "Hides or shows features: a hidden one is drawn, and offered to a "
+        "click, only in the hidden world. Without hidden, each one "
+        "switches. The anonymous points they use follow: hidden when "
+        "everything that uses them is",
+        schema({{"ids", kStrings}, {"hidden", kBool}}, {"ids"}), true,
+        [](Session &s, const json &p) {
+            Document &doc = s.document();
+            std::set<Id> points;
+            json hidden = json::array(), shown = json::array();
+            for (Id id : idsArg(doc, p)) {
+                Feature f = doc.get(id);
+                f.hidden = p.contains("hidden") ? p.at("hidden").get<bool>()
+                                                : !f.hidden;
+                (f.hidden ? hidden : shown).push_back(idToString(id));
+                for (const Ref &r : f.refs)
+                    if (r.id != 0 && doc.get(r.id).anonymous)
+                        points.insert(r.id);
+                doc.replace(std::move(f));
+            }
+            for (Id id : points) {
+                Feature pt = doc.get(id);
+                bool all = true;
+                for (Id user : doc.dependents(id))
+                    all = all && doc.get(user).hidden;
+                if (pt.hidden != all) {
+                    pt.hidden = all;
+                    doc.replace(std::move(pt));
+                }
+            }
+            return json{{"hidden", hidden}, {"shown", shown}};
         }));
     // @impl 0f87-6b19-659a-5e4b
     r.addCommand(std::make_unique<SimpleCommand>(
@@ -657,8 +694,18 @@ void addInputCommands(Registry &r)
         "two curves (0 degrees of freedom), a point on a curve (1), or a "
         "free point (2); fewest degrees of freedom first, then nearest. "
         "Each gives the input to pass on, and anchors to make a named "
-        "point there. Also the features under the position, nearest first",
-        schema({{"at", kAny}, {"tolerance", kAny}}, {"at"}), false,
+        "point there. Also the features under the position, nearest "
+        "first. Only what the view shows is offered: by default the shown "
+        "world, visible layers and other tabs' geometry; hidden: the "
+        "hidden world; allLayers: hidden layers too; otherTabs: false, "
+        "the active tab only",
+        schema({{"at", kAny},
+                {"tolerance", kAny},
+                {"hidden", kBool},
+                {"allLayers", kBool},
+                {"otherTabs", kBool}},
+               {"at"}),
+        false,
         [](Session &s, const json &p) {
             const Document &doc = s.document();
             const json &a = required(p, "at");
@@ -670,7 +717,11 @@ void addInputCommands(Registry &r)
                              ? valueArg(p.at("tolerance"), ValueKind::Length,
                                         doc.unit())
                              : 0.0;
-            return inputCandidates(doc, at, tol);
+            Showing showing;
+            showing.hidden = p.value("hidden", false);
+            showing.allLayers = p.value("allLayers", false);
+            showing.otherTabs = p.value("otherTabs", true);
+            return inputCandidates(doc, at, tol, showing);
         }));
     r.addCommand(std::make_unique<SimpleCommand>(
         "input.snap",

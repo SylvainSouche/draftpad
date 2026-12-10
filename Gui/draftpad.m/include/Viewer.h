@@ -283,6 +283,11 @@ private:
     Gesture gesture_ = Gesture::None;
     QPointF pressAt_, zoomAnchor_;
     ViewState gestureStart_;
+    // A view gesture (Pan or Zoom): the button that started it and ends it
+    // (middle, or left with space), and the view a stretch of panning
+    // starts from (gestureStart_ is where the whole gesture started).
+    Qt::MouseButton panButton_ = Qt::NoButton;
+    ViewState panStart_;
     QElapsedTimer wheelTimer_;
     bool guideVertical_ = false; ///< a guide dragged from the left ruler
     std::vector<std::string> dragIds_; ///< what a drag moves
