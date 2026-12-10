@@ -31,6 +31,7 @@
 #include <QPushButton>
 #include <QToolButton>
 #include <QTabBar>
+#include <QTimer>
 #include <QTreeWidgetItemIterator>
 #include <QWheelEvent>
 
@@ -1151,6 +1152,38 @@ int runSelfTest(MainWindow &window, Core &core)
           plain.pixelColor(plain.width() / 3, plain.height() / 3) ==
               QColor(255, 255, 255));
     ViewSettings::current() = saved;
+    // @impl 0f87-6b1a-783f-f0ed
+    // The unit of new drawings, chosen in Settings and kept.
+    {
+        bool imperialListed = false;
+        QTimer::singleShot(0, [&] {
+            auto *d =
+                qobject_cast<QDialog *>(QApplication::activeModalWidget());
+            auto *system = d ? d->findChild<QComboBox *>("unitSystem")
+                             : nullptr;
+            auto *unit = d ? d->findChild<QComboBox *>("unit") : nullptr;
+            if (!system || !unit) {
+                if (d)
+                    d->reject();
+                return;
+            }
+            system->setCurrentIndex(1);
+            imperialListed = unit->currentText() == "in" &&
+                             unit->findText("ft") >= 0 &&
+                             unit->findText("mm") < 0;
+            unit->setCurrentText("ft");
+            d->accept();
+        });
+        window.findChild<QAction *>("settings")->trigger();
+        check("settings: imperial units listed", imperialListed);
+        check("settings: unit of new drawings",
+              ViewSettings::current().unit == "ft");
+        ViewSettings reread;
+        reread.load();
+        check("settings: unit kept", reread.unit == "ft");
+        ViewSettings::current() = saved;
+        saved.save();
+    }
 
     // --- the local socket: a script changes the open drawing ---
     // @impl 0f87-6b1a-4b77-4b19

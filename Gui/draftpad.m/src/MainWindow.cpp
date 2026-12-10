@@ -288,8 +288,9 @@ void MainWindow::buildMenus()
     };
     QAction *newFile = file->addAction(tr("&New"), QKeySequence::New);
     connect(newFile, &QAction::triggered, this, [this] {
-        if (letGo())
-            core_.run("document.new");
+        if (letGo()) // @impl 0f87-6b1a-783f-f0ed
+            core_.run("document.new",
+                      {{"unit", ViewSettings::current().unit.toStdString()}});
     });
     QAction *open = file->addAction(tr("&Open..."), QKeySequence::Open);
     connect(open, &QAction::triggered, this, [this] {
@@ -963,13 +964,6 @@ void MainWindow::fillScales()
     }
 }
 
-namespace {
-
-const QStringList kMetric = {"mm", "cm", "m", "km"};
-const QStringList kImperial = {"in", "ft", "yd"};
-
-} // namespace
-
 void MainWindow::setUnit(const QString &unit)
 {
     if (unit != core_.unit())
@@ -983,7 +977,7 @@ void MainWindow::fillUnits()
 {
     QMenu *menu = units_->menu();
     menu->clear();
-    const bool imperial = kImperial.contains(core_.unit());
+    const bool imperial = isImperial(core_.unit());
     menu->addSection(tr("Unit system"));
     auto *systems = new QActionGroup(menu);
     auto system = [&](const QString &label, bool on, const QString &unit) {
@@ -1000,7 +994,7 @@ void MainWindow::fillUnits()
     system(tr("Imperial"), imperial, "in");
     menu->addSection(tr("Length unit"));
     auto *units = new QActionGroup(menu);
-    for (const QString &u : imperial ? kImperial : kMetric) {
+    for (const QString &u : imperial ? imperialUnits() : metricUnits()) {
         QAction *a = menu->addAction(u);
         a->setCheckable(true);
         a->setChecked(u == core_.unit());
@@ -1012,7 +1006,7 @@ void MainWindow::fillUnits()
 void MainWindow::updateStatus()
 {
     units_->setText(tr("%1 · %2")
-                        .arg(kImperial.contains(core_.unit())
+                        .arg(isImperial(core_.unit())
                                  ? tr("Imperial")
                                  : tr("SI"),
                              core_.unit()));

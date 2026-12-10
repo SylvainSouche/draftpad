@@ -14,6 +14,8 @@
 
 #include <QApplication>
 #include <QDir>
+#include <QSettings>
+#include <QTemporaryDir>
 #include <QStringList>
 
 #include <cstdio>
@@ -36,9 +38,15 @@ int main(int argc, char **argv)
     }
 
     // The user's settings; the self test and screenshots use the
-    // defaults, to be the same everywhere.
-    if (!selfTest && shots.isEmpty())
+    // defaults, to be the same everywhere, and save theirs apart.
+    QTemporaryDir testSettings;
+    if (!selfTest && shots.isEmpty()) {
         ViewSettings::current().load();
+    } else {
+        QSettings::setDefaultFormat(QSettings::IniFormat);
+        QSettings::setPath(QSettings::IniFormat, QSettings::UserScope,
+                           testSettings.path());
+    }
 
     Core core;
     // Plugins: $DRAFTPAD_PLUGIN_PATH, then the lib folder next to bin.
@@ -51,6 +59,11 @@ int main(int argc, char **argv)
         QDir(QApplication::applicationDirPath()).filePath("../lib"));
     if (plugins == 0)
         std::fprintf(stderr, "draftpad: no plugin loaded\n");
+
+    // @impl 0f87-6b1a-783f-f0ed
+    // The first drawing is in the unit of the settings.
+    core.run("document.new",
+             {{"unit", ViewSettings::current().unit.toStdString()}});
 
     // @impl 0f87-6b1a-4b77-4b19
     if (socket && !selfTest && shots.isEmpty()) {

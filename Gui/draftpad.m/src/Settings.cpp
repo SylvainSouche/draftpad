@@ -3,11 +3,13 @@
 #include "Palette.h"
 
 #include <QCheckBox>
+#include <QComboBox>
 #include <QColorDialog>
 #include <QDialogButtonBox>
 #include <QFormLayout>
 #include <QPushButton>
 #include <QSettings>
+#include <QSignalBlocker>
 #include <QSpinBox>
 #include <QVBoxLayout>
 
@@ -40,6 +42,27 @@ void ViewSettings::load()
     dragDistance = std::clamp(q.value("view/dragDistance", d.dragDistance)
                                   .toInt(),
                               1, 40);
+    // @impl 0f87-6b1a-783f-f0ed
+    unit = q.value("drawing/unit", d.unit).toString();
+    if (!metricUnits().contains(unit) && !imperialUnits().contains(unit))
+        unit = d.unit;
+}
+
+const QStringList &metricUnits()
+{
+    static const QStringList units = {"mm", "cm", "m", "km"};
+    return units;
+}
+
+const QStringList &imperialUnits()
+{
+    static const QStringList units = {"in", "ft", "yd"};
+    return units;
+}
+
+bool isImperial(const QString &unit)
+{
+    return imperialUnits().contains(unit);
 }
 
 void ViewSettings::save() const
@@ -50,6 +73,7 @@ void ViewSettings::save() const
     q.setValue("view/grid", grid);
     q.setValue("view/gridSpacing", gridSpacing);
     q.setValue("view/dragDistance", dragDistance);
+    q.setValue("drawing/unit", unit);
 }
 
 // @impl 0f87-6b1a-4b77-d8f3
@@ -138,6 +162,29 @@ bool editSettings(QWidget *parent)
     drag->setToolTip(QObject::tr("A press moved further than this is a "
                                  "drag, not a click"));
     form->addRow(QObject::tr("Drag sensitivity"), drag);
+    // @impl 0f87-6b1a-783f-f0ed
+    // New drawings: the unit system, then a unit of it. Changing the
+    // system takes its usual unit, mm or in.
+    auto *system = new QComboBox;
+    system->setObjectName("unitSystem");
+    system->addItems({QObject::tr("Metric (SI)"), QObject::tr("Imperial")});
+    auto *unit = new QComboBox;
+    unit->setObjectName("unit");
+    unit->setToolTip(QObject::tr("The length unit of new drawings; the "
+                                 "status bar changes the open one's"));
+    auto showUnit = [system, unit](const QString &u) {
+        const bool imperial = isImperial(u);
+        QSignalBlocker block(system);
+        system->setCurrentIndex(imperial ? 1 : 0);
+        unit->clear();
+        unit->addItems(imperial ? imperialUnits() : metricUnits());
+        unit->setCurrentText(u);
+    };
+    showUnit(s.unit);
+    QObject::connect(system, &QComboBox::currentIndexChanged, &dialog,
+                     [showUnit](int i) { showUnit(i == 1 ? "in" : "mm"); });
+    form->addRow(QObject::tr("Unit system of new drawings"), system);
+    form->addRow(QObject::tr("Length unit of new drawings"), unit);
     auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok |
                                          QDialogButtonBox::Cancel |
                                          QDialogButtonBox::RestoreDefaults);
@@ -153,6 +200,7 @@ bool editSettings(QWidget *parent)
                          grid->setChecked(d.grid);
                          spacing->setValue(d.gridSpacing);
                          drag->setValue(d.dragDistance);
+                         showUnit(d.unit);
                          for (auto &show : shows)
                              show();
                      });
@@ -164,6 +212,7 @@ bool editSettings(QWidget *parent)
     s.grid = grid->isChecked();
     s.gridSpacing = spacing->value();
     s.dragDistance = drag->value();
+    s.unit = unit->currentText();
     ViewSettings::current() = s;
     s.save();
     return true;

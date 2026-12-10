@@ -1,10 +1,12 @@
 /// @file Settings.h
 /// The user's settings of the view: colors, grid, how far a press
-/// moves before it is a drag. Kept between sessions (QSettings).
+/// moves before it is a drag, and the unit of new drawings. Kept
+/// between sessions (QSettings).
 #pragma once
 
 #include <QColor>
 #include <QString>
+#include <QStringList>
 
 #include <vector>
 
@@ -19,6 +21,9 @@ struct ViewSettings {
     int gridSpacing = 6;
     /// A press moved further than this, in pixels, is a drag.
     int dragDistance = 4;
+    /// The length unit of new drawings; its system (metric or imperial)
+    /// follows from it.
+    QString unit = "mm";
 
     ViewSettings();
     /// The settings in use.
@@ -27,6 +32,11 @@ struct ViewSettings {
     void load();
     void save() const;
 };
+
+/// The length units offered, by system: metric (SI) and imperial.
+const QStringList &metricUnits();
+const QStringList &imperialUnits();
+bool isImperial(const QString &unit);
 
 /// The scales offered for a length unit, as drafting practice has
 /// them: "1:1", "1:50", "1/4\" = 1'" ..., largest first; each with its
