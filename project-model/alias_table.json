@@ -1223,6 +1223,12 @@
     "status": "proposed",
     "type": "req"
   },
+  "frame-shared": {
+    "active": true,
+    "id": "0f87-6b19-f2ab-9597",
+    "status": "proposed",
+    "type": "req"
+  },
   "freebsd-platform-gap": {
     "active": false,
     "id": "0687-6b16-c7e2-39b8",
@@ -2150,6 +2156,12 @@
   "layer-current-highlight": {
     "active": true,
     "id": "0f87-6b19-f164-41dc",
+    "status": "proposed",
+    "type": "req"
+  },
+  "layer-delete-items": {
+    "active": true,
+    "id": "0f87-6b19-f2ab-e65d",
     "status": "proposed",
     "type": "req"
   },
@@ -3359,6 +3371,12 @@
     "status": "proposed",
     "type": "req"
   },
+  "tab-delete-contents": {
+    "active": true,
+    "id": "0f87-6b19-f2ab-6eeb",
+    "status": "proposed",
+    "type": "req"
+  },
   "tab-delete-menu": {
     "active": true,
     "id": "0f87-6b19-f1b0-a075",
@@ -3407,6 +3425,12 @@
     "status": "proposed",
     "type": "req"
   },
+  "tab-reorder-drag": {
+    "active": true,
+    "id": "0f87-6b19-f2ab-ca15",
+    "status": "proposed",
+    "type": "req"
+  },
   "tabs-layers-answers": {
     "active": true,
     "id": "0f87-6b19-f158-8323",
@@ -3422,6 +3446,12 @@
   "tabs-layers-answers-3": {
     "active": true,
     "id": "0f87-6b19-f228-1182",
+    "status": "recorded",
+    "type": "dec"
+  },
+  "tabs-layers-answers-4": {
+    "active": true,
+    "id": "0f87-6b19-f2ab-b64a",
     "status": "recorded",
     "type": "dec"
   },
@@ -3450,8 +3480,14 @@
     "type": "obs"
   },
   "tabs-layers-open-5": {
-    "active": true,
+    "active": false,
     "id": "0f87-6b19-f272-3149",
+    "status": "superseded",
+    "type": "obs"
+  },
+  "tabs-layers-open-6": {
+    "active": true,
+    "id": "0f87-6b19-f2b1-ac81",
     "status": "recorded",
     "type": "obs"
   },
