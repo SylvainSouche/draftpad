@@ -806,7 +806,7 @@ void Viewer::drawGrid(QPainter &p)
         if (px < least)
             continue;
         int alpha =
-            int(std::clamp((px - least) / 60.0, 0.0, 1.0) * 50) + 12;
+            int(std::clamp((px - least) / 60.0, 0.0, 1.0) * 34) + 8;
         p.setPen(QPen(QColor(0, 0, 0, alpha), 0));
         if ((w1.x() - w0.x()) / step > 2000)
             continue;

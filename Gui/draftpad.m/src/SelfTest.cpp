@@ -3,6 +3,7 @@
 #include "Settings.h"
 
 #include "Core.h"
+#include "Icons.h"
 #include "MainWindow.h"
 #include "Plane.h"
 
@@ -18,6 +19,7 @@
 #include <QLabel>
 #include <QMenu>
 #include <QMouseEvent>
+#include <QPainter>
 #include <QTableWidget>
 #include <QTemporaryDir>
 #include <QToolBar>
@@ -744,7 +746,7 @@ int runSelfTest(MainWindow &window, Core &core)
     // --- arcs, polylines and the geometric operations ---
     // @impl 0f87-6b19-fc44-7cc4
     core.run("document.new");
-    v.setView({{0, 0}, 10}, false);
+    v.setView({{35, -15}, 5}, false);
     auto spot = [&](double x, double y) { return v.toScreen({x, y}); };
     // An arc: center, start, end, counterclockwise.
     window.toolAction(Viewer::Tool::Arc)->trigger();
@@ -809,7 +811,7 @@ int runSelfTest(MainWindow &window, Core &core)
                                 {"refs", {{15, -46}, {15, -38}}}});
     window.toolAction(Viewer::Tool::Relimit)->trigger();
     click(&v, spot(3, -40));
-    click(&v, spot(15, -45));
+    click(&v, spot(15, -43));
     click(&v, spot(5, -40));
     const Shape *kept = shapeNamed("R.1");
     check("relimit", kept && !shapeNamed("R.2") &&
@@ -986,6 +988,33 @@ int takeScreenshots(MainWindow &window, Core &core, const QString &dir,
         return ok;
     };
     bool ok = true;
+
+    // Every icon, at the toolbar's size and enlarged.
+    {
+        QStringList names = iconNames();
+        const int cell = 96, columns = 8;
+        int rows = int((names.size() + columns - 1) / columns);
+        QImage sheet(columns * cell, rows * cell, QImage::Format_ARGB32);
+        sheet.fill(Qt::white);
+        QPainter p(&sheet);
+        QFont f = p.font();
+        f.setPixelSize(10);
+        p.setFont(f);
+        for (int i = 0; i < names.size(); ++i) {
+            QPoint o((i % columns) * cell, (i / columns) * cell);
+            QIcon icon = dpIcon(names[i], IconStyle::Geometry);
+            p.drawPixmap(o + QPoint(8, 8), icon.pixmap(24));
+            p.drawPixmap(o + QPoint(40, 8), icon.pixmap(48));
+            p.setPen(Qt::darkGray);
+            p.drawText(QRect(o.x(), o.y() + 70, cell, 20), Qt::AlignCenter,
+                       names[i]);
+        }
+        p.end();
+        QString path = QDir(dir).filePath("icons.png");
+        bool saved = sheet.save(path);
+        std::printf("%s %s\n", saved ? "saved" : "FAILED", qPrintable(path));
+        ok = saved && ok;
+    }
 
     // The window, with the mouse over the hole.
     mouse(&v, QEvent::MouseMove, at(38, 20), Qt::NoButton, Qt::NoButton);

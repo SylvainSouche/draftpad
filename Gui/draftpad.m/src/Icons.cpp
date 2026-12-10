@@ -8,7 +8,11 @@
 #include <QPainterPath>
 #include <QPixmap>
 
+#include <cctype>
 #include <cmath>
+#include <cstdlib>
+#include <cstring>
+#include <numbers>
 #include <functional>
 #include <map>
 
@@ -70,15 +74,6 @@ void angleShape(QPainter &p)
 const std::map<QString, Draw> &drawings()
 {
     static const std::map<QString, Draw> d = {
-        {"select",
-         [](QPainter &p, const QColor &c) {
-             // The selection arrow.
-             QPolygonF arrow({QPointF(6, 3), QPointF(6, 19), QPointF(10, 15),
-                              QPointF(13, 21), QPointF(15.5, 20),
-                              QPointF(12.5, 14), QPointF(18, 14)});
-             p.setBrush(c);
-             p.drawPolygon(arrow);
-         }},
         {"origin",
          [](QPainter &p, const QColor &) {
              p.drawLine(QPointF(6, 18), QPointF(20, 18));
@@ -246,78 +241,62 @@ const std::map<QString, Draw> &drawings()
              p.setPen(QPen(faint, 1.4, Qt::DotLine));
              p.drawLine(QPointF(13, 14), QPointF(21, 14));
          }},
-        {"symmetry",
-         [](QPainter &p, const QColor &c) {
-             QPen pen = p.pen();
-             p.setPen(QPen(c, 1, Qt::DashLine));
-             p.drawLine(QPointF(12, 2), QPointF(12, 22));
-             p.setPen(pen);
-             p.drawPolygon(QPolygonF({QPointF(9, 6), QPointF(9, 18),
-                                      QPointF(3, 18)}));
-             p.drawPolygon(QPolygonF({QPointF(15, 6), QPointF(15, 18),
-                                      QPointF(21, 18)}));
-         }},
-        {"duplicate",
-         [](QPainter &p, const QColor &) {
-             p.drawRect(QRectF(3, 3, 12, 12));
-             p.drawRect(QRectF(9, 9, 12, 12));
-         }},
-        // The tabs and layers.
-        {"add",
-         [](QPainter &p, const QColor &) {
-             p.drawLine(QPointF(12, 5), QPointF(12, 19));
-             p.drawLine(QPointF(5, 12), QPointF(19, 12));
-         }},
-        {"trash",
-         [](QPainter &p, const QColor &) {
-             p.drawLine(QPointF(4, 7), QPointF(20, 7));
-             p.drawLine(QPointF(10, 11), QPointF(10, 17));
-             p.drawLine(QPointF(14, 11), QPointF(14, 17));
-             p.drawPolyline(QPolygonF({QPointF(5, 7), QPointF(6, 19),
-                                       QPointF(7, 20), QPointF(17, 20),
-                                       QPointF(18, 19), QPointF(19, 7)}));
-             p.drawPolyline(QPolygonF({QPointF(9, 7), QPointF(9, 4),
-                                       QPointF(15, 4), QPointF(15, 7)}));
-         }},
-        {"eye",
-         [](QPainter &p, const QColor &) {
-             QPainterPath eye;
-             eye.moveTo(3, 12);
-             eye.quadTo(12, 3, 21, 12);
-             eye.quadTo(12, 21, 3, 12);
-             p.drawPath(eye);
-             p.drawEllipse(QPointF(12, 12), 2.5, 2.5);
-         }},
-        {"eyeOff",
-         [](QPainter &p, const QColor &c) {
-             QColor faint = c;
-             faint.setAlpha(110);
-             p.setPen(QPen(faint, 1.6, Qt::SolidLine, Qt::RoundCap));
-             QPainterPath eye;
-             eye.moveTo(3, 12);
-             eye.quadTo(12, 3, 21, 12);
-             eye.quadTo(12, 21, 3, 12);
-             p.drawPath(eye);
-             p.drawLine(QPointF(4, 4), QPointF(20, 20));
-         }},
-        {"tab",
-         [](QPainter &p, const QColor &) {
-             p.drawPolyline(QPolygonF({QPointF(3, 19), QPointF(3, 5),
-                                       QPointF(10, 5), QPointF(12, 8),
-                                       QPointF(21, 8), QPointF(21, 19),
-                                       QPointF(3, 19)}));
-         }},
-        {"layer",
-         [](QPainter &p, const QColor &) {
-             p.drawPolygon(QPolygonF({QPointF(12, 4), QPointF(20, 8),
-                                      QPointF(12, 12), QPointF(4, 8)}));
-             p.drawPolyline(QPolygonF({QPointF(4, 12), QPointF(12, 16),
-                                       QPointF(20, 12)}));
-             p.drawPolyline(QPolygonF({QPointF(4, 16), QPointF(12, 20),
-                                       QPointF(20, 16)}));
-         }},
     };
     return d;
+}
+
+/// An SVG arc from a to b as cubic Bézier curves (SVG 1.1, F.6.5).
+void arcTo(QPainterPath &path, QPointF a, QPointF b, double rx, double ry,
+           double phi, bool large, bool sweep)
+{
+    if (rx == 0 || ry == 0 || a == b) {
+        path.lineTo(b);
+        return;
+    }
+    double cp = std::cos(phi), sp = std::sin(phi);
+    double dx = (a.x() - b.x()) / 2, dy = (a.y() - b.y()) / 2;
+    double x1 = cp * dx + sp * dy, y1 = -sp * dx + cp * dy;
+    double scale = x1 * x1 / (rx * rx) + y1 * y1 / (ry * ry);
+    if (scale > 1) {
+        rx *= std::sqrt(scale);
+        ry *= std::sqrt(scale);
+    }
+    double num = rx * rx * ry * ry - rx * rx * y1 * y1 - ry * ry * x1 * x1;
+    double den = rx * rx * y1 * y1 + ry * ry * x1 * x1;
+    double k = std::sqrt(std::max(0.0, num / den));
+    if (large == sweep)
+        k = -k;
+    double cx1 = k * rx * y1 / ry, cy1 = -k * ry * x1 / rx;
+    double cx = cp * cx1 - sp * cy1 + (a.x() + b.x()) / 2;
+    double cy = sp * cx1 + cp * cy1 + (a.y() + b.y()) / 2;
+    auto angle = [](double ux, double uy, double vx, double vy) {
+        return std::atan2(ux * vy - uy * vx, ux * vx + uy * vy);
+    };
+    double t1 = angle(1, 0, (x1 - cx1) / rx, (y1 - cy1) / ry);
+    double dt = angle((x1 - cx1) / rx, (y1 - cy1) / ry, (-x1 - cx1) / rx,
+                      (-y1 - cy1) / ry);
+    if (!sweep && dt > 0)
+        dt -= 2 * std::numbers::pi;
+    else if (sweep && dt < 0)
+        dt += 2 * std::numbers::pi;
+    // At most a quarter turn per curve.
+    int n = int(std::ceil(std::abs(dt) / (std::numbers::pi / 2) - 1e-9));
+    double step = dt / std::max(n, 1);
+    double alpha = 4.0 / 3 * std::tan(step / 4);
+    auto on = [&](double t) {
+        return QPointF(cx + rx * std::cos(t) * cp - ry * std::sin(t) * sp,
+                       cy + rx * std::cos(t) * sp + ry * std::sin(t) * cp);
+    };
+    auto tangent = [&](double t) {
+        return QPointF(-rx * std::sin(t) * cp - ry * std::cos(t) * sp,
+                       -rx * std::sin(t) * sp + ry * std::cos(t) * cp);
+    };
+    for (int i = 0; i < n; ++i) {
+        double ta = t1 + i * step, tb = ta + step;
+        QPointF p0 = on(ta), p3 = on(tb);
+        path.cubicTo(p0 + alpha * tangent(ta), p3 - alpha * tangent(tb),
+                     i == n - 1 ? b : p3);
+    }
 }
 
 QPixmap render(const QString &key, const QColor &color, int size)
@@ -329,10 +308,14 @@ QPixmap render(const QString &key, const QColor &color, int size)
     QPainter p(&pm);
     p.setRenderHint(QPainter::Antialiasing);
     p.scale(size / 24.0, size / 24.0);
-    p.setPen(QPen(color, 1.6, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+    p.setPen(QPen(color, 1.75, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
     p.setBrush(Qt::NoBrush);
+    auto tabler = tablerIcons().find(key);
     auto it = drawings().find(key);
-    if (it != drawings().end())
+    if (tabler != tablerIcons().end())
+        for (const char *d : tabler->second)
+            p.drawPath(svgPath(d));
+    else if (it != drawings().end())
         it->second(p, color);
     else
         letter(p, QRectF(2, 2, 20, 20), key.left(2));
@@ -342,6 +325,114 @@ QPixmap render(const QString &key, const QColor &color, int size)
 } // namespace
 
 // @impl 0f87-6b19-dcd4-a891
+QPainterPath svgPath(const char *d)
+{
+    QPainterPath path;
+    const char *s = d;
+    auto skip = [&] {
+        while (*s == ' ' || *s == ',' || *s == '\n' || *s == '\t')
+            ++s;
+    };
+    auto number = [&]() -> double {
+        skip();
+        char *end = nullptr;
+        double v = std::strtod(s, &end);
+        s = end;
+        return v;
+    };
+    // An arc flag: one digit, which may touch the next number.
+    auto flag = [&]() -> bool {
+        skip();
+        return *s++ == '1';
+    };
+    QPointF at, start, control;
+    char last = 0;
+    while (*s) {
+        skip();
+        if (!*s)
+            break;
+        char c = *s;
+        if (std::isalpha(static_cast<unsigned char>(c)))
+            ++s;
+        else
+            c = last == 'M' ? 'L' : last == 'm' ? 'l' : last;
+        bool rel = std::islower(static_cast<unsigned char>(c));
+        QPointF base = rel ? at : QPointF();
+        auto point = [&] {
+            double x = number();
+            double y = number();
+            return base + QPointF(x, y);
+        };
+        switch (std::toupper(static_cast<unsigned char>(c))) {
+        case 'M':
+            at = start = point();
+            path.moveTo(at);
+            break;
+        case 'L':
+            at = point();
+            path.lineTo(at);
+            break;
+        case 'H':
+            at.setX(number() + (rel ? at.x() : 0));
+            path.lineTo(at);
+            break;
+        case 'V':
+            at.setY(number() + (rel ? at.y() : 0));
+            path.lineTo(at);
+            break;
+        case 'C': {
+            QPointF c1 = point(), c2 = point(), to = point();
+            path.cubicTo(c1, c2, to);
+            control = c2;
+            at = to;
+            break;
+        }
+        case 'S': {
+            bool smooth = std::strchr("CcSs", last) != nullptr;
+            QPointF c1 = smooth ? 2 * at - control : at;
+            QPointF c2 = point(), to = point();
+            path.cubicTo(c1, c2, to);
+            control = c2;
+            at = to;
+            break;
+        }
+        case 'Q': {
+            QPointF c1 = point(), to = point();
+            path.quadTo(c1, to);
+            control = c1;
+            at = to;
+            break;
+        }
+        case 'T': {
+            bool smooth = std::strchr("QqTt", last) != nullptr;
+            QPointF c1 = smooth ? 2 * at - control : at;
+            QPointF to = point();
+            path.quadTo(c1, to);
+            control = c1;
+            at = to;
+            break;
+        }
+        case 'A': {
+            double rx = std::abs(number()), ry = std::abs(number());
+            double phi = number() * std::numbers::pi / 180;
+            bool large = flag(), sweep = flag();
+            QPointF to = point();
+            arcTo(path, at, to, rx, ry, phi, large, sweep);
+            at = to;
+            break;
+        }
+        case 'Z':
+            path.closeSubpath();
+            at = start;
+            break;
+        default:
+            return path; // not path data
+        }
+        last = c;
+    }
+    return path;
+}
+
 QIcon dpIcon(const QString &k, IconStyle style)
 {
     // The annotation tools draw as the type they make.
@@ -358,6 +449,18 @@ QIcon dpIcon(const QString &k, IconStyle style)
     for (int size : {16, 24, 32})
         icon.addPixmap(render(key, color, size));
     return icon;
+}
+
+QStringList iconNames()
+{
+    QStringList names;
+    for (const auto &[k, d] : drawings())
+        names << k;
+    for (const auto &[k, d] : tablerIcons())
+        if (!names.contains(k))
+            names << k;
+    names.sort();
+    return names;
 }
 
 IconStyle iconStyleOf(const QString &role)

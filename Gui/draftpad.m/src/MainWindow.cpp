@@ -65,8 +65,10 @@ MainWindow::MainWindow(Core &core, QWidget *parent)
     leftTabs_ = new QTabWidget;
     leftTabs_->setObjectName("leftTabs");
     leftTabs_->setDocumentMode(true);
-    leftTabs_->addTab(tree_, tr("Features"));
-    leftTabs_->addTab(buildLayers(), tr("Layers"));
+    leftTabs_->addTab(tree_, dpIcon("tree", IconStyle::Geometry),
+                      tr("Features"));
+    leftTabs_->addTab(buildLayers(), dpIcon("layers", IconStyle::Geometry),
+                      tr("Layers"));
     params_ = new QTableWidget(0, 2);
     params_->setHorizontalHeaderLabels({tr("Parameter"), tr("Value")});
     params_->horizontalHeader()->setStretchLastSection(true);
@@ -210,6 +212,7 @@ MainWindow::MainWindow(Core &core, QWidget *parent)
     });
     connect(params_, &QTableWidget::itemChanged, this,
             &MainWindow::paramEdited);
+    setIconSize(QSize(22, 22));
     resize(1200, 800);
     refresh();
 }
@@ -218,19 +221,34 @@ void MainWindow::buildMenus()
 {
     // @impl 0f87-6b19-a995-59a9
     QMenu *file = menuBar()->addMenu(tr("&File"));
-    file->addAction(tr("&New"), QKeySequence::New, this, [this] {
+    // @impl 0f87-6b1a-4e71-9b27
+    // The standard toolbar: file, history, clipboard.
+    QToolBar *standard = addToolBar(tr("Standard"));
+    standard->setObjectName("standard");
+    auto withIcon = [](QAction *a, const char *icon, const QString &tip) {
+        a->setIcon(dpIcon(icon, IconStyle::Geometry));
+        a->setToolTip(tip);
+        return a;
+    };
+    QAction *newFile = file->addAction(tr("&New"), QKeySequence::New);
+    connect(newFile, &QAction::triggered, this, [this] {
         if (letGo())
             core_.run("document.new");
     });
-    file->addAction(tr("&Open..."), QKeySequence::Open, this, [this] {
+    QAction *open = file->addAction(tr("&Open..."), QKeySequence::Open);
+    connect(open, &QAction::triggered, this, [this] {
         QString path = QFileDialog::getOpenFileName(
             this, tr("Open a drawing"), QString(),
             tr("Drawings (*.json);;All files (*)"));
         if (!path.isEmpty())
             openFile(path);
     });
-    file->addAction(tr("&Save"), QKeySequence::Save, this,
-                    [this] { saveFile(); });
+    QAction *save = file->addAction(tr("&Save"), QKeySequence::Save, this,
+                                    [this] { saveFile(); });
+    standard->addAction(withIcon(newFile, "new", tr("New drawing")));
+    standard->addAction(withIcon(open, "open", tr("Open a drawing")));
+    standard->addAction(withIcon(save, "save", tr("Save the drawing")));
+    standard->addSeparator();
     file->addAction(tr("Save &As..."), QKeySequence::SaveAs, this, [this] {
         QString path = QFileDialog::getSaveFileName(
             this, tr("Save the drawing as"), core_.path(),
@@ -311,14 +329,23 @@ void MainWindow::buildMenus()
     copy_->setObjectName("copy");
     paste_->setObjectName("paste");
     delete_->setObjectName("delete");
+    standard->addAction(withIcon(undo_, "undo", tr("Undo")));
+    standard->addAction(withIcon(redo_, "redo", tr("Redo")));
+    standard->addSeparator();
+    standard->addAction(withIcon(cut_, "cutClip", tr("Cut")));
+    standard->addAction(withIcon(copy_, "copy", tr("Copy")));
+    standard->addAction(withIcon(paste_, "paste", tr("Paste")));
+    delete_->setIcon(dpIcon("trash", IconStyle::Geometry));
 
     QMenu *view = menuBar()->addMenu(tr("&View"));
     view->addAction(tr("&Reframe"), QKeySequence(Qt::Key_F), viewer_,
-                    [this] { viewer_->reframe(); });
+                    [this] { viewer_->reframe(); })
+        ->setIcon(dpIcon("reframe", IconStyle::Geometry));
     zoomSel_ = view->addAction(tr("&Zoom on Selection"),
                                QKeySequence(Qt::SHIFT | Qt::Key_F), viewer_,
                                [this] { viewer_->zoomOnSelection(); });
     zoomSel_->setEnabled(false);
+    zoomSel_->setIcon(dpIcon("zoomSelection", IconStyle::Geometry));
     view->addSeparator();
     undoView_ = view->addAction(tr("Undo &View Change"),
                                 QKeySequence(Qt::ALT | Qt::Key_Left),
@@ -342,24 +369,12 @@ void MainWindow::buildMenus()
         if (ok)
             core_.run("document.setUnit", {{"unit", u.toStdString()}});
     });
-    view->addAction(tr("Se&ttings..."), this, [this] {
+    QAction *settings = view->addAction(tr("Se&ttings..."), this, [this] {
         if (editSettings(this))
             viewer_->update();
-    })->setObjectName("settings");
-
-    QMenu *help = menuBar()->addMenu(tr("&Help"));
-    help->addAction(tr("&About draftpad"), this, [this] {
-        QString socket = core_.socketPath();
-        QMessageBox::about(
-            this, tr("About draftpad"),
-            tr("<b>draftpad</b>, a 2D parametric drafting program.") +
-                "<p>" +
-                (socket.isEmpty()
-                     ? tr("Scripts cannot reach this drawing: no socket.")
-                     : tr("Scripts and agents reach this drawing on "
-                          "<tt>%1</tt>.")
-                           .arg(socket.toHtmlEscaped())));
     });
+    settings->setObjectName("settings");
+    settings->setIcon(dpIcon("settings", IconStyle::Geometry));
 
     // @impl 0f87-6b19-e55e-79df
     // The Select command, in a toolbar of its own and the Edit menu:
@@ -494,6 +509,21 @@ void MainWindow::buildMenus()
         }
         menu->setEnabled(!menu->isEmpty());
     }
+
+    QMenu *help = menuBar()->addMenu(tr("&Help"));
+    help->addAction(dpIcon("help", IconStyle::Geometry),
+                    tr("&About draftpad"), this, [this] {
+        QString socket = core_.socketPath();
+        QMessageBox::about(
+            this, tr("About draftpad"),
+            tr("<b>draftpad</b>, a 2D parametric drafting program.") +
+                "<p>" +
+                (socket.isEmpty()
+                     ? tr("Scripts cannot reach this drawing: no socket.")
+                     : tr("Scripts and agents reach this drawing on "
+                          "<tt>%1</tt>.")
+                           .arg(socket.toHtmlEscaped())));
+    });
 }
 
 bool MainWindow::eventFilter(QObject *watched, QEvent *event)

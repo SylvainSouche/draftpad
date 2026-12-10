@@ -10,6 +10,7 @@
 #include "MainWindow.h"
 #include "SelfTest.h"
 #include "Settings.h"
+#include "Theme.h"
 
 #include <QApplication>
 #include <QDir>
@@ -23,6 +24,7 @@ int main(int argc, char **argv)
     QApplication app(argc, argv);
     QApplication::setApplicationName("draftpad");
     QApplication::setOrganizationName("draftpad");
+    applyTheme(app);
     QStringList args = QApplication::arguments().mid(1);
     bool selfTest = args.removeAll("--selftest") > 0;
     bool socket = args.removeAll("--no-socket") == 0;

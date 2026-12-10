@@ -80,6 +80,9 @@ QWidget *MainWindow::buildSheets()
     sheets_->setShape(QTabBar::RoundedSouth);
     sheets_->setMovable(true);
     sheets_->setExpanding(false);
+    sheets_->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
+    sheets_->setUsesScrollButtons(false);
+    sheets_->setDrawBase(false);
     sheets_->setDocumentMode(true);
     sheets_->setContextMenuPolicy(Qt::CustomContextMenu);
     auto *add = new QToolButton;
@@ -165,6 +168,7 @@ void MainWindow::refreshSheets()
             sheets_->setCurrentIndex(i);
         ++i;
     }
+    sheets_->updateGeometry();
     syncing_ = false;
 }
 
