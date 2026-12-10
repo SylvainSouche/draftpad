@@ -20,11 +20,13 @@
 #include <cstring>
 #include <thread>
 
+#ifndef _WIN32 // the local socket: POSIX only for now
 #include <poll.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
 #include <sys/un.h>
 #include <unistd.h>
+#endif
 #include <fstream>
 #include <set>
 
@@ -270,6 +272,8 @@ ATF_TEST_CASE_BODY(solver_moves_and_reports)
                                                      {{"value", 9}}}});
     ATF_REQUIRE(!s.lastSolve().converged);
     ATF_REQUIRE_EQ(s.lastSolve().overConstraints.size(), 2u);
+    // Looked up again: a command may replace the feature it was.
+    p = s.document().findByName("Pt1");
     ATF_REQUIRE(std::abs(p->params[0] - 7) < 1e-9);
 }
 
@@ -493,6 +497,7 @@ ATF_TEST_CASE_BODY(rpc_clients)
     ATF_REQUIRE(ok.contains("result"));
 }
 
+#ifndef _WIN32
 namespace {
 
 /// A test client of a local socket.
@@ -623,6 +628,7 @@ ATF_TEST_CASE_BODY(local_socket_clients)
                    "bad-socket-dir");
     rmdir(wide);
 }
+#endif // _WIN32
 
 ATF_TEST_CASE_WITHOUT_HEAD(lua_scripts);
 ATF_TEST_CASE_BODY(lua_scripts)
@@ -906,7 +912,9 @@ ATF_INIT_TEST_CASES(tcs)
     ATF_ADD_TEST_CASE(tcs, tabs_saved);
     ATF_ADD_TEST_CASE(tcs, leases_and_branches);
     ATF_ADD_TEST_CASE(tcs, rpc_clients);
+#ifndef _WIN32
     ATF_ADD_TEST_CASE(tcs, local_socket_clients);
+#endif
     ATF_ADD_TEST_CASE(tcs, lua_scripts);
     ATF_ADD_TEST_CASE(tcs, lua_macros);
     ATF_ADD_TEST_CASE(tcs, input_quantization);

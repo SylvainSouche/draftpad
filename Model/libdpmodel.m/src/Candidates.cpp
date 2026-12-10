@@ -10,6 +10,7 @@
 #include <optional>
 #include <set>
 #include <vector>
+#include <numbers>
 
 namespace dp {
 
@@ -25,7 +26,7 @@ struct Curve {
     Circle circle;
 };
 
-double angleOf(Vec2 v) { return std::atan2(v.y, v.x) * 180 / M_PI; }
+double angleOf(Vec2 v) { return std::atan2(v.y, v.x) * 180 / std::numbers::pi; }
 
 /// Whether an angle lies within an arc's sweep.
 bool inSweep(const Circle &c, double a)
@@ -73,7 +74,7 @@ std::optional<Vec2> nearest(const Curve &k, Vec2 p)
         return q;
     // Off an arc's sweep: its nearer end.
     auto end = [&](double deg) {
-        double a = deg * M_PI / 180;
+        double a = deg * std::numbers::pi / 180;
         return k.circle.center +
                Vec2{std::cos(a), std::sin(a)} * k.circle.radius;
     };

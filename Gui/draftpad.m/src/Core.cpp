@@ -12,6 +12,7 @@
 #include <cmath>
 #include <functional>
 #include <map>
+#include <numbers>
 
 using json = nlohmann::json;
 
@@ -62,8 +63,8 @@ Shape shapeOf(const json &f)
             s.a = pointOf(v["center"]);
             QPointF p = pointOf(v["start"]) - s.a, q = pointOf(v["end"]) - s.a;
             s.radius = std::hypot(p.x(), p.y());
-            s.start = std::atan2(p.y(), p.x()) * 180 / M_PI;
-            double end = std::atan2(q.y(), q.x()) * 180 / M_PI;
+            s.start = std::atan2(p.y(), p.x()) * 180 / std::numbers::pi;
+            double end = std::atan2(q.y(), q.x()) * 180 / std::numbers::pi;
             s.sweep = std::fmod(end - s.start + 720, 360);
             if (s.sweep < 1e-9)
                 s.sweep = 360;

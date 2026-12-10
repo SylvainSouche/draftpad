@@ -278,7 +278,7 @@ void DeletionPanel::run(json params)
         error_->setText(tr("The deletion failed: %1").arg(failure));
         return;
     }
-    emit deleted(*r);
+    emit deleted();
     accept();
 }
 

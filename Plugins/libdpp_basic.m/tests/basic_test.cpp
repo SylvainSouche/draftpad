@@ -9,6 +9,7 @@
 
 #include <cmath>
 #include <set>
+#include <numbers>
 
 extern "C" const DpPluginInfo *dpPluginEntry(void);
 
@@ -1044,7 +1045,8 @@ ATF_TEST_CASE_BODY(input_candidates)
     ATF_REQUIRE_EQ(at(50, -10)["candidates"].size(), 1u);
     ATF_REQUIRE_EQ(at(50, 10.2)["candidates"][0]["kind"], "vertex");
     ATF_REQUIRE_EQ(at(50.1, 0)["candidates"][0]["kind"], "vertex");
-    json c = at(50 + 10 * std::cos(M_PI / 6), 10 * std::sin(M_PI / 6) + 0.2);
+    const double sixth = std::numbers::pi / 6;
+    json c = at(50 + 10 * std::cos(sixth), 10 * std::sin(sixth) + 0.2);
     ATF_REQUIRE_EQ(c["candidates"][0]["kind"], "on");
     // A named point anchored where the candidate says stays on the arc.
     json p = fx.create({{"type", "point"},

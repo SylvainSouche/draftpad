@@ -35,6 +35,8 @@
 #elif defined(__FreeBSD__)
 #include <sys/types.h>
 #include <sys/sysctl.h>
+#elif defined(_WIN32)
+#include <windows.h>
 #endif
 
 namespace {
@@ -55,6 +57,11 @@ fs::path executableDir(const char *argv0)
     size_t size = sizeof buf;
     if (sysctl(mib, 4, buf, &size, nullptr, 0) == 0)
         return fs::path(buf).parent_path();
+#elif defined(_WIN32)
+    wchar_t buf[4096];
+    DWORD n = ::GetModuleFileNameW(nullptr, buf, 4096);
+    if (n > 0 && n < 4096)
+        return fs::path(std::wstring(buf, n)).parent_path();
 #elif defined(__linux__)
     std::error_code ec;
     fs::path p = fs::read_symlink("/proc/self/exe", ec);
@@ -250,7 +257,9 @@ int main(int argc, char **argv)
         running = &server;
         std::signal(SIGINT, onSignal);
         std::signal(SIGTERM, onSignal);
+#ifdef SIGPIPE
         std::signal(SIGPIPE, SIG_IGN);
+#endif
         server.run();
         running = nullptr;
     } catch (const dp::Error &e) {

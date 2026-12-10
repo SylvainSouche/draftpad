@@ -14,6 +14,7 @@
 #include <algorithm>
 #include <cmath>
 #include <map>
+#include <numbers>
 
 using json = nlohmann::json;
 
@@ -589,9 +590,9 @@ void Viewer::drawNote(QPainter &p, const Shape &s,
         QPointF o = l0->first + da * ((w.x() * db.y() - w.y() * db.x()) / den);
         double r = leader ? plane::distance(*leader, o) : 40;
         // Screen y points down: the drawing's angles turn the other way.
-        double a0 = std::atan2(-da.y(), da.x()) * 180 / M_PI;
+        double a0 = std::atan2(-da.y(), da.x()) * 180 / std::numbers::pi;
         if (preview) {
-            double a1 = std::atan2(-db.y(), db.x()) * 180 / M_PI;
+            double a1 = std::atan2(-db.y(), db.x()) * 180 / std::numbers::pi;
             value = std::fmod(a1 - a0 + 360, 180.0);
         }
         QRectF box(o.x() - r, o.y() - r, 2 * r, 2 * r);
@@ -599,7 +600,7 @@ void Viewer::drawNote(QPainter &p, const Shape &s,
         path.arcMoveTo(box, a0);
         path.arcTo(box, a0, value);
         p.drawPath(path);
-        double mid = (a0 + value / 2) * M_PI / 180;
+        double mid = (a0 + value / 2) * std::numbers::pi / 180;
         label(o + QPointF(std::cos(mid), -std::sin(mid)) * (r + 12),
               numberText(value) + QString::fromUtf8("°"));
     } else if (type == "text") {

@@ -6,20 +6,83 @@
 #include <string>
 
 #include <fcntl.h>
-#include <sys/file.h>
 #include <sys/stat.h>
+
+#ifdef _WIN32
+// The C runtime's descriptors, and a lock taken through the file's
+// handle: what flock, pread and pwrite do elsewhere.
+#include <io.h>
+#include <windows.h>
+#else
+#include <sys/file.h>
 #include <unistd.h>
+#endif
 
 namespace dp {
 
 namespace {
 
-[[noreturn]] void ioError(const std::string &what, const std::string &path)
+#ifdef _WIN32
+using Stat = struct _stat64;
+using Offset = long long;
+int fstatOf(int fd, Stat *st) { return ::_fstat64(fd, st); }
+int statOf(const char *path, Stat *st) { return ::_stat64(path, st); }
+int openFile(const char *path, int flags, int mode = 0)
 {
-    throw Error("io-error", what + " " + path + ": " + std::strerror(errno));
+    return ::_open(path, flags | _O_BINARY | _O_NOINHERIT, mode);
 }
-
-long long mtimeOf(const struct stat &st)
+void closeFile(int fd) { ::_close(fd); }
+long long readAt(int fd, char *buf, std::size_t n, Offset at)
+{
+    if (::_lseeki64(fd, at, SEEK_SET) < 0)
+        return -1;
+    return ::_read(fd, buf, unsigned(n));
+}
+long long writeAt(int fd, const char *buf, std::size_t n, Offset at)
+{
+    if (::_lseeki64(fd, at, SEEK_SET) < 0)
+        return -1;
+    return ::_write(fd, buf, unsigned(n));
+}
+int truncateFile(int fd) { return ::_chsize_s(fd, 0) == 0 ? 0 : -1; }
+int syncFile(int fd) { return ::_commit(fd); }
+/// An exclusive lock on one byte far past the end, so that it keeps
+/// other instances from writing without keeping anyone from reading.
+bool tryLock(int fd)
+{
+    HANDLE h = reinterpret_cast<HANDLE>(::_get_osfhandle(fd));
+    OVERLAPPED o{};
+    o.Offset = 0xfffffff0u;
+    o.OffsetHigh = 0x7fffffffu;
+    if (::LockFileEx(h, LOCKFILE_EXCLUSIVE_LOCK | LOCKFILE_FAIL_IMMEDIATELY,
+                     0, 1, 0, &o))
+        return true;
+    errno = ::GetLastError() == ERROR_LOCK_VIOLATION ? EWOULDBLOCK : EIO;
+    return false;
+}
+long long mtimeOf(const Stat &st) { return st.st_mtime * 1000000000LL; }
+#else
+using Stat = struct stat;
+using Offset = off_t;
+int fstatOf(int fd, Stat *st) { return ::fstat(fd, st); }
+int statOf(const char *path, Stat *st) { return ::stat(path, st); }
+int openFile(const char *path, int flags, int mode = 0)
+{
+    return ::open(path, flags | O_CLOEXEC, mode);
+}
+void closeFile(int fd) { ::close(fd); }
+long long readAt(int fd, char *buf, std::size_t n, Offset at)
+{
+    return ::pread(fd, buf, n, at);
+}
+long long writeAt(int fd, const char *buf, std::size_t n, Offset at)
+{
+    return ::pwrite(fd, buf, n, at);
+}
+int truncateFile(int fd) { return ::ftruncate(fd, 0); }
+int syncFile(int fd) { return ::fsync(fd); }
+bool tryLock(int fd) { return ::flock(fd, LOCK_EX | LOCK_NB) == 0; }
+long long mtimeOf(const Stat &st)
 {
 #if defined(__APPLE__)
     return st.st_mtimespec.tv_sec * 1000000000LL +
@@ -28,15 +91,21 @@ long long mtimeOf(const struct stat &st)
     return st.st_mtim.tv_sec * 1000000000LL + st.st_mtim.tv_nsec;
 #endif
 }
+#endif
+
+[[noreturn]] void ioError(const std::string &what, const std::string &path)
+{
+    throw Error("io-error", what + " " + path + ": " + std::strerror(errno));
+}
 
 /// Takes the instance lock of an open file.
 // @impl 0f87-6b19-659a-10e1
 void lockOrThrow(int fd, const std::string &path)
 {
-    if (flock(fd, LOCK_EX | LOCK_NB) == 0)
+    if (tryLock(fd))
         return;
     int err = errno;
-    ::close(fd);
+    closeFile(fd);
     if (err == EWOULDBLOCK)
         // @impl 0f87-6b19-659a-10e1
         throw Error("file-in-use",
@@ -57,13 +126,13 @@ DrawingFile::DrawingFile(std::string path, int fd, bool readOnly)
 DrawingFile::~DrawingFile()
 {
     if (fd_ >= 0)
-        ::close(fd_); // also releases the lock
+        closeFile(fd_); // also releases the lock
 }
 
 std::unique_ptr<DrawingFile> DrawingFile::open(const std::string &path,
                                                bool readOnly)
 {
-    int fd = ::open(path.c_str(), readOnly ? O_RDONLY : O_RDWR);
+    int fd = openFile(path.c_str(), readOnly ? O_RDONLY : O_RDWR);
     if (fd < 0)
         ioError("cannot open", path);
     if (!readOnly)
@@ -75,7 +144,7 @@ std::unique_ptr<DrawingFile> DrawingFile::open(const std::string &path,
 
 std::unique_ptr<DrawingFile> DrawingFile::create(const std::string &path)
 {
-    int fd = ::open(path.c_str(), O_RDWR | O_CREAT, 0666);
+    int fd = openFile(path.c_str(), O_RDWR | O_CREAT, 0666);
     if (fd < 0)
         ioError("cannot create", path);
     lockOrThrow(fd, path);
@@ -86,8 +155,8 @@ std::unique_ptr<DrawingFile> DrawingFile::create(const std::string &path)
 
 void DrawingFile::remember()
 {
-    struct stat st;
-    if (::fstat(fd_, &st) != 0)
+    Stat st;
+    if (fstatOf(fd_, &st) != 0)
         ioError("cannot stat", path_);
     mtimeNs_ = mtimeOf(st);
     size_ = st.st_size;
@@ -96,8 +165,8 @@ void DrawingFile::remember()
 // @impl 0f87-6b19-659a-10e1
 bool DrawingFile::changedOnDisk() const
 {
-    struct stat st;
-    if (::stat(path_.c_str(), &st) != 0)
+    Stat st;
+    if (statOf(path_.c_str(), &st) != 0)
         return true; // removed or replaced
     return mtimeOf(st) != mtimeNs_ || st.st_size != size_;
 }
@@ -106,9 +175,9 @@ nlohmann::json DrawingFile::read()
 {
     std::string text;
     char buf[65536];
-    off_t at = 0;
+    Offset at = 0;
     for (;;) {
-        ssize_t n = ::pread(fd_, buf, sizeof buf, at);
+        long long n = readAt(fd_, buf, sizeof buf, at);
         if (n < 0)
             ioError("cannot read", path_);
         if (n == 0)
@@ -133,17 +202,17 @@ void DrawingFile::write(const nlohmann::json &content, bool force)
                     path_ + " changed on disk since it was opened",
                     {{"path", path_}});
     std::string text = content.dump(2) + "\n";
-    if (::ftruncate(fd_, 0) != 0)
+    if (truncateFile(fd_) != 0)
         ioError("cannot truncate", path_);
     std::size_t done = 0;
     while (done < text.size()) {
-        ssize_t n = ::pwrite(fd_, text.data() + done, text.size() - done,
-                             static_cast<off_t>(done));
+        long long n = writeAt(fd_, text.data() + done, text.size() - done,
+                              static_cast<Offset>(done));
         if (n < 0)
             ioError("cannot write", path_);
         done += static_cast<std::size_t>(n);
     }
-    if (::fsync(fd_) != 0)
+    if (syncFile(fd_) != 0)
         ioError("cannot sync", path_);
     remember();
 }

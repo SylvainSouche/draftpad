@@ -458,7 +458,8 @@ int runSelfTest(MainWindow &window, Core &core)
         for (QTreeWidgetItem *i : treeItems(tree))
             if (i->data(0, Qt::UserRole).toString() ==
                 QString::fromStdString(id))
-                return i->icon(0).pixmap(16).toImage();
+                // Large enough for solid strokes at any pixel ratio.
+                return i->icon(0).pixmap(48).toImage();
         return QImage();
     };
     auto hasColor = [](const QImage &img, int r, int g, int b) {
@@ -471,9 +472,10 @@ int runSelfTest(MainWindow &window, Core &core)
             }
         return false;
     };
+    check("group at 0 DOF", greenBefore && core.groupFull(hId) &&
+                                core.groupFull(distId));
     check("group at 0 DOF: orange",
-          greenBefore && core.groupFull(hId) && core.groupFull(distId) &&
-              hasColor(treeIcon(hId), 0xe0, 0x8a, 0x00));
+          hasColor(treeIcon(hId), 0xe0, 0x8a, 0x00));
     // One too many: over-constrained, reported; undo takes it back.
     window.toolAction("tool:vertical")->trigger();
     click(&v, v.toScreen((line->a + line->b) / 2) + QPointF(0, 2));

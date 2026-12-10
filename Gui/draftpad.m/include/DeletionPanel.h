@@ -49,8 +49,9 @@ public:
     void done(int result) override;
 
 signals:
-    /// The deletion was done; result is the core's.
-    void deleted(const nlohmann::json &result);
+    /// The deletion was done. (No json in a signal: with mingw, Qt's
+    /// meta-types meet json's implicit conversions and Windows' MSG.)
+    void deleted();
 
 private:
     /// A dependent: what it uses that is deleted, each with its new

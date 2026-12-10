@@ -2123,6 +2123,12 @@
     "status": "verified",
     "type": "impl"
   },
+  "impl-windows-port": {
+    "active": true,
+    "id": "0f87-6b1a-6395-9921",
+    "status": "verified",
+    "type": "impl"
+  },
   "import-export-formats": {
     "active": true,
     "id": "0f87-6b19-2e17-71a1",
@@ -4066,6 +4072,12 @@
     "id": "0687-6b16-cc4a-a045",
     "status": "proposed",
     "type": "req"
+  },
+  "windows-gaps": {
+    "active": true,
+    "id": "0f87-6b1a-6395-298a",
+    "status": "recorded",
+    "type": "obs"
   },
   "writer-branch": {
     "active": false,

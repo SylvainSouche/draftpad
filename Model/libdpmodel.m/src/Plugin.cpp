@@ -7,7 +7,11 @@
 #include <filesystem>
 #include <set>
 
+#ifdef _WIN32
+#include <windows.h>
+#else
 #include <dlfcn.h>
+#endif
 
 namespace dp {
 
@@ -54,6 +58,16 @@ PluginLoadResult PluginLoader::load(const std::string &path,
     PluginLoadResult r;
     r.path = path;
     // Never closed: the registry keeps objects whose code lives there.
+#ifdef _WIN32
+    HMODULE handle = ::LoadLibraryA(path.c_str());
+    if (!handle) {
+        r.error = "cannot load " + path + " (error " +
+                  std::to_string(::GetLastError()) + ")";
+        return r;
+    }
+    auto entry = reinterpret_cast<DpPluginEntryFn>(
+        reinterpret_cast<void *>(::GetProcAddress(handle, "dpPluginEntry")));
+#else
     void *handle = ::dlopen(path.c_str(), RTLD_NOW | RTLD_LOCAL);
     if (!handle) {
         r.error = ::dlerror();
@@ -61,6 +75,7 @@ PluginLoadResult PluginLoader::load(const std::string &path,
     }
     auto entry = reinterpret_cast<DpPluginEntryFn>(
         ::dlsym(handle, "dpPluginEntry"));
+#endif
     if (!entry) {
         r.error = "no dpPluginEntry: not a draftpad plugin";
         return r;
@@ -88,7 +103,10 @@ PluginLoader::loadDirectory(const std::string &dir, Registry &registry)
         bool library = name.ends_with(".dylib") ||
                        name.ends_with(".so") || name.ends_with(".dll") ||
                        name.find(".so.") != std::string::npos;
-        if (name.starts_with("libdpp_") && library)
+        // libdpp_x.so or .dylib; on Windows, dpp_x.dll.
+        bool plugin = name.starts_with("libdpp_") ||
+                      (name.starts_with("dpp_") && name.ends_with(".dll"));
+        if (plugin && library)
             files.push_back(e.path());
     }
     std::sort(files.begin(), files.end());
