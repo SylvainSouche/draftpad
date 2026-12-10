@@ -763,8 +763,123 @@ ATF_TEST_CASE_BODY(input_quantization)
     ATF_REQUIRE_EQ(s.version(), v);
 }
 
+ATF_TEST_CASE_WITHOUT_HEAD(tabs_and_layers);
+ATF_TEST_CASE_BODY(tabs_and_layers)
+{
+    auto reg = makeRegistry();
+    Session s(*reg);
+    auto tabs = [&] { return s.execute("tab.list", nullptr)["tabs"]; };
+    // A new drawing: one tab and one layer, both Default.
+    ATF_REQUIRE_EQ(tabs().size(), 1u);
+    ATF_REQUIRE_EQ(tabs()[0]["name"], "Default");
+    ATF_REQUIRE_EQ(tabs()[0]["layers"][0]["name"], "Default");
+    s.execute("feature.create",
+              {{"type", "pt"}, {"name", "A"}, {"params", {1, 2}}});
+    // A new tab is TabN, and active; a new layer LayerN, on top, current.
+    nlohmann::json t2 = s.execute("tab.create", nullptr);
+    ATF_REQUIRE_EQ(t2["name"], "Tab2");
+    ATF_REQUIRE(t2["active"].get<bool>());
+    nlohmann::json l2 = s.execute("layer.create", nullptr);
+    ATF_REQUIRE_EQ(l2["layers"][0]["name"], "Layer2");
+    ATF_REQUIRE(l2["layers"][0]["current"].get<bool>());
+    Id layer2 = idFromString(l2["layers"][0]["id"]);
+    // New features go on the current layer of the active tab, and may
+    // refer to another tab's.
+    s.execute("feature.create",
+              {{"type", "pt"}, {"name", "B"}, {"params", {3, 4}}});
+    s.execute("feature.create",
+              {{"type", "link"}, {"name", "L"}, {"refs", {"A", "B"}}});
+    ATF_REQUIRE_EQ(s.document().findByName("B")->layer, layer2);
+    ATF_REQUIRE(s.document().findByName("A")->layer != layer2);
+    // A feature changes layer within its tab only.
+    ATF_REQUIRE_EQ(errorCode([&] {
+                       s.execute("feature.set",
+                                 {{"id", "A"}, {"layer", "Layer2"}});
+                   }),
+                   "other-tab");
+    s.execute("feature.set", {{"id", "B"},
+                              {"layer", t2["layers"][0]["id"]}});
+    ATF_REQUIRE(s.document().findByName("B")->layer != layer2);
+    s.execute("edit.undo", nullptr);
+    ATF_REQUIRE_EQ(s.document().findByName("B")->layer, layer2);
+    // Names are unique among tabs, and among the layers of a tab.
+    ATF_REQUIRE_EQ(errorCode([&] {
+                       s.execute("tab.rename",
+                                 {{"tab", "Tab2"}, {"name", "Default"}});
+                   }),
+                   "duplicate-name");
+    s.execute("tab.rename", {{"tab", "Tab2"}, {"name", "Level 1"}});
+    s.execute("tab.move", {{"tab", "Level 1"}, {"index", 0}});
+    ATF_REQUIRE_EQ(tabs()[0]["name"], "Level 1");
+    // A hidden layer offers nothing to a click, but is still there.
+    s.execute("layer.setVisible", {{"layer", "Layer2"}, {"visible", false}});
+    nlohmann::json c = s.execute("input.candidates",
+                                 {{"at", {3, 4}}, {"tolerance", 0.1}});
+    ATF_REQUIRE_EQ(c["candidates"][0]["kind"], "free");
+    ATF_REQUIRE(s.document().findByName("B") != nullptr);
+    // The last layer of a tab, and the last tab, stay.
+    ATF_REQUIRE_EQ(errorCode([&] {
+                       s.execute("layer.delete", {{"layer", "Default"}});
+                       s.execute("layer.delete", {{"layer", "Layer2"}});
+                   }),
+                   "last-layer");
+    // Deleting a tab deletes what is on it; what refers to it from
+    // another tab is a dependent to resolve.
+    s.execute("tab.activate", {{"tab", "Default"}});
+    ATF_REQUIRE_EQ(errorCode([&] {
+                       s.execute("tab.delete", {{"tab", "Level 1"}});
+                   }),
+                   "none");
+    ATF_REQUIRE(s.document().findByName("B") == nullptr);
+    ATF_REQUIRE(s.document().findByName("L") == nullptr);
+    ATF_REQUIRE_EQ(errorCode([&] {
+                       s.execute("tab.delete", {{"tab", "Default"}});
+                   }),
+                   "last-tab");
+    s.execute("edit.undo", nullptr);
+    ATF_REQUIRE_EQ(tabs().size(), 2u);
+    ATF_REQUIRE(s.document().findByName("L") != nullptr);
+    s.execute("tab.activate", {{"tab", "Level 1"}});
+    ATF_REQUIRE_EQ(errorCode([&] {
+                       s.execute("tab.delete", {{"tab", "Default"}});
+                   }),
+                   "has-dependents");
+    s.execute("tab.delete", {{"tab", "Default"}, {"cascade", true}});
+    ATF_REQUIRE(s.document().findByName("L") == nullptr);
+    ATF_REQUIRE(s.document().findByName("B") != nullptr);
+}
+
+ATF_TEST_CASE_WITHOUT_HEAD(tabs_saved);
+ATF_TEST_CASE_BODY(tabs_saved)
+{
+    auto reg = makeRegistry();
+    Session s(*reg);
+    s.execute("tab.create", {{"name", "Roof"}});
+    s.execute("layer.create", {{"name", "Fluids"}});
+    s.execute("layer.setVisible", {{"layer", "Fluids"}, {"visible", false}});
+    s.execute("feature.create", {{"type", "pt"}, {"params", {1, 2}}});
+    nlohmann::json j = documentToJson(s.document());
+    Document copy(*reg);
+    documentFromJson(copy, j);
+    ATF_REQUIRE(copy.tabs() == s.document().tabs());
+    ATF_REQUIRE_EQ(copy.activeTab(), s.document().activeTab());
+    ATF_REQUIRE_EQ(copy.currentLayer(), s.document().currentLayer());
+    ATF_REQUIRE_EQ(copy.features().begin()->second.layer,
+                   s.document().currentLayer());
+    // A file from before tabs: everything on the one Default layer.
+    j.erase("tabs");
+    j.erase("activeTab");
+    j["features"][0].erase("layer");
+    documentFromJson(copy, j);
+    ATF_REQUIRE_EQ(copy.tabs().size(), 1u);
+    ATF_REQUIRE_EQ(copy.features().begin()->second.layer,
+                   copy.tabs()[0].layers[0].id);
+}
+
 ATF_INIT_TEST_CASES(tcs)
 {
+    ATF_ADD_TEST_CASE(tcs, tabs_and_layers);
+    ATF_ADD_TEST_CASE(tcs, tabs_saved);
     ATF_ADD_TEST_CASE(tcs, leases_and_branches);
     ATF_ADD_TEST_CASE(tcs, rpc_clients);
     ATF_ADD_TEST_CASE(tcs, local_socket_clients);

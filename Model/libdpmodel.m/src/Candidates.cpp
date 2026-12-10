@@ -148,9 +148,12 @@ json inputCandidates(const Document &doc, Vec2 at, double tol)
         if (f.active && f.props.value("infinite", false) && f.refs.size() > 1)
             notExtremities.insert(f.refs[1].id);
 
+    // @impl 0f87-6b19-f781-1cd0
+    // A hidden layer offers nothing to a click; other tabs' geometry is
+    // offered as the rest is, to snap and constrain to.
     std::vector<Curve> curves;
     for (const auto &[id, f] : doc.features()) {
-        if (!f.active)
+        if (!f.active || !doc.visible(f))
             continue;
         const FeatureType &t = doc.typeOf(f);
         Role role = t.role(f);
@@ -193,7 +196,8 @@ json inputCandidates(const Document &doc, Vec2 at, double tol)
     }
     // Vertices that are not points of their own.
     for (const auto &[id, f] : doc.features()) {
-        if (!f.active || doc.typeOf(f).role(f) != Role::Geometry)
+        if (!f.active || !doc.visible(f) ||
+            doc.typeOf(f).role(f) != Role::Geometry)
             continue;
         const FeatureType &t = doc.typeOf(f);
         for (const std::string &v : t.vertices(f)) {

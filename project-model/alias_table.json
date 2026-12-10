@@ -1727,9 +1727,21 @@
     "status": "verified",
     "type": "impl"
   },
+  "impl-core-tabs-layers": {
+    "active": true,
+    "id": "0f87-6b19-f781-c154",
+    "status": "verified",
+    "type": "impl"
+  },
   "impl-cut-arcs": {
     "active": true,
     "id": "0f87-6b19-a22d-28df",
+    "status": "verified",
+    "type": "impl"
+  },
+  "impl-cut-is-delete": {
+    "active": true,
+    "id": "0f87-6b19-f781-17a4",
     "status": "verified",
     "type": "impl"
   },
@@ -2012,6 +2024,12 @@
   "impl-symmetry": {
     "active": true,
     "id": "0f87-6b19-72c5-7b11",
+    "status": "verified",
+    "type": "impl"
+  },
+  "impl-tab-layer-commands": {
+    "active": true,
+    "id": "0f87-6b19-f781-1cd0",
     "status": "verified",
     "type": "impl"
   },
@@ -3575,6 +3593,12 @@
     "status": "recorded",
     "type": "dec"
   },
+  "test-cut-paste-tabs": {
+    "active": true,
+    "id": "0f87-6b19-f78c-0d63",
+    "status": "passing",
+    "type": "test"
+  },
   "test-delete-flow": {
     "active": true,
     "id": "0f87-6b19-9bac-35ab",
@@ -3604,6 +3628,12 @@
     "id": "0f87-6b19-3f9d-f455",
     "status": "proposed",
     "type": "req"
+  },
+  "test-tabs-layers": {
+    "active": true,
+    "id": "0f87-6b19-f78c-a1b0",
+    "status": "passing",
+    "type": "test"
   },
   "test-tools-listed": {
     "active": true,

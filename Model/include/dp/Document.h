@@ -19,6 +19,34 @@ namespace dp {
 class Registry;
 class FeatureType;
 
+/// A layer of a tab. Every feature is on one; a hidden layer's features
+/// are still solved, but are not offered to clicks on the canvas.
+struct DP_API Layer {
+    Id id = 0;           ///< Stable identifier.
+    std::string name;    ///< Unique within its tab.
+    bool visible = true; ///< The eye of the Layers pane.
+
+    /// Equality of every field.
+    bool operator==(const Layer &) const = default;
+};
+
+/// A tab of a drawing, such as one level of a house: its own layers,
+/// listed top first (the top one is drawn over the others).
+struct DP_API Tab {
+    Id id = 0;                 ///< Stable identifier.
+    std::string name;          ///< Unique among the tabs.
+    std::vector<Layer> layers; ///< Never empty; top first.
+
+    /// Equality of every field.
+    bool operator==(const Tab &) const = default;
+};
+
+/// The tabs of a drawing, in their order; never empty.
+using Tabs = std::vector<Tab>;
+
+/// The name of a new drawing's tab, and of a new tab's first layer.
+inline constexpr const char *kDefaultName = "Default";
+
 /// A drawing. Features are kept by identifier; identifiers increase with
 /// creation, so iteration order is creation order.
 ///
@@ -47,6 +75,86 @@ public:
     /// Every feature, in creation order.
     const FeatureMap &features() const { return features_; }
 
+    // --- tabs and layers ---------------------------------------------
+
+    /// The tabs, in their order, each with its layers, top first.
+    const Tabs &tabs() const { return tabs_; }
+
+    /// Replaces the tabs, without any check: for undo and redo, and for
+    /// reading a file. The active tab and current layers are kept where
+    /// they still exist.
+    void setTabs(Tabs tabs);
+
+    /// The tab of an identifier, or null.
+    const Tab *findTab(Id id) const;
+
+    /// The layer of an identifier, or null.
+    const Layer *findLayer(Id id) const;
+
+    /// The tab a layer belongs to, or null.
+    const Tab *tabOfLayer(Id layer) const;
+
+    /// The tab a feature is on, or null for none (an unknown layer).
+    const Tab *tabOf(const Feature &f) const { return tabOfLayer(f.layer); }
+
+    /// Whether a feature's layer is visible.
+    bool visible(const Feature &f) const;
+
+    /// Adds a tab with one layer named Default, after the others.
+    /// @param name its name; empty for TabN, N its position
+    /// @return the new tab's identifier
+    /// @throws dp::Error "duplicate-name"
+    Id addTab(std::string name = {});
+
+    /// Adds a layer at the top of a tab's list.
+    /// @param name its name; empty for LayerN, N the number of layers
+    /// @return the new layer's identifier
+    /// @throws dp::Error "unknown-tab", "duplicate-name"
+    Id addLayer(Id tab, std::string name = {});
+
+    /// Renames a tab or a layer.
+    /// @throws dp::Error "unknown-tab", "duplicate-name", "bad-name"
+    void renameTab(Id tab, std::string name);
+    /// @copydoc renameTab
+    void renameLayer(Id layer, std::string name);
+
+    /// Moves a tab, or a layer within its tab, to a position.
+    /// @throws dp::Error "unknown-tab", "unknown-layer"
+    void moveTab(Id tab, std::size_t index);
+    /// @copydoc moveTab
+    void moveLayer(Id layer, std::size_t index);
+
+    /// Shows or hides a layer.
+    /// @throws dp::Error "unknown-layer"
+    void setLayerVisible(Id layer, bool visible);
+
+    /// Removes an empty tab or layer from the list; its features must be
+    /// gone first. The last tab, and a tab's last layer, stay.
+    /// @throws dp::Error "last-tab", "last-layer", "not-empty"
+    void removeTab(Id tab);
+    /// @copydoc removeTab
+    void removeLayer(Id layer);
+
+    /// The features on a layer, or on any layer of a tab.
+    std::set<Id> featuresOnLayer(Id layer) const;
+    /// @copydoc featuresOnLayer
+    std::set<Id> featuresOnTab(Id tab) const;
+
+    /// The active tab: the one new features go to.
+    Id activeTab() const { return activeTab_; }
+
+    /// Makes a tab the active one.
+    /// @throws dp::Error "unknown-tab"
+    void setActiveTab(Id tab);
+
+    /// The current layer of a tab, or of the active tab when given none:
+    /// the one new features go on.
+    Id currentLayer(Id tab = 0) const;
+
+    /// Makes a layer the current one of its tab.
+    /// @throws dp::Error "unknown-layer"
+    void setCurrentLayer(Id layer);
+
     /// The feature of an identifier, or null.
     const Feature *find(Id id) const;
 
@@ -64,8 +172,9 @@ public:
     /// A name not yet used for a feature of a type, such as "Point3".
     std::string uniqueName(const std::string &type) const;
 
-    /// Adds a feature. It gets a new identifier unless it has one, and a
-    /// generated name unless it has one or is anonymous.
+    /// Adds a feature. It gets a new identifier unless it has one, a
+    /// generated name unless it has one or is anonymous, and the current
+    /// layer of the active tab unless it is on one.
     /// @return the identifier of the added feature
     /// @throws dp::Error when the feature is not valid
     Id add(Feature f);
@@ -106,16 +215,24 @@ public:
     /// was valid.
     void restore(Id id, const std::optional<Feature> &f);
 
-    /// Removes every feature and resets the unit.
+    /// Removes every feature, resets the unit, and leaves one tab and
+    /// one layer, both named Default.
     void clear();
 
 private:
     void check(const Feature &f) const;
     void release(const std::set<Id> &candidates);
+    Tab *tab(Id id);
+    Layer *layer(Id id);
+    /// Puts the active tab and current layers back on existing ones.
+    void settle();
 
     const Registry *registry_;
     std::string unit_ = kDefaultUnit;
     FeatureMap features_;
+    Tabs tabs_;
+    Id activeTab_ = 0;
+    std::map<Id, Id> currentLayers_; ///< tab -> its current layer
 };
 
 } // namespace dp

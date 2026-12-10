@@ -647,6 +647,32 @@ ATF_TEST_CASE_BODY(duplicate_copy_paste)
                 "line");
 }
 
+ATF_TEST_CASE_WITHOUT_HEAD(cut_paste_between_tabs);
+ATF_TEST_CASE_BODY(cut_paste_between_tabs)
+{
+    Fixture fx;
+    segment(fx, "L", "A", {0, 0}, "B", {10, 0});
+    fx.create({{"type", "length"}, {"name", "D"}, {"refs", {"L"}}});
+    // Cut is a deletion: what depends on L is resolved first.
+    ATF_REQUIRE_EQ(errorCode(fx, "edit.cut", {{"ids", {"L"}}}),
+                   "has-dependents");
+    json c = fx.run("edit.cut", {{"ids", {"L"}}, {"cascade", true}});
+    ATF_REQUIRE_EQ(errorCode(fx, "feature.get", {{"id", "D"}}),
+                   "unknown-feature");
+    // Pasted in another tab: on its current layer, without D.
+    json t = fx.run("tab.create");
+    fx.run("edit.paste");
+    json l = fx.run("feature.get", {{"id", "L"}});
+    ATF_REQUIRE_EQ(l["tab"], t["id"]);
+    ATF_REQUIRE_EQ(l["layer"], t["layers"][0]["id"]);
+    ATF_REQUIRE_EQ(fx.run("feature.list", {{"type", "length"}}).size(), 0u);
+    // A split keeps its parts on the line's layer.
+    fx.run("tab.activate", {{"tab", "Default"}});
+    json parts = fx.run("geometry.split", {{"id", "L"}, {"at", {{5, 0}}}});
+    json p = fx.run("feature.get", {{"id", parts["parts"][0]["id"]}});
+    ATF_REQUIRE_EQ(p["layer"], l["layer"]);
+}
+
 ATF_TEST_CASE_WITHOUT_HEAD(construction_is_fixed);
 ATF_TEST_CASE_BODY(construction_is_fixed)
 {
@@ -1129,6 +1155,7 @@ ATF_TEST_CASE_BODY(uc_split_distance_vertical)
 
 ATF_INIT_TEST_CASES(tcs)
 {
+    ATF_ADD_TEST_CASE(tcs, cut_paste_between_tabs);
     ATF_ADD_TEST_CASE(tcs, plugin_registers);
     ATF_ADD_TEST_CASE(tcs, rectangle_fully_constrained);
     ATF_ADD_TEST_CASE(tcs, conflict_leaves_geometry);

@@ -1,6 +1,7 @@
 // The core's own commands. Feature types, and the commands specific to
 // them, come from plugins; these act on any feature.
 #include "Candidates.h"
+#include "TabCommands.h"
 
 #include <dp/CommandArgs.h>
 #include <dp/Document.h>
@@ -37,6 +38,8 @@ json describe(const Session &s, const Feature &f)
     const FeatureType &t = doc.typeOf(f);
     json j = featureToJson(f);
     j["role"] = roleName(t.role(f));
+    if (const Tab *tab = doc.tabOf(f))
+        j["tab"] = idToString(tab->id);
     json names = json::array();
     for (const ParamSpec &p : t.params(f))
         names.push_back(p.name);
@@ -134,47 +137,6 @@ std::set<Id> idsArg(const Document &doc, const json &params)
     for (const json &i : arg)
         ids.insert(featureArg(doc, i));
     return ids;
-}
-
-// @impl 0f87-6b19-9bac-eb49
-/// What to do with one dependent of a deletion.
-struct Resolution {
-    bool remove = false;
-    std::optional<json> refs;    ///< Its new inputs, all of them.
-    std::optional<json> replace; ///< Or, {old input: new input}.
-    bool applied = false;
-};
-
-/// Gives a dependent new inputs, so that it no longer uses what is
-/// deleted. A part made by an operation whose new inputs no longer start
-/// with that operation becomes an ordinary feature.
-void reassign(Document &doc, Id id, Resolution &r)
-{
-    Feature f = doc.get(id);
-    if (r.refs) {
-        f.refs = inputsArg(doc, *r.refs);
-    } else {
-        if (!r.replace->is_object())
-            throw Error("bad-params", "replace is {old input: new input}");
-        for (const auto &[from, to] : r.replace->items()) {
-            Id old = featureArg(doc, json(from));
-            bool found = false;
-            for (Ref &ref : f.refs)
-                if (ref.id == old) {
-                    ref = pointInput(doc, to);
-                    found = true;
-                }
-            if (!found)
-                throw Error("bad-params", f.name + " does not use " + from);
-        }
-    }
-    if (f.props.value("operation", false) &&
-        (f.refs.empty() || f.refs[0].id == 0 ||
-         doc.get(f.refs[0].id).type != "cut"))
-        f.props.erase("operation");
-    doc.typeOf(f).complete(f, Evaluator(doc));
-    doc.replace(f);
-    r.applied = true;
 }
 
 std::optional<Vec2> intersect(const Line &a, const Line &b)
@@ -308,7 +270,8 @@ void addFeatureCommands(Registry &r)
                 {"params", kAny},
                 {"refs", {{"type", "array"}}},
                 {"anchors", {{"type", "array"}}},
-                {"props", {{"type", "object"}}}},
+                {"props", {{"type", "object"}}},
+                {"layer", kString}},
                {"type"}),
         true, [](Session &s, const json &p) {
             Document &doc = s.document();
@@ -318,6 +281,8 @@ void addFeatureCommands(Registry &r)
             f.name = p.value("name", std::string());
             f.anonymous = p.value("anonymous", false);
             f.construction = p.value("construction", false);
+            if (p.contains("layer"))
+                f.layer = layerArg(doc, p.at("layer"));
             if (p.contains("refs"))
                 f.refs = inputsArg(doc, p.at("refs"));
             if (p.contains("anchors"))
@@ -423,8 +388,9 @@ void addFeatureCommands(Registry &r)
     // The id selects the feature: it is never edited.
     r.addCommand(std::make_unique<SimpleCommand>(
         "feature.set",
-        "Changes a feature's name, params, refs, props or flags; an "
-        "anonymous point that is changed becomes a real point",
+        "Changes a feature's name, params, refs, props, flags or layer "
+        "(within its tab); an anonymous point that is changed becomes a "
+        "real point",
         schema({{"id", kString},
                 {"name", kString},
                 {"params", kAny},
@@ -432,12 +398,23 @@ void addFeatureCommands(Registry &r)
                 {"anchors", {{"type", "array"}}},
                 {"props", {{"type", "object"}}},
                 {"construction", kBool},
-                {"active", kBool}},
+                {"active", kBool},
+                {"layer", kString}},
                {"id"}),
         true, [](Session &s, const json &p) {
             Document &doc = s.document();
             Feature f = doc.get(featureArg(doc, required(p, "id")));
             bool changed = false;
+            // @impl 0f87-6b19-f781-c154
+            // Another layer of its tab; to another tab, cut and paste.
+            if (p.contains("layer")) {
+                Id layer = layerArg(doc, p.at("layer"));
+                if (doc.tabOfLayer(layer) != doc.tabOf(f))
+                    throw Error("other-tab",
+                                "a feature changes layer within its tab; "
+                                "cut and paste it to another tab");
+                f.layer = layer;
+            }
             if (p.contains("refs")) {
                 f.refs = inputsArg(doc, p.at("refs"));
                 changed = true;
@@ -502,60 +479,8 @@ void addFeatureCommands(Registry &r)
                 {"resolve", {{"type", "object"}}}},
                {"ids"}),
         true, [](Session &s, const json &p) {
-            // @impl 0f87-6b19-9bac-eb49
             Document &doc = s.document();
-            std::set<Id> ids = idsArg(doc, p);
-            bool cascade = p.value("cascade", false);
-            std::map<Id, Resolution> plan;
-            const json resolve = p.value("resolve", json::object());
-            for (const auto &[key, how] : resolve.items()) {
-                Resolution r;
-                r.remove = how.value("delete", false);
-                if (how.contains("refs"))
-                    r.refs = how.at("refs");
-                if (how.contains("replace"))
-                    r.replace = how.at("replace");
-                if (!r.remove && !r.refs && !r.replace)
-                    throw Error("bad-params", "resolve " + key +
-                                                  " with delete, refs or "
-                                                  "replace");
-                plan[featureArg(doc, json(key))] = r;
-            }
-            json reassigned = json::array();
-            for (;;) {
-                json conflicts;
-                ids = doc.deletionOf(ids, conflicts);
-                if (conflicts.empty())
-                    break;
-                bool progress = false;
-                json open = json::array();
-                for (const json &c : conflicts) {
-                    Id d = idFromString(c["id"]);
-                    if (ids.count(d))
-                        continue;
-                    auto it = plan.find(d);
-                    if (cascade || (it != plan.end() && it->second.remove)) {
-                        ids.insert(d);
-                        progress = true;
-                    } else if (it != plan.end() && !it->second.applied) {
-                        reassign(doc, d, it->second);
-                        reassigned.push_back(idToString(d));
-                        progress = true;
-                    } else {
-                        open.push_back(c);
-                    }
-                }
-                if (!progress)
-                    throw Error("has-dependents",
-                                "other features depend on what is "
-                                "deleted: resolve each of them",
-                                open);
-            }
-            doc.remove(ids);
-            json deleted = json::array();
-            for (Id id : ids)
-                deleted.push_back(idToString(id));
-            return json{{"deleted", deleted}, {"reassigned", reassigned}};
+            return deleteFeatures(doc, idsArg(doc, p), p);
         }));
 }
 
@@ -833,6 +758,7 @@ void registerCoreCommands(Registry &registry)
     addEditCommands(registry);
     addFeatureCommands(registry);
     addQueryCommands(registry);
+    addTabCommands(registry);
 }
 
 } // namespace dp

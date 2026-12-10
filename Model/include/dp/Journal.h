@@ -2,6 +2,7 @@
 /// Undo and redo, as recorded operations.
 #pragma once
 
+#include <dp/Document.h>
 #include <dp/Export.h>
 #include <dp/Feature.h>
 #include <dp/Id.h>
@@ -19,6 +20,7 @@ class Document;
 struct DP_API Snapshot {
     std::string unit;                ///< The drawing unit.
     std::map<Id, Feature> features;  ///< Every feature.
+    Tabs tabs;                       ///< The tabs and their layers.
 
     /// The current state of a document.
     static Snapshot of(const Document &doc);
@@ -38,6 +40,8 @@ struct DP_API Operation {
     std::string unitBefore;         ///< Unit before.
     std::string unitAfter;          ///< Unit after.
     std::vector<Change> changes;    ///< Features changed.
+    Tabs tabsBefore;                ///< Tabs and layers before.
+    Tabs tabsAfter;                 ///< Tabs and layers after.
 
     /// The changes from one state to another.
     static Operation between(std::string label, const Snapshot &before,

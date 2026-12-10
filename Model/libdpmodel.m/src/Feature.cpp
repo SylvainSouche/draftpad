@@ -65,6 +65,8 @@ nlohmann::json featureToJson(const Feature &f)
         j["construction"] = true;
     if (!f.active)
         j["active"] = false;
+    if (f.layer != 0)
+        j["layer"] = idToString(f.layer);
     if (!f.props.empty())
         j["props"] = f.props;
     if (!f.anchors.empty()) {
@@ -87,6 +89,8 @@ Feature featureFromJson(const nlohmann::json &j)
             f.name = j.value("name", std::string());
         f.construction = j.value("construction", false);
         f.active = j.value("active", true);
+        if (j.contains("layer"))
+            f.layer = idFromString(j.at("layer").get<std::string>());
         f.params = j.value("params", std::vector<double>());
         for (const nlohmann::json &r :
              j.value("refs", nlohmann::json::array()))

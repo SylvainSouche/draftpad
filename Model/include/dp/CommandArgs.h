@@ -8,6 +8,7 @@
 
 #include <nlohmann/json.hpp>
 
+#include <set>
 #include <string>
 #include <vector>
 
@@ -52,6 +53,25 @@ DP_API std::vector<Ref> inputsArg(Document &doc,
 /// @throws dp::Error "bad-value" or "unknown-unit"
 DP_API double valueArg(const nlohmann::json &arg, ValueKind kind,
                        const std::string &drawingUnit);
+
+/// Deletes features, resolving the features that depend on them as
+/// feature.delete describes: params "cascade" (delete them too) and
+/// "resolve" ({id: {delete: true} | {refs: [...]} | {replace: {old:
+/// new}}}). Unresolved dependents fail the whole deletion, which then
+/// changes nothing.
+/// @return {"deleted": [...], "reassigned": [...]}
+/// @throws dp::Error "has-dependents", with the open dependents as data
+DP_API nlohmann::json deleteFeatures(Document &doc, std::set<Id> ids,
+                                     const nlohmann::json &params);
+
+/// A tab, given by identifier or name.
+/// @throws dp::Error "unknown-tab"
+DP_API Id tabArg(const Document &doc, const nlohmann::json &arg);
+
+/// A layer, given by identifier or name (a name is looked for in the
+/// active tab first).
+/// @throws dp::Error "unknown-layer"
+DP_API Id layerArg(const Document &doc, const nlohmann::json &arg);
 
 /// A required member of a parameters object.
 /// @throws dp::Error "bad-params" when it is missing

@@ -49,6 +49,7 @@ struct DP_API Feature {
     bool anonymous = false;    ///< Created implicitly, with no name.
     bool construction = false; ///< A construction entity.
     bool active = true;        ///< Inactive features are ignored.
+    Id layer = 0;              ///< The layer it is on (Document::add).
     std::vector<double> params; ///< Solver variables, in type order.
     std::vector<Ref> refs;     ///< Inputs, in type order.
     /// Curves a point is anchored to: it stays on each of them. An

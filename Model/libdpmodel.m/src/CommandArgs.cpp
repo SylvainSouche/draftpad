@@ -7,6 +7,8 @@
 #include <dp/Geometry.h>
 
 #include <algorithm>
+#include <map>
+#include <optional>
 
 namespace dp {
 
@@ -242,6 +244,143 @@ const nlohmann::json &required(const nlohmann::json &params,
         throw Error("bad-params",
                     std::string("missing parameter '") + key + "'");
     return params.at(key);
+}
+
+namespace {
+
+using json = nlohmann::json;
+
+// @impl 0f87-6b19-9bac-eb49
+/// What to do with one dependent of a deletion.
+struct Resolution {
+    bool remove = false;
+    std::optional<json> refs;    ///< Its new inputs, all of them.
+    std::optional<json> replace; ///< Or, {old input: new input}.
+    bool applied = false;
+};
+
+/// Gives a dependent new inputs, so that it no longer uses what is
+/// deleted. A part made by an operation whose new inputs no longer start
+/// with that operation becomes an ordinary feature.
+void reassign(Document &doc, Id id, Resolution &r)
+{
+    Feature f = doc.get(id);
+    if (r.refs) {
+        f.refs = inputsArg(doc, *r.refs);
+    } else {
+        if (!r.replace->is_object())
+            throw Error("bad-params", "replace is {old input: new input}");
+        for (const auto &[from, to] : r.replace->items()) {
+            Id old = featureArg(doc, json(from));
+            bool found = false;
+            for (Ref &ref : f.refs)
+                if (ref.id == old) {
+                    ref = pointInput(doc, to);
+                    found = true;
+                }
+            if (!found)
+                throw Error("bad-params", f.name + " does not use " + from);
+        }
+    }
+    if (f.props.value("operation", false) &&
+        (f.refs.empty() || f.refs[0].id == 0 ||
+         doc.get(f.refs[0].id).type != "cut"))
+        f.props.erase("operation");
+    doc.typeOf(f).complete(f, Evaluator(doc));
+    doc.replace(f);
+    r.applied = true;
+}
+
+} // namespace
+
+// @impl 0f87-6b19-9bac-eb49
+json deleteFeatures(Document &doc, std::set<Id> ids, const json &p)
+{
+    bool cascade = p.value("cascade", false);
+    std::map<Id, Resolution> plan;
+    const json resolve = p.value("resolve", json::object());
+    for (const auto &[key, how] : resolve.items()) {
+        Resolution r;
+        r.remove = how.value("delete", false);
+        if (how.contains("refs"))
+            r.refs = how.at("refs");
+        if (how.contains("replace"))
+            r.replace = how.at("replace");
+        if (!r.remove && !r.refs && !r.replace)
+            throw Error("bad-params", "resolve " + key +
+                                          " with delete, refs or "
+                                          "replace");
+        plan[featureArg(doc, json(key))] = r;
+    }
+    json reassigned = json::array();
+    for (;;) {
+        json conflicts;
+        ids = doc.deletionOf(ids, conflicts);
+        if (conflicts.empty())
+            break;
+        bool progress = false;
+        json open = json::array();
+        for (const json &c : conflicts) {
+            Id d = idFromString(c["id"]);
+            if (ids.count(d))
+                continue;
+            auto it = plan.find(d);
+            if (cascade || (it != plan.end() && it->second.remove)) {
+                ids.insert(d);
+                progress = true;
+            } else if (it != plan.end() && !it->second.applied) {
+                reassign(doc, d, it->second);
+                reassigned.push_back(idToString(d));
+                progress = true;
+            } else {
+                open.push_back(c);
+            }
+        }
+        if (!progress)
+            throw Error("has-dependents",
+                        "other features depend on what is "
+                        "deleted: resolve each of them",
+                        open);
+    }
+    doc.remove(ids);
+    json deleted = json::array();
+    for (Id id : ids)
+        deleted.push_back(idToString(id));
+    return json{{"deleted", deleted}, {"reassigned", reassigned}};
+}
+
+// @impl 0f87-6b19-f781-c154
+/// A tab given by identifier or name.
+Id tabArg(const Document &doc, const nlohmann::json &arg)
+{
+    if (!arg.is_string())
+        throw Error("bad-params", "a tab is its id or its name");
+    const std::string text = arg.get<std::string>();
+    for (const Tab &t : doc.tabs())
+        if (t.name == text || idToString(t.id) == text)
+            return t.id;
+    throw Error("unknown-tab", "no tab " + text);
+}
+
+/// A layer given by identifier, or by name: in the active tab first.
+Id layerArg(const Document &doc, const nlohmann::json &arg)
+{
+    if (!arg.is_string())
+        throw Error("bad-params", "a layer is its id or its name");
+    const std::string text = arg.get<std::string>();
+    for (const Tab &t : doc.tabs())
+        for (const Layer &l : t.layers)
+            if (idToString(l.id) == text)
+                return l.id;
+    if (const Tab *t = doc.findTab(doc.activeTab()))
+        for (const Layer &l : t->layers)
+            if (l.name == text)
+                return l.id;
+    for (const Tab &t : doc.tabs())
+        for (const Layer &l : t.layers)
+            if (l.name == text)
+                return l.id;
+    throw Error("unknown-layer", "no layer " + text);
 }
 
 } // namespace dp

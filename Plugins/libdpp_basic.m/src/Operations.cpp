@@ -20,6 +20,7 @@ using json = nlohmann::json;
 
 const json kString = {{"type", "string"}};
 const json kStrings = {{"type", "array"}, {"items", kString}};
+const json kBool = {{"type", "boolean"}};
 const json kPoint = {{"type", "array"}, {"minItems", 2},
                      {"maxItems", 2}};
 
@@ -332,6 +333,7 @@ json cutFeature(Session &s, const CutRequest &rq)
     if (rq.cutter)
         cut.refs.push_back(*rq.cutter);
     cut.props = {{"kind", rq.kind}};
+    cut.layer = source.layer; // what an operation makes stays on its layer
     Ref cutRef{doc.add(cut), {}};
 
     // The points at the cuts, shared by the parts on either side.
@@ -354,6 +356,7 @@ json cutFeature(Session &s, const CutRequest &rq)
             p.anonymous = true;
             p.params = {loc.position.x, loc.position.y};
             p.anchors = loc.anchors;
+            p.layer = source.layer;
             r = Ref{doc.add(p), {}};
         }
         points[i] = r;
@@ -365,6 +368,7 @@ json cutFeature(Session &s, const CutRequest &rq)
     for (std::size_t k : kept) {
         Feature part;
         part.construction = source.construction;
+        part.layer = source.layer;
         part.props = {{"operation", true}};
         if (!source.anonymous)
             part.name = source.name + "." + std::to_string(made.size() + 1);
@@ -421,8 +425,8 @@ std::vector<Feature> collect(const Document &doc, const std::set<Id> &ids)
     return out;
 }
 
-/// Adds copies of collected features, moved by a map; returns the new
-/// identifier of each old one.
+/// Adds copies of collected features, moved by a map, on the current
+/// layer; returns the new identifier of each old one.
 std::map<Id, Id> insert(Document &doc, const std::vector<Feature> &copies,
                         const Affine &map, bool keepNames)
 {
@@ -430,6 +434,7 @@ std::map<Id, Id> insert(Document &doc, const std::vector<Feature> &copies,
     for (Feature f : copies) {
         Id old = f.id;
         f.id = 0;
+        f.layer = 0; // on the current layer, of the active tab
         for (Ref &r : f.refs) {
             if (r.id == 0)
                 continue;
@@ -585,17 +590,25 @@ void addCopyCommands(Registry &r)
         }));
     r.addCommand(std::make_unique<SimpleCommand>(
         "edit.cut",
-        "Copies features to the clipboard, then deletes them",
-        schema({{"ids", kStrings}}, {"ids"}), true,
+        "Copies features to the clipboard, then deletes them: a "
+        "deletion, so what depends on them is resolved as by "
+        "feature.delete (cascade, resolve)",
+        schema({{"ids", kStrings},
+                {"cascade", kBool},
+                {"resolve", {{"type", "object"}}}},
+               {"ids"}),
+        true,
+        // @impl 0f87-6b19-f781-17a4
         [](Session &s, const json &p) {
             Document &doc = s.document();
             std::set<Id> ids = idsArg(doc, p);
             json features = json::array();
             for (const Feature &f : collect(doc, ids))
                 features.push_back(featureToJson(f));
-            doc.remove(ids);
+            json result = deleteFeatures(doc, ids, p);
             s.clipboard() = {{"unit", doc.unit()}, {"features", features}};
-            return json{{"cut", features.size()}};
+            result["cut"] = features.size();
+            return result;
         }));
     r.addCommand(std::make_unique<SimpleCommand>(
         "edit.paste",
