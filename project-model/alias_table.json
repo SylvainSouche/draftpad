@@ -1859,6 +1859,12 @@
     "status": "superseded",
     "type": "impl"
   },
+  "impl-grid-cache": {
+    "active": true,
+    "id": "0f87-6b1a-853e-6107",
+    "status": "verified",
+    "type": "impl"
+  },
   "impl-gui-axis-overlay": {
     "active": true,
     "id": "0f87-6b19-e19a-543b",
@@ -3767,6 +3773,12 @@
     "status": "passing",
     "type": "test"
   },
+  "test-gui-grid-cache": {
+    "active": true,
+    "id": "0f87-6b1a-853e-eb58",
+    "status": "passing",
+    "type": "test"
+  },
   "test-gui-guide-coordinate": {
     "active": true,
     "id": "0f87-6b1a-7567-1083",
@@ -4142,6 +4154,12 @@
   "view-pan": {
     "active": true,
     "id": "0687-6b17-c155-b4d7",
+    "status": "proposed",
+    "type": "req"
+  },
+  "view-repaint-fast": {
+    "active": true,
+    "id": "0f87-6b1a-853e-69a8",
     "status": "proposed",
     "type": "req"
   },

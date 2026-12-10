@@ -940,37 +940,90 @@ void Viewer::keyReleaseEvent(QKeyEvent *e)
 }
 
 // @impl 0f87-6b19-a995-19de
+// @impl 0f87-6b1a-853e-6107
 void Viewer::drawGrid(QPainter &p)
+{
+    // The background and the grid change only with the view, the size
+    // and the settings: kept in a pixmap, a repaint for a mouse move
+    // copies it.
+    const ViewSettings &settings = ViewSettings::current();
+    const qreal dpr = devicePixelRatioF();
+    QString key = QString("%1 %2 %3 %4 %5 %6 %7 %8")
+                      .arg(width())
+                      .arg(height())
+                      .arg(dpr)
+                      .arg(view_.center.x(), 0, 'g', 17)
+                      .arg(view_.center.y(), 0, 'g', 17)
+                      .arg(view_.scale, 0, 'g', 17)
+                      .arg(settings.background.name(QColor::HexArgb))
+                      .arg(settings.grid ? settings.gridSpacing : 0);
+    if (key != gridKey_ || gridCache_.isNull()) {
+        gridKey_ = key;
+        if (gridCache_.size() != size() * dpr) { // kept while it fits
+            gridCache_ = QPixmap(size() * dpr);
+            gridCache_.setDevicePixelRatio(dpr);
+        }
+        gridCache_.fill(settings.background);
+        if (settings.grid) {
+            QPainter g(&gridCache_);
+            paintGrid(g);
+        }
+    }
+    p.drawPixmap(0, 0, gridCache_);
+}
+
+void Viewer::paintGrid(QPainter &p)
 {
     // Every decade step that is at least the set spacing apart is
     // drawn, the denser ones fainter: the grid adapts to the zoom.
-    const ViewSettings &settings = ViewSettings::current();
-    if (!settings.grid)
-        return;
-    const double least = settings.gridSpacing;
+    // Each line once, at its coarsest level, as a rectangle one device
+    // pixel wide: a plain fill, much faster than a translucent line.
+    const double least = ViewSettings::current().gridSpacing;
+    p.setRenderHint(QPainter::Antialiasing, false);
     QPointF w0 = toWorld({0, double(height())});
     QPointF w1 = toWorld({double(width()), 0});
     int k = int(std::floor(std::log10(least / view_.scale)));
+    // A line of a level used to be drawn by every finer level too: its
+    // opacity is what those draws gave, so the grid looks the same.
+    auto drawn = [&](int level) {
+        const double step = std::pow(10.0, level);
+        return step * view_.scale >= least &&
+               (w1.x() - w0.x()) / step <= 2000;
+    };
+    auto opacity = [&](int level) {
+        double px = std::pow(10.0, level) * view_.scale;
+        return (std::clamp((px - least) / 60.0, 0.0, 1.0) * 34 + 8) / 255;
+    };
+    const qreal dpr = p.device()->devicePixelRatioF();
+    const double thin = 1 / dpr;
+    auto snap = [dpr](double v) { return std::floor(v * dpr) / dpr; };
+    QList<QRectF> lines;
     for (int level = k + 3; level >= k; --level) {
-        double step = std::pow(10.0, level);
-        double px = step * view_.scale;
-        if (px < least)
+        const double step = std::pow(10.0, level);
+        if (!drawn(level))
             continue;
-        int alpha =
-            int(std::clamp((px - least) / 60.0, 0.0, 1.0) * 34) + 8;
-        p.setPen(QPen(QColor(0, 0, 0, alpha), 0));
-        if ((w1.x() - w0.x()) / step > 2000)
-            continue;
-        for (double x = std::ceil(w0.x() / step) * step; x <= w1.x();
-             x += step) {
-            double sx = toScreen({x, 0}).x();
-            p.drawLine(QPointF(sx, 0), QPointF(sx, height()));
-        }
-        for (double y = std::ceil(w0.y() / step) * step; y <= w1.y();
-             y += step) {
-            double sy = toScreen({0, y}).y();
-            p.drawLine(QPointF(0, sy), QPointF(width(), sy));
-        }
+        const bool coarser = level < k + 3; // a coarser level is drawn
+        auto onCoarser = [&](double i) {
+            return coarser && std::fmod(std::abs(i), 10.0) < 0.5;
+        };
+        lines.clear();
+        for (double i = std::ceil(w0.x() / step); i * step <= w1.x(); ++i)
+            if (!onCoarser(i)) {
+                double sx = snap(toScreen({i * step, 0}).x());
+                lines.append(QRectF(sx, 0, thin, height()));
+            }
+        for (double i = std::ceil(w0.y() / step); i * step <= w1.y(); ++i)
+            if (!onCoarser(i)) {
+                double sy = snap(toScreen({0, i * step}).y());
+                lines.append(QRectF(0, sy, width(), thin));
+            }
+        double clear = 1;
+        for (int finer = level; finer >= k; --finer)
+            if (drawn(finer))
+                clear *= 1 - opacity(finer);
+        const QColor ink(0, 0, 0, int(std::lround((1 - clear) * 255)));
+        for (const QRectF &r : lines)
+            p.fillRect(r, ink);
     }
 }
 
@@ -1049,8 +1102,7 @@ void Viewer::paintEvent(QPaintEvent *)
 {
     QPainter p(this);
     p.setRenderHint(QPainter::Antialiasing);
-    p.fillRect(rect(), ViewSettings::current().background);
-    drawGrid(p);
+    drawGrid(p); // the background too
 
     // @impl 0f87-6b19-a995-19de
     // The origin reference, red; its point and axes are selectable.

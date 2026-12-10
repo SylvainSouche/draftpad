@@ -1152,6 +1152,33 @@ int runSelfTest(MainWindow &window, Core &core)
           plain.pixelColor(plain.width() / 3, plain.height() / 3) ==
               QColor(255, 255, 255));
     ViewSettings::current() = saved;
+    // @impl 0f87-6b1a-853e-6107
+    // The grid is kept between repaints, and follows the view.
+    {
+        const ViewState was = v.view();
+        // A pixel of the grabbed view, at a screen place (in device
+        // pixels: on a Retina screen the image has twice as many).
+        auto pixel = [](const QImage &img, QPointF at) {
+            const qreal r = img.devicePixelRatio();
+            return img.pixelColor(int(std::floor(at.x() * r)),
+                                  int(at.y() * r));
+        };
+        auto gridAt = [&](QPointF world) {
+            return pixel(v.grab().toImage(), v.toScreen(world));
+        };
+        const QColor back = ViewSettings::current().background;
+        v.setView({{0, 0}, 10}, false); // y -15.5: between grid rows
+        bool line = gridAt({10, -15.5}) != back;
+        v.setView({{0.5, 0}, 10}, false); // half a step: the line moves
+        QPointF old = v.toScreen({10.5, -15.5}); // where it was on screen
+        QImage moved = v.grab().toImage();
+        bool follows =
+            pixel(moved, old) == back && gridAt({10, -15.5}) != back;
+        v.update(); // a repaint for a mouse move: the same grid
+        bool kept = gridAt({10, -15.5}) != back;
+        check("grid kept, and follows the view", line && follows && kept);
+        v.setView(was, false);
+    }
     // @impl 0f87-6b1a-783f-f0ed
     // The unit of new drawings, chosen in Settings and kept.
     {

@@ -6,6 +6,7 @@
 #include "Core.h"
 
 #include <QElapsedTimer>
+#include <QPixmap>
 #include <QPointF>
 #include <QWidget>
 
@@ -177,6 +178,11 @@ private:
     void restoreCursor();
     void updatePrompt();
     void drawGrid(QPainter &p);
+    /// The background and grid, drawn again only when the view, the
+    /// size or the settings change: a mouse move only copies it.
+    QPixmap gridCache_;
+    void paintGrid(QPainter &p);
+    QString gridKey_;
     /// Draws a feature; another tab's (label false) has no names.
     void drawShape(QPainter &p, const Shape &s, const QColor &color,
                    double thick, bool label = true);
