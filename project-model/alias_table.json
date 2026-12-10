@@ -1446,8 +1446,14 @@
     "type": "obs"
   },
   "gui-slice5-gaps": {
-    "active": true,
+    "active": false,
     "id": "0f87-6b19-e19b-89b0",
+    "status": "superseded",
+    "type": "obs"
+  },
+  "gui-slice6-gaps": {
+    "active": true,
+    "id": "0f87-6b19-ee33-83af",
     "status": "recorded",
     "type": "obs"
   },
