@@ -1019,6 +1019,12 @@
     "status": "recorded",
     "type": "dec"
   },
+  "edit-icons-standard": {
+    "active": true,
+    "id": "0f87-6b1a-e0b2-0f5d",
+    "status": "confirmed",
+    "type": "req"
+  },
   "edit-lease": {
     "active": true,
     "id": "0f87-6b19-3903-586c",
@@ -2009,6 +2015,12 @@
     "status": "verified",
     "type": "impl"
   },
+  "impl-gui-view-gesture": {
+    "active": true,
+    "id": "0f87-6b1a-9fc4-16f8",
+    "status": "verified",
+    "type": "impl"
+  },
   "impl-gui-viewer": {
     "active": true,
     "id": "0f87-6b19-a995-19de",
@@ -2024,6 +2036,12 @@
   "impl-guide-fixed-in-solve": {
     "active": true,
     "id": "0f87-6b19-6a10-24bd",
+    "status": "verified",
+    "type": "impl"
+  },
+  "impl-icons-disabled": {
+    "active": true,
+    "id": "0f87-6b1a-e0b2-5aac",
     "status": "verified",
     "type": "impl"
   },
@@ -3851,6 +3869,12 @@
     "status": "passing",
     "type": "test"
   },
+  "test-gui-icons-disabled": {
+    "active": true,
+    "id": "0f87-6b1a-e0b2-29fa",
+    "status": "passing",
+    "type": "test"
+  },
   "test-gui-input-replace": {
     "active": true,
     "id": "0f87-6b1a-50e3-dcfc",
@@ -4247,6 +4271,18 @@
     "status": "proposed",
     "type": "req"
   },
+  "view-mouse-gesture": {
+    "active": true,
+    "id": "0f87-6b1a-9f32-93c4",
+    "status": "proposed",
+    "type": "req"
+  },
+  "view-mouse-gesture-dec": {
+    "active": true,
+    "id": "0f87-6b1a-9f32-8b47",
+    "status": "recorded",
+    "type": "dec"
+  },
   "view-pan": {
     "active": true,
     "id": "0687-6b17-c155-b4d7",
@@ -4272,9 +4308,9 @@
     "type": "dec"
   },
   "view-zoom-drag": {
-    "active": true,
+    "active": false,
     "id": "0687-6b17-c156-c4b7",
-    "status": "proposed",
+    "status": "superseded",
     "type": "req"
   },
   "view-zoom-wheel": {

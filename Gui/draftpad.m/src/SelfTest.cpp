@@ -6,6 +6,7 @@
 #include "Core.h"
 #include "Icons.h"
 #include "MainWindow.h"
+#include "Palette.h"
 #include "Plane.h"
 
 #include <dp/Session.h>
@@ -1397,6 +1398,35 @@ int runSelfTest(MainWindow &window, Core &core)
         for (int i = 0; i < 12 && core.shape(near); ++i)
             core.run("edit.undo", nlohmann::json());
         check("view toolbar: undone", !core.shape(near) && !core.shape(far));
+    }
+
+    // --- icons: disabled ones drawn whole, in gray ---
+    // @impl 0f87-6b1a-e0b2-5aac
+    {
+        bool whole = true;
+        for (const char *name : {"cutClip", "copy", "paste", "undo"})
+            for (qreal ratio : {1.0, 2.0}) {
+                QIcon icon = dpIcon(name, IconStyle::Geometry);
+                auto ink = [&](QIcon::Mode mode, QColor *color) {
+                    QImage im = icon.pixmap(QSize(24, 24), ratio, mode)
+                                    .toImage();
+                    int n = 0;
+                    for (int y = 0; y < im.height(); ++y)
+                        for (int x = 0; x < im.width(); ++x)
+                            if (QColor c = im.pixelColor(x, y);
+                                c.alpha() == 255) {
+                                ++n;
+                                *color = c;
+                            }
+                    return n;
+                };
+                QColor on, off;
+                int normal = ink(QIcon::Normal, &on);
+                int disabled = ink(QIcon::Disabled, &off);
+                whole = whole && normal > 0 && disabled == normal &&
+                        off.rgb() == palette::disabled.rgb();
+            }
+        check("icons: disabled ones drawn whole, in gray", whole);
     }
 
     // --- the local socket: a script changes the open drawing ---

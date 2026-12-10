@@ -299,9 +299,9 @@ void arcTo(QPainterPath &path, QPointF a, QPointF b, double rx, double ry,
     }
 }
 
-QPixmap render(const QString &key, const QColor &color, int size)
+QPixmap render(const QString &key, const QColor &color, int size,
+               qreal ratio)
 {
-    const qreal ratio = 2;
     QPixmap pm(QSize(size, size) * ratio);
     pm.setDevicePixelRatio(ratio);
     pm.fill(Qt::transparent);
@@ -450,9 +450,16 @@ QIcon dpIcon(const QString &k, IconStyle style)
                    : style == IconStyle::Frame      ? palette::frame
                    : style == IconStyle::Annotation ? palette::annotation
                                                     : palette::geometry;
+    // @impl 0f87-6b1a-e0b2-5aac
+    // Each size for plain and Retina screens; the disabled look drawn
+    // too, in gray, not left to the style, which can lose thin strokes.
     QIcon icon;
     for (int size : {16, 24, 32})
-        icon.addPixmap(render(key, color, size));
+        for (qreal ratio : {1.0, 2.0}) {
+            icon.addPixmap(render(key, color, size, ratio));
+            icon.addPixmap(render(key, palette::disabled, size, ratio),
+                           QIcon::Disabled);
+        }
     return icon;
 }
 
