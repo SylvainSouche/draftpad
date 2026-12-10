@@ -7,13 +7,13 @@
 
 #include <QAction>
 #include <QActionGroup>
+#include <QEvent>
 #include <QApplication>
 #include <QCloseEvent>
 #include <QComboBox>
 #include <QFileDialog>
 #include <QFileInfo>
 #include <QHeaderView>
-#include <QInputDialog>
 #include <QLabel>
 #include <QMenu>
 #include <QMenuBar>
@@ -47,6 +47,33 @@ QString valueText(const json &v)
         return QString::fromStdString(v.get<std::string>());
     return QString::fromStdString(v.dump());
 }
+
+} // namespace
+
+namespace {
+
+/// Opens a status bar button's menu upward, above the button, wherever
+/// the window is on the screen.
+class DropUp : public QObject {
+public:
+    explicit DropUp(QToolButton *button) : QObject(button), button_(button)
+    {
+        button->menu()->installEventFilter(this);
+    }
+
+    bool eventFilter(QObject *watched, QEvent *event) override
+    {
+        if (event->type() == QEvent::Show) {
+            auto *menu = static_cast<QMenu *>(watched);
+            QPoint at = button_->mapToGlobal(QPoint(0, 0));
+            menu->move(at.x(), at.y() - menu->sizeHint().height());
+        }
+        return false;
+    }
+
+private:
+    QToolButton *button_;
+};
 
 } // namespace
 
@@ -102,7 +129,6 @@ MainWindow::MainWindow(Core &core, QWidget *parent)
     hovered_ = new QLabel;
     prompt_ = new QLabel;
     position_ = new QLabel;
-    units_ = new QLabel;
     // @impl 0f87-6b1a-4b77-d8f3
     scale_ = new QToolButton;
     scale_->setObjectName("scale");
@@ -112,6 +138,18 @@ MainWindow::MainWindow(Core &core, QWidget *parent)
     scale_->setToolTip(tr("The scale of the view on paper: choose one"));
     connect(scale_->menu(), &QMenu::aboutToShow, this,
             &MainWindow::fillScales);
+    // @impl 0f87-6b1a-6f21-b251
+    units_ = new QToolButton;
+    units_->setObjectName("units");
+    units_->setAutoRaise(true);
+    units_->setPopupMode(QToolButton::InstantPopup);
+    units_->setMenu(new QMenu(units_));
+    units_->setToolTip(tr("The unit system and the length unit of the "
+                          "drawing: choose them"));
+    connect(units_->menu(), &QMenu::aboutToShow, this,
+            &MainWindow::fillUnits);
+    new DropUp(units_);
+    new DropUp(scale_);
     position_->setMinimumWidth(160);
     statusBar()->addWidget(feedback_, 2);
     statusBar()->addWidget(hovered_, 1);
@@ -376,16 +414,7 @@ void MainWindow::buildMenus()
         scale_->showMenu();
     });
     view->addAction(tr("&Units..."), this, [this] {
-        QStringList units;
-        for (const char *u : {"mm", "cm", "m", "in", "ft"})
-            if (dp::isLengthUnit(u))
-                units << u;
-        bool ok = false;
-        QString u = QInputDialog::getItem(
-            this, tr("Units"), tr("Length unit of the drawing:"), units,
-            std::max<qsizetype>(0, units.indexOf(core_.unit())), false, &ok);
-        if (ok)
-            core_.run("document.setUnit", {{"unit", u.toStdString()}});
+        units_->showMenu();
     });
     QAction *settings = view->addAction(tr("Se&ttings..."), this, [this] {
         if (editSettings(this))
@@ -934,9 +963,59 @@ void MainWindow::fillScales()
     }
 }
 
+namespace {
+
+const QStringList kMetric = {"mm", "cm", "m", "km"};
+const QStringList kImperial = {"in", "ft", "yd"};
+
+} // namespace
+
+void MainWindow::setUnit(const QString &unit)
+{
+    if (unit != core_.unit())
+        core_.run("document.setUnit", {{"unit", unit.toStdString()}});
+}
+
+// The menu goes up from the status bar: the system first, metric (SI)
+// or imperial, then the length units of that system. Choosing the
+// other system takes its usual unit, mm or in.
+void MainWindow::fillUnits()
+{
+    QMenu *menu = units_->menu();
+    menu->clear();
+    const bool imperial = kImperial.contains(core_.unit());
+    menu->addSection(tr("Unit system"));
+    auto *systems = new QActionGroup(menu);
+    auto system = [&](const QString &label, bool on, const QString &unit) {
+        QAction *a = menu->addAction(label);
+        a->setCheckable(true);
+        a->setChecked(on);
+        systems->addAction(a);
+        connect(a, &QAction::triggered, this, [this, on, unit] {
+            if (!on)
+                setUnit(unit);
+        });
+    };
+    system(tr("Metric (SI)"), !imperial, "mm");
+    system(tr("Imperial"), imperial, "in");
+    menu->addSection(tr("Length unit"));
+    auto *units = new QActionGroup(menu);
+    for (const QString &u : imperial ? kImperial : kMetric) {
+        QAction *a = menu->addAction(u);
+        a->setCheckable(true);
+        a->setChecked(u == core_.unit());
+        units->addAction(a);
+        connect(a, &QAction::triggered, this, [this, u] { setUnit(u); });
+    }
+}
+
 void MainWindow::updateStatus()
 {
-    units_->setText(tr("Units: %1").arg(core_.unit()));
+    units_->setText(tr("%1 · %2")
+                        .arg(kImperial.contains(core_.unit())
+                                 ? tr("Imperial")
+                                 : tr("SI"),
+                             core_.unit()));
     scale_->setText(tr("Scale %1").arg(viewer_->scaleText()));
     undoView_->setEnabled(viewer_->canUndoView());
     redoView_->setEnabled(viewer_->canRedoView());

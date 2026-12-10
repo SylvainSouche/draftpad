@@ -1069,6 +1069,45 @@ int runSelfTest(MainWindow &window, Core &core)
     if (half)
         half->trigger();
     check("scale chosen", half && v.scaleText() == "1:2");
+    // The units drop-up: the system, then the length units of it.
+    // @impl 0f87-6b1a-6f21-b251
+    auto unitAction = [&](const QString &text) -> QAction * {
+        window.unitsButton().menu()->aboutToShow();
+        for (QAction *a : window.unitsButton().menu()->actions())
+            if (a->text() == text)
+                return a;
+        return nullptr;
+    };
+    const QString unitBefore = core.unit();
+    QAction *cm = unitAction("cm");
+    if (cm)
+        cm->trigger();
+    check("units: a metric unit", cm && core.unit() == "cm" &&
+                                      window.unitsButton().text() ==
+                                          "SI · cm");
+    QAction *imperialSystem = unitAction("Imperial");
+    if (imperialSystem)
+        imperialSystem->trigger();
+    check("units: imperial system", core.unit() == "in" &&
+                                        unitAction("ft") &&
+                                        !unitAction("mm"));
+    QAction *metricSystem = unitAction("Metric (SI)");
+    if (metricSystem)
+        metricSystem->trigger();
+    check("units: back to SI", core.unit() == "mm" && unitAction("km"));
+    if (QAction *back = unitAction(unitBefore))
+        back->trigger();
+    {
+        QToolButton &b = window.unitsButton();
+        QMenu *m = b.menu();
+        m->popup(b.mapToGlobal(QPoint(0, b.height())));
+        QApplication::processEvents();
+        // Asked below the button, it is shown above it. (Offscreen, a
+        // popup closes at once: its place is what is checked.)
+        bool up = m->geometry().bottom() < b.mapToGlobal(QPoint(0, 0)).y();
+        m->hide();
+        check("units menu opens upward", up);
+    }
     ViewSettings saved = ViewSettings::current();
     ViewSettings::current().background = QColor(255, 255, 255);
     ViewSettings::current().grid = false;

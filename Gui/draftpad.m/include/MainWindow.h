@@ -53,6 +53,8 @@ public:
     QLabel &statusPrompt() { return *prompt_; }
     QLabel &statusFeedback() { return *feedback_; }
     class QToolButton &scaleButton() { return *scale_; }
+    /// The units button of the status bar: system and length unit.
+    class QToolButton &unitsButton() { return *units_; }
 
     /// What to do with the features that depend on what is deleted:
     /// Cancel, Reassign (the deletion panel) or Cascade. Asks the user
@@ -110,10 +112,13 @@ private:
     /// The tree's folders the user closed ("tab:<id>", "layer:<id>").
     std::set<QString> collapsed_;
     QTableWidget *params_;
-    QLabel *feedback_, *hovered_, *prompt_, *position_, *units_;
+    QLabel *feedback_, *hovered_, *prompt_, *position_;
+    class QToolButton *units_;
     /// The scale, and a menu of the unit's usual scales.
     class QToolButton *scale_;
     void fillScales();
+    void fillUnits();
+    void setUnit(const QString &unit);
     std::map<Viewer::Tool, QAction *> tools_;
     std::map<QString, QAction *> keyed_;
     /// What a double click on a toolbar button starts, kept on.
