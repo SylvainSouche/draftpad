@@ -396,10 +396,11 @@ void MainWindow::fillTree()
     };
     // A folder: not selectable, opened unless the user closed it.
     auto folder = [this](QTreeWidgetItem *parent, const QString &name,
-                         const QString &key, const char *icon) {
+                         const QString &key, const char *icon,
+                         IconStyle style = IconStyle::Geometry) {
         auto *item = parent ? new QTreeWidgetItem(parent, {name})
                             : new QTreeWidgetItem(tree_, {name});
-        item->setIcon(0, dpIcon(icon, IconStyle::Geometry));
+        item->setIcon(0, dpIcon(icon, style));
         item->setFlags(Qt::ItemIsEnabled);
         item->setData(0, Qt::UserRole + 2, key);
         item->setExpanded(!collapsed_.count(key));
@@ -440,7 +441,40 @@ void MainWindow::fillTree()
             layerItems[l.id] = layer;
         }
     }
-    for (const Shape &s : core_.shapes()) {
+    // @impl 0f87-6b1a-977c-1120
+    // In a layer, its geometry and guides, then a Constraints folder and
+    // an Annotations folder, each there when it holds something.
+    std::map<std::pair<std::string, QString>, QTreeWidgetItem *> groups;
+    auto parentOf = [&](const Shape &s) -> QTreeWidgetItem * {
+        auto it = layerItems.find(s.layer);
+        QTreeWidgetItem *layer = it == layerItems.end() ? top : it->second;
+        if (s.role != "constraint" && s.role != "annotation")
+            return layer;
+        QTreeWidgetItem *&group = groups[{s.layer, s.role}];
+        if (!group) {
+            const bool constraints = s.role == "constraint";
+            group = folder(layer == top ? nullptr : layer,
+                           constraints ? tr("Constraints")
+                                       : tr("Annotations"),
+                           folderKey(constraints ? "constraints"
+                                                 : "annotations",
+                                     s.layer),
+                           constraints ? "coincident" : "text",
+                           constraints ? IconStyle::Constraint
+                                       : IconStyle::Annotation);
+        }
+        return group;
+    };
+    std::vector<const Shape *> ordered;
+    for (const char *role : {"", "constraint", "annotation"})
+        for (const Shape &s : core_.shapes()) {
+            const bool grouped =
+                s.role == "constraint" || s.role == "annotation";
+            if (*role ? s.role == role : !grouped)
+                ordered.push_back(&s);
+        }
+    for (const Shape *shape : ordered) {
+        const Shape &s = *shape;
         if (s.anonymous)
             continue;
         // A constraint's icon in the color of its state.
@@ -449,9 +483,7 @@ void MainWindow::fillTree()
             style = core_.overConstrained(s.id) ? IconStyle::Over
                     : core_.groupFull(s.id)     ? IconStyle::Full
                                                 : IconStyle::Constraint;
-        auto it = layerItems.find(s.layer);
-        QTreeWidgetItem *item =
-            add(it == layerItems.end() ? top : it->second, s, style);
+        QTreeWidgetItem *item = add(parentOf(s), s, style);
         if (!s.active || !core_.shown(s))
             item->setForeground(0, Qt::gray);
         if (s.construction) {

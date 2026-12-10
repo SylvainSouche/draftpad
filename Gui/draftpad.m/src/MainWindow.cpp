@@ -203,6 +203,8 @@ MainWindow::MainWindow(Core &core, QWidget *parent)
                     tabMenu(folder.mid(4).toStdString())->exec(global);
                 else if (folder.startsWith("layer:"))
                     layerMenu(folder.mid(6).toStdString())->exec(global);
+                else if (!folder.isEmpty())
+                    return; // Constraints, Annotations: no menu
                 else
                     contextMenu(item->data(0, Qt::UserRole)
                                     .toString()

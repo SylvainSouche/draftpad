@@ -532,6 +532,52 @@ int runSelfTest(MainWindow &window, Core &core)
     for (QTreeWidgetItem *i : treeItems(tree))
         inTree = inTree || i->data(0, Qt::UserRole + 1) == "distance";
     check("constraints in the tree", inTree);
+    // @impl 0f87-6b1a-977c-1120
+    // In a layer: the geometry, then a Constraints folder and an
+    // Annotations folder, which are not selectable.
+    {
+        bool grouped = true, constraints = false, annotations = false;
+        bool foldersLast = true;
+        for (QTreeWidgetItemIterator it(&tree); *it; ++it) {
+            QTreeWidgetItem *i = *it;
+            const QString key = i->data(0, Qt::UserRole + 2).toString();
+            const std::string id =
+                i->data(0, Qt::UserRole).toString().toStdString();
+            const Shape *s = core.shape(id);
+            QTreeWidgetItem *up = i->parent();
+            const QString upKey =
+                up ? up->data(0, Qt::UserRole + 2).toString() : QString();
+            if (s && (s->role == "constraint" || s->role == "annotation")) {
+                const QString want = s->role == "constraint"
+                                         ? "constraints:"
+                                         : "annotations:";
+                grouped = grouped && upKey.startsWith(want);
+                (s->role == "constraint" ? constraints : annotations) = true;
+            } else if (s && s->role == "geometry") {
+                grouped = grouped && upKey.startsWith("layer:");
+            }
+            if (key.startsWith("layer:")) // its folders after its rows
+                for (int k = 1; k < i->childCount(); ++k) {
+                    bool before = !i->child(k - 1)
+                                       ->data(0, Qt::UserRole + 2)
+                                       .toString()
+                                       .isEmpty();
+                    bool after = i->child(k)
+                                     ->data(0, Qt::UserRole + 2)
+                                     .toString()
+                                     .isEmpty();
+                    foldersLast = foldersLast && !(before && after);
+                }
+            if (key.startsWith("constraints:") ||
+                key.startsWith("annotations:"))
+                grouped = grouped && !(i->flags() & Qt::ItemIsSelectable) &&
+                          (key.startsWith("constraints:")
+                               ? i->text(0) == "Constraints"
+                               : i->text(0) == "Annotations");
+        }
+        check("tree: constraints and annotations in their folders",
+              grouped && constraints && annotations && foldersLast);
+    }
 
     // --- drag ---
     v.setView({{300, 300}, 10}, false);
