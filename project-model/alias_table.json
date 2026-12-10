@@ -2657,6 +2657,12 @@
     "status": "recorded",
     "type": "obs"
   },
+  "notes-on-current-layer": {
+    "active": true,
+    "id": "0f87-6b19-f228-cee3",
+    "status": "proposed",
+    "type": "req"
+  },
   "object-multi-role": {
     "active": true,
     "id": "0687-6b16-cc60-c227",
@@ -3365,6 +3371,12 @@
     "status": "proposed",
     "type": "req"
   },
+  "tab-others-hidden-layers": {
+    "active": true,
+    "id": "0f87-6b19-f228-9718",
+    "status": "proposed",
+    "type": "req"
+  },
   "tab-others-snap-constrain": {
     "active": true,
     "id": "0f87-6b19-f164-71c2",
@@ -3377,6 +3389,12 @@
     "status": "proposed",
     "type": "req"
   },
+  "tab-rename": {
+    "active": true,
+    "id": "0f87-6b19-f228-c954",
+    "status": "proposed",
+    "type": "req"
+  },
   "tabs-layers-answers": {
     "active": true,
     "id": "0f87-6b19-f158-8323",
@@ -3386,6 +3404,12 @@
   "tabs-layers-answers-2": {
     "active": true,
     "id": "0f87-6b19-f1b0-bc84",
+    "status": "recorded",
+    "type": "dec"
+  },
+  "tabs-layers-answers-3": {
+    "active": true,
+    "id": "0f87-6b19-f228-1182",
     "status": "recorded",
     "type": "dec"
   },
@@ -3402,8 +3426,14 @@
     "type": "obs"
   },
   "tabs-layers-open-3": {
-    "active": true,
+    "active": false,
     "id": "0f87-6b19-f1b5-2472",
+    "status": "superseded",
+    "type": "obs"
+  },
+  "tabs-layers-open-4": {
+    "active": true,
+    "id": "0f87-6b19-f22d-a0e9",
     "status": "recorded",
     "type": "obs"
   },
@@ -3674,6 +3704,12 @@
   "units-display": {
     "active": true,
     "id": "0687-6b16-cc4a-a0b5",
+    "status": "proposed",
+    "type": "req"
+  },
+  "units-shared": {
+    "active": true,
+    "id": "0f87-6b19-f228-847c",
     "status": "proposed",
     "type": "req"
   },
