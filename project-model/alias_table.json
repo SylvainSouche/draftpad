@@ -731,6 +731,12 @@
     "status": "recorded",
     "type": "dec"
   },
+  "cut-is-delete": {
+    "active": true,
+    "id": "0f87-6b19-f261-7a8a",
+    "status": "proposed",
+    "type": "req"
+  },
   "cut-line-by-circle": {
     "active": true,
     "id": "0687-6b17-cbd2-0a9c",
@@ -3341,6 +3347,12 @@
     "status": "proposed",
     "type": "req"
   },
+  "tab-cut-is-delete": {
+    "active": true,
+    "id": "0f87-6b19-f261-9812",
+    "status": "recorded",
+    "type": "dec"
+  },
   "tab-default-layer": {
     "active": true,
     "id": "0f87-6b19-f164-02c8",
@@ -3432,8 +3444,14 @@
     "type": "obs"
   },
   "tabs-layers-open-4": {
-    "active": true,
+    "active": false,
     "id": "0f87-6b19-f22d-a0e9",
+    "status": "superseded",
+    "type": "obs"
+  },
+  "tabs-layers-open-5": {
+    "active": true,
+    "id": "0f87-6b19-f272-3149",
     "status": "recorded",
     "type": "obs"
   },
