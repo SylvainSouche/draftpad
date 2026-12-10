@@ -2202,9 +2202,9 @@
     "type": "req"
   },
   "layer-tree-folders": {
-    "active": true,
+    "active": false,
     "id": "0f87-6b19-f029-a5e0",
-    "status": "proposed",
+    "status": "superseded",
     "type": "req"
   },
   "layer-visibility-eye": {
@@ -3586,6 +3586,18 @@
     "id": "0687-6b17-c157-e43b",
     "status": "proposed",
     "type": "req"
+  },
+  "tree-tab-layer-folders": {
+    "active": true,
+    "id": "0f87-6b19-f2ce-e2fe",
+    "status": "proposed",
+    "type": "req"
+  },
+  "tree-tabs-layers": {
+    "active": true,
+    "id": "0f87-6b19-f2ce-9b68",
+    "status": "recorded",
+    "type": "dec"
   },
   "tree-type-icons": {
     "active": true,
