@@ -1313,6 +1313,12 @@
     "status": "recorded",
     "type": "obs"
   },
+  "geometry-before-guide": {
+    "active": false,
+    "id": "0f87-6b1a-7f99-7bb8",
+    "status": "superseded",
+    "type": "req"
+  },
   "grid": {
     "active": true,
     "id": "0687-6b16-cc4a-5b41",
@@ -1847,6 +1853,12 @@
     "status": "verified",
     "type": "impl"
   },
+  "impl-geometry-before-guide": {
+    "active": false,
+    "id": "0f87-6b1a-7f99-677f",
+    "status": "superseded",
+    "type": "impl"
+  },
   "impl-gui-axis-overlay": {
     "active": true,
     "id": "0f87-6b19-e19a-543b",
@@ -2063,6 +2075,12 @@
     "status": "verified",
     "type": "impl"
   },
+  "impl-pick-precedence": {
+    "active": true,
+    "id": "0f87-6b1a-81cd-394b",
+    "status": "verified",
+    "type": "impl"
+  },
   "impl-plugin-loader": {
     "active": true,
     "id": "0f87-6b19-659a-cacf",
@@ -2120,6 +2138,12 @@
   "impl-text-no-constraint": {
     "active": true,
     "id": "0f87-6b19-76fd-a884",
+    "status": "verified",
+    "type": "impl"
+  },
+  "impl-unit-setting": {
+    "active": true,
+    "id": "0f87-6b1a-783f-f0ed",
     "status": "verified",
     "type": "impl"
   },
@@ -2900,6 +2924,18 @@
   "paste-no-offset": {
     "active": true,
     "id": "0f87-6b19-2f8d-11f9",
+    "status": "recorded",
+    "type": "dec"
+  },
+  "pick-precedence": {
+    "active": true,
+    "id": "0f87-6b1a-81cc-5e8b",
+    "status": "proposed",
+    "type": "req"
+  },
+  "pick-precedence-decided": {
+    "active": true,
+    "id": "0f87-6b1a-81cc-a91e",
     "status": "recorded",
     "type": "dec"
   },
@@ -3713,6 +3749,12 @@
     "status": "proposed",
     "type": "test"
   },
+  "test-geometry-before-guide": {
+    "active": false,
+    "id": "0f87-6b1a-7f99-d6b1",
+    "status": "superseded",
+    "type": "test"
+  },
   "test-gui-box-selection": {
     "active": true,
     "id": "0f87-6b1a-4f8f-410c",
@@ -3761,6 +3803,12 @@
     "status": "passing",
     "type": "test"
   },
+  "test-gui-unit-setting": {
+    "active": true,
+    "id": "0f87-6b1a-783f-9309",
+    "status": "passing",
+    "type": "test"
+  },
   "test-gui-units-dropup": {
     "active": true,
     "id": "0f87-6b1a-6f29-f151",
@@ -3776,6 +3824,12 @@
   "test-move-features": {
     "active": true,
     "id": "0f87-6b19-dcd4-65f7",
+    "status": "passing",
+    "type": "test"
+  },
+  "test-pick-precedence": {
+    "active": true,
+    "id": "0f87-6b1a-81cd-3826",
     "status": "passing",
     "type": "test"
   },
@@ -4004,6 +4058,12 @@
   "unit-choice": {
     "active": true,
     "id": "0687-6b16-cc4a-3b86",
+    "status": "proposed",
+    "type": "req"
+  },
+  "unit-setting-kept": {
+    "active": true,
+    "id": "0f87-6b1a-783f-b6d3",
     "status": "proposed",
     "type": "req"
   },

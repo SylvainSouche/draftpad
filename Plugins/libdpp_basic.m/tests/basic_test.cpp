@@ -1005,6 +1005,40 @@ ATF_TEST_CASE_BODY(tools_listed)
 
 // uc-candidate-selection: at a click, the candidate with the fewest
 // degrees of freedom is taken.
+// @impl 0f87-6b1a-81cd-394b
+ATF_TEST_CASE_WITHOUT_HEAD(geometry_before_guide);
+ATF_TEST_CASE_BODY(geometry_before_guide)
+{
+    // A line snapped on a guide, cut by a crossing line: under the
+    // mouse, its parts come before the guide.
+    Fixture fx;
+    guide(fx, "G", "horizontal", 0);
+    fx.create({{"type", "line"}, {"name", "L"},
+               {"refs", {json{{"on", "G"}, {"at", {-10, 0}}},
+                         json{{"on", "G"}, {"at", {14, 0}}}}}});
+    segment(fx, "C", "C1", {4, -5}, "C2", {4, 5});
+    fx.run("geometry.cut", {{"id", "L"}, {"cutter", "C"}});
+    std::string part = fx.run("feature.get", {{"id", "L.1"}})["id"];
+    json r = fx.run("input.candidates",
+                    {{"at", {-2, 0.1}}, {"tolerance", 0.5}});
+    ATF_REQUIRE(r["features"].size() >= 2u);
+    ATF_REQUIRE_EQ(r["features"][0]["id"], part);
+    ATF_REQUIRE_EQ(r["candidates"][0]["kind"], "on");
+    ATF_REQUIRE_EQ(r["candidates"][0]["anchors"][0], part);
+    // Of two lines at the same place, the newer comes first.
+    segment(fx, "P", "P1", {20, 0}, "P2", {30, 0});
+    std::string older = fx.run("feature.get", {{"id", "P"}})["id"];
+    json q = fx.create({{"type", "line"}, {"name", "Q"},
+                        {"refs", {"P1", "P2"}}});
+    r = fx.run("input.candidates", {{"at", {25, 0.1}}, {"tolerance", 0.5}});
+    ATF_REQUIRE_EQ(r["features"][0]["id"], q["id"]);
+    ATF_REQUIRE_EQ(r["features"][1]["id"], older);
+    // A point before a curve, even a little further from the mouse.
+    r = fx.run("input.candidates", {{"at", {20.3, 0.05}}, {"tolerance", 0.5}});
+    std::string p1 = fx.run("feature.get", {{"id", "P1"}})["id"];
+    ATF_REQUIRE_EQ(r["features"][0]["id"], p1);
+}
+
 ATF_TEST_CASE_WITHOUT_HEAD(input_candidates);
 ATF_TEST_CASE_BODY(input_candidates)
 {
@@ -1186,6 +1220,7 @@ ATF_INIT_TEST_CASES(tcs)
     ATF_ADD_TEST_CASE(tcs, cut_arcs);
     ATF_ADD_TEST_CASE(tcs, macro_unnamed_features);
     ATF_ADD_TEST_CASE(tcs, input_candidates);
+    ATF_ADD_TEST_CASE(tcs, geometry_before_guide);
     ATF_ADD_TEST_CASE(tcs, tools_listed);
     ATF_ADD_TEST_CASE(tcs, move_features);
     ATF_ADD_TEST_CASE(tcs, uc_split_distance_vertical);

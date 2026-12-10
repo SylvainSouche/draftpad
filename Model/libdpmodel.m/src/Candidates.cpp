@@ -7,8 +7,10 @@
 
 #include <algorithm>
 #include <cmath>
+#include <map>
 #include <optional>
 #include <set>
+#include <tuple>
 #include <vector>
 #include <numbers>
 
@@ -153,6 +155,8 @@ json inputCandidates(const Document &doc, Vec2 at, double tol)
     // A hidden layer offers nothing to a click; other tabs' geometry is
     // offered as the rest is, to snap and constrain to.
     std::vector<Curve> curves;
+    std::set<std::string> guides;
+    std::map<std::string, int> dims; // what is under the mouse: 0, 1
     for (const auto &[id, f] : doc.features()) {
         if (!f.active || !doc.visible(f))
             continue;
@@ -160,6 +164,8 @@ json inputCandidates(const Document &doc, Vec2 at, double tol)
         Role role = t.role(f);
         if (role != Role::Geometry && role != Role::Guide)
             continue;
+        if (role == Role::Guide)
+            guides.insert(idToString(id));
         Ref ref{id, {}};
         Shape shape;
         try {
@@ -173,6 +179,7 @@ json inputCandidates(const Document &doc, Vec2 at, double tol)
                 double d = (p - at).norm();
                 if (d <= tol) {
                     hits.push_back({{"id", idToString(id)}, {"distance", d}});
+                    dims[idToString(id)] = 0;
                     if (!notExtremities.count(id)) {
                         add({{"kind", "point"},
                              {"input", idToString(id)},
@@ -234,6 +241,7 @@ json inputCandidates(const Document &doc, Vec2 at, double tol)
         const Feature &f = doc.get(k.id);
         double d = (*q - at).norm();
         hits.push_back({{"id", idToString(k.id)}, {"distance", d}});
+        dims[idToString(k.id)] = 1;
         std::string id = idToString(k.id);
         add({{"kind", "on"},
              {"input", {{"on", id}, {"at", pos(*q)}}},
@@ -265,18 +273,57 @@ json inputCandidates(const Document &doc, Vec2 at, double tol)
     // Anywhere: a free point.
     add({{"kind", "free"}, {"input", pos(at)}, {"label", ""}}, at, 2);
 
+    // @impl 0f87-6b1a-81cd-394b
+    // What the mouse takes first: geometry before guides, then the
+    // lower dimension (a point before a curve), then the nearer, then,
+    // at the same place, the newer (ids grow with time). Distances are
+    // compared to a nanometre, so that coincident shapes tie.
+    auto place = [](const json &c) {
+        return std::llround(c["distance"].get<double>() * 1e9);
+    };
+    auto idsOf = [](const json &c) {
+        std::vector<std::string> ids;
+        if (c.contains("anchors")) {
+            for (const json &a : c["anchors"]) {
+                if (a.is_string())
+                    ids.push_back(a);
+                else if (a.is_object() && a.contains("feature"))
+                    ids.push_back(a["feature"]);
+            }
+        }
+        if (c["kind"] == "point")
+            ids.push_back(c["input"]);
+        return ids;
+    };
+    auto guideIn = [&](const std::vector<std::string> &ids) {
+        return std::any_of(ids.begin(), ids.end(), [&](const auto &id) {
+            return guides.count(id) > 0;
+        });
+    };
+    auto newest = [](const std::vector<std::string> &ids) {
+        Id n = 0;
+        for (const std::string &id : ids)
+            n = std::max(n, idFromString(id));
+        return n;
+    };
+    auto candKey = [&](const json &c) {
+        std::vector<std::string> ids = idsOf(c);
+        // Newest first: the id negated, as an ascending key.
+        return std::tuple(c["dof"].get<int>(), guideIn(ids), place(c),
+                          ~newest(ids));
+    };
     std::stable_sort(cands.begin(), cands.end(),
-                     [](const json &a, const json &b) {
-                         if (a["dof"] != b["dof"])
-                             return a["dof"] < b["dof"];
-                         return a["distance"].get<double>() <
-                                b["distance"].get<double>();
+                     [&](const json &a, const json &b) {
+                         return candKey(a) < candKey(b);
                      });
-    // Points before the curves they sit on, at equal distance.
+    auto hitKey = [&](const json &h) {
+        std::string id = h["id"];
+        return std::tuple(guides.count(id) > 0, dims.at(id), place(h),
+                          ~idFromString(id));
+    };
     std::stable_sort(hits.begin(), hits.end(),
-                     [](const json &a, const json &b) {
-                         return a["distance"].get<double>() <
-                                b["distance"].get<double>() - 1e-12;
+                     [&](const json &a, const json &b) {
+                         return hitKey(a) < hitKey(b);
                      });
     return {{"candidates", cands}, {"features", hits}};
 }
