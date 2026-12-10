@@ -27,6 +27,7 @@
 #include <QComboBox>
 #include <QCoreApplication>
 #include <QListWidget>
+#include <QLineEdit>
 #include <QPushButton>
 #include <QToolButton>
 #include <QTabBar>
@@ -814,6 +815,42 @@ int runSelfTest(MainWindow &window, Core &core)
     check("tab back", sheets.count() == 2 && core.shape(acrossId));
     core.run("tab.move", {{"tab", tab2}, {"index", 0}});
     check("tab moved", sheets.tabText(0) == "Tab2");
+    // Renamed from its menu, in place on the tab.
+    QMenu *named = window.tabMenu(tab2);
+    if (QAction *a = named->findChild<QAction *>("renameTab"))
+        a->trigger();
+    delete named;
+    auto *nameEdit = window.findChild<QLineEdit *>("sheetName");
+    if (nameEdit) {
+        nameEdit->setText("Ground");
+        emit nameEdit->editingFinished();
+    }
+    check("tab renamed", nameEdit && sheets.tabText(0) == "Ground");
+    // The layer menu: current, visible, deleted.
+    const TabInfo *second = nullptr;
+    for (const TabInfo &t : core.tabs())
+        if (t.id == tab2)
+            second = &t;
+    std::string bottom = second ? second->layers.back().id : "";
+    std::string top = second ? second->layers.front().id : "";
+    QMenu *lm = window.layerMenu(bottom);
+    if (QAction *a = lm->findChild<QAction *>("makeCurrent"))
+        a->trigger();
+    delete lm;
+    check("layer made current", core.currentLayer().id == bottom);
+    lm = window.layerMenu(top);
+    for (QAction *a : lm->actions())
+        if (a->isCheckable())
+            a->setChecked(false);
+    delete lm;
+    check("layer hidden from its menu",
+          core.layer(top) && !core.layer(top)->visible);
+    lm = window.layerMenu(top);
+    if (QAction *a = lm->findChild<QAction *>("deleteLayer"))
+        a->trigger();
+    delete lm;
+    check("layer deleted from its menu", !core.layer(top));
+    core.run("edit.undo");
     check("default names translated",
           MainWindow::displayName("Layer7") == "Layer7" &&
               MainWindow::displayName("Roof") == "Roof");
@@ -825,9 +862,19 @@ int runSelfTest(MainWindow &window, Core &core)
     auto spot = [&](double x, double y) { return v.toScreen({x, y}); };
     // An arc: center, start, end, counterclockwise.
     window.toolAction(Viewer::Tool::Arc)->trigger();
+    // Its preview follows the mouse: the radius, then the arc.
+    auto previewMoves = [&](QPointF from, QPointF to) {
+        mouse(&v, QEvent::MouseMove, from, Qt::NoButton, Qt::NoButton);
+        QImage before = v.grab().toImage();
+        mouse(&v, QEvent::MouseMove, to, Qt::NoButton, Qt::NoButton);
+        return v.grab().toImage() != before;
+    };
     click(&v, spot(10, 10));
+    bool radiusPreview = previewMoves(spot(18, 10), spot(18, 14));
     click(&v, spot(20, 10));
+    bool arcPreview = previewMoves(spot(12, 22), spot(4, 20));
     click(&v, spot(10, 25));
+    check("arc previews", radiusPreview && arcPreview);
     const Shape *arc = nullptr;
     for (const Shape &s : core.shapes())
         if (s.type == "arc")
@@ -838,6 +885,7 @@ int runSelfTest(MainWindow &window, Core &core)
     window.toolAction(Viewer::Tool::Polyline)->trigger();
     click(&v, spot(30, 0));
     click(&v, spot(40, 0));
+    check("polyline preview", previewMoves(spot(42, 6), spot(38, 9)));
     click(&v, spot(40, 10));
     mouse(&v, QEvent::MouseButtonDblClick, spot(40, 10), Qt::LeftButton,
           Qt::LeftButton);
@@ -853,6 +901,7 @@ int runSelfTest(MainWindow &window, Core &core)
     mouse(&v, QEvent::MouseMove, spot(73, 2), Qt::NoButton, Qt::LeftButton);
     mouse(&v, QEvent::MouseButtonRelease, spot(73, 2), Qt::LeftButton,
           Qt::NoButton);
+    check("polyline arc preview", previewMoves(spot(74, 4), spot(76, 6)));
     click(&v, spot(75, 5));
     key(&v, Qt::Key_Return);
     check("polyline arc", ::count(core, "arc", false) == 2 &&

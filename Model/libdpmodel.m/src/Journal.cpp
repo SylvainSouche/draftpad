@@ -6,14 +6,15 @@ namespace dp {
 
 Snapshot Snapshot::of(const Document &doc)
 {
-    return {doc.unit(), doc.features(), doc.tabs()};
+    return {doc.unit(), doc.features(), doc.tabs(), doc.focus()};
 }
 
 Operation Operation::between(std::string label, const Snapshot &before,
                              const Snapshot &after)
 {
     Operation op{std::move(label), before.unit, after.unit, {},
-                 before.tabs, after.tabs};
+                 before.tabs,      after.tabs, before.focus,
+                 after.focus};
     auto b = before.features.begin();
     auto a = after.features.begin();
     while (b != before.features.end() || a != after.features.end()) {
@@ -45,6 +46,9 @@ void Operation::apply(Document &doc, bool forwards) const
     doc.setUnit(forwards ? unitAfter : unitBefore);
     // The tabs first: the features restored are on their layers.
     doc.setTabs(forwards ? tabsAfter : tabsBefore);
+    // @impl 0f87-6b19-f781-c154
+    // And which tab was active, which layers current.
+    doc.setFocus(forwards ? focusAfter : focusBefore);
     for (const Change &c : changes)
         doc.restore(c.id, forwards ? c.after : c.before);
 }

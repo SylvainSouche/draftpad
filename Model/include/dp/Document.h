@@ -155,6 +155,17 @@ public:
     /// @throws dp::Error "unknown-layer"
     void setCurrentLayer(Id layer);
 
+    /// Which tab is active and which layer of each tab is current: what
+    /// undo and redo put back with the tabs.
+    struct Focus {
+        Id activeTab = 0;
+        std::map<Id, Id> currentLayers; ///< tab -> its current layer
+        bool operator==(const Focus &) const = default;
+    };
+    Focus focus() const { return {activeTab_, currentLayers_}; }
+    /// Restores a focus, as far as its tabs and layers still exist.
+    void setFocus(const Focus &f);
+
     /// The feature of an identifier, or null.
     const Feature *find(Id id) const;
 

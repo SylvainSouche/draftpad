@@ -849,6 +849,30 @@ ATF_TEST_CASE_BODY(tabs_and_layers)
     ATF_REQUIRE(s.document().findByName("B") != nullptr);
 }
 
+// @impl 0f87-6b19-f781-c154
+ATF_TEST_CASE_WITHOUT_HEAD(undo_keeps_focus);
+ATF_TEST_CASE_BODY(undo_keeps_focus)
+{
+    auto reg = makeRegistry();
+    Session s(*reg);
+    // Undoing a new tab goes back to the tab active before, not the
+    // first one.
+    s.execute("tab.create", {{"name", "Second"}});
+    Id second = s.document().activeTab();
+    s.execute("tab.create", {{"name", "Third"}});
+    s.execute("edit.undo", nullptr);
+    ATF_REQUIRE_EQ(s.document().activeTab(), second);
+    // Undoing a new layer gives the current layer back.
+    s.execute("layer.create", {{"name", "Upper"}});
+    s.execute("layer.setCurrent", {{"layer", "Default"}});
+    Id current = s.document().currentLayer();
+    s.execute("layer.create", {{"name", "Top"}});
+    s.execute("edit.undo", nullptr);
+    ATF_REQUIRE_EQ(s.document().currentLayer(), current);
+    s.execute("edit.redo", nullptr);
+    ATF_REQUIRE(s.document().currentLayer() != current);
+}
+
 ATF_TEST_CASE_WITHOUT_HEAD(tabs_saved);
 ATF_TEST_CASE_BODY(tabs_saved)
 {
@@ -897,4 +921,5 @@ ATF_INIT_TEST_CASES(tcs)
     ATF_ADD_TEST_CASE(tcs, file_lock_and_change);
     ATF_ADD_TEST_CASE(tcs, plugin_abi_check);
     ATF_ADD_TEST_CASE(tcs, rpc_and_mcp);
+    ATF_ADD_TEST_CASE(tcs, undo_keeps_focus);
 }

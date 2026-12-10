@@ -578,6 +578,17 @@ Id Document::currentLayer(Id tabId) const
     return it == currentLayers_.end() ? 0 : it->second;
 }
 
+void Document::setFocus(const Focus &f)
+{
+    if (findTab(f.activeTab))
+        activeTab_ = f.activeTab;
+    for (const auto &[tab, layer] : f.currentLayers) {
+        const Tab *owner = tabOfLayer(layer);
+        if (owner && owner->id == tab)
+            currentLayers_[tab] = layer;
+    }
+}
+
 void Document::setCurrentLayer(Id id)
 {
     const Tab *t = tabOfLayer(id);

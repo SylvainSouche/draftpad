@@ -21,6 +21,7 @@ struct DP_API Snapshot {
     std::string unit;                ///< The drawing unit.
     std::map<Id, Feature> features;  ///< Every feature.
     Tabs tabs;                       ///< The tabs and their layers.
+    Document::Focus focus;           ///< The active tab, current layers.
 
     /// The current state of a document.
     static Snapshot of(const Document &doc);
@@ -42,6 +43,8 @@ struct DP_API Operation {
     std::vector<Change> changes;    ///< Features changed.
     Tabs tabsBefore;                ///< Tabs and layers before.
     Tabs tabsAfter;                 ///< Tabs and layers after.
+    Document::Focus focusBefore;    ///< Active tab, current layers before.
+    Document::Focus focusAfter;     ///< And after.
 
     /// The changes from one state to another.
     static Operation between(std::string label, const Snapshot &before,
