@@ -49,6 +49,14 @@ public:
     class QMenu *contextMenu(const std::string &id);
     QLabel &statusPrompt() { return *prompt_; }
     QLabel &statusFeedback() { return *feedback_; }
+    class QToolButton &scaleButton() { return *scale_; }
+
+    /// What to do with the features that depend on what is deleted:
+    /// Cancel, Reassign (the deletion panel) or Cascade. Asks the user
+    /// unless set (the self test sets it).
+    enum class DeletionChoice { Cancel, Reassign, Cascade };
+    std::function<DeletionChoice(const nlohmann::json &conflicts)>
+        askDeletion;
 
     /// Opens a drawing file, after asking about unsaved changes.
     bool openFile(const QString &path);
@@ -68,9 +76,11 @@ private:
     /// Deletes the selection, asking about what depends on it.
     void deleteSelection();
     /// Runs a deleting command (feature.delete, edit.cut, tab.delete,
-    /// layer.delete), asking about what depends on what it deletes.
-    std::optional<nlohmann::json> runDeletion(const std::string &command,
-                                              nlohmann::json params);
+    /// layer.delete), asking about what depends on what it deletes;
+    /// done runs once it is deleted, which with the deletion panel is
+    /// later.
+    void runDeletion(const std::string &command, nlohmann::json params,
+                     std::function<void()> done = {});
     // The drawing's tabs and the Layers pane (Layers.cpp).
     QWidget *buildSheets();
     QWidget *buildLayers();
@@ -97,7 +107,10 @@ private:
     /// The tree's folders the user closed ("tab:<id>", "layer:<id>").
     std::set<QString> collapsed_;
     QTableWidget *params_;
-    QLabel *feedback_, *hovered_, *prompt_, *position_, *units_, *scale_;
+    QLabel *feedback_, *hovered_, *prompt_, *position_, *units_;
+    /// The scale, and a menu of the unit's usual scales.
+    class QToolButton *scale_;
+    void fillScales();
     std::map<Viewer::Tool, QAction *> tools_;
     std::map<QString, QAction *> keyed_;
     /// What a double click on a toolbar button starts, kept on.

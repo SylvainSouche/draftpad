@@ -1,4 +1,6 @@
 #include "SelfTest.h"
+#include "DeletionPanel.h"
+#include "Settings.h"
 
 #include "Core.h"
 #include "MainWindow.h"
@@ -9,6 +11,8 @@
 #include <QAction>
 #include <QApplication>
 #include <QDir>
+#include <QElapsedTimer>
+#include <QFile>
 #include <QImage>
 #include <QKeyEvent>
 #include <QLabel>
@@ -19,13 +23,23 @@
 #include <QToolBar>
 #include <QTreeWidget>
 #include <QComboBox>
+#include <QCoreApplication>
+#include <QListWidget>
+#include <QPushButton>
 #include <QToolButton>
 #include <QTabBar>
 #include <QTreeWidgetItemIterator>
 #include <QWheelEvent>
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
+
+#ifndef _WIN32
+#include <sys/socket.h>
+#include <sys/un.h>
+#include <unistd.h>
+#endif
 #include <functional>
 
 using json = nlohmann::json;
@@ -821,6 +835,132 @@ int runSelfTest(MainWindow &window, Core &core)
     check("duplicate", ::count(core, "line", false) == lines + 1 && copy &&
                            copy->a.x() > shapeNamed("C.1")->a.x() &&
                            copy->a.y() < shapeNamed("C.1")->a.y());
+
+    // --- the deletion panel ---
+    // @impl 0f87-6b1a-4b77-c275
+    core.run("document.new");
+    auto segment = [&](const char *name, QPointF a, QPointF b) {
+        json refs = {{a.x(), a.y()}, {b.x(), b.y()}};
+        core.run("feature.create",
+                 {{"type", "line"}, {"name", name}, {"refs", refs}});
+    };
+    segment("L", {0, 0}, {10, 0});
+    segment("M", {0, 10}, {10, 10});
+    core.run("feature.create",
+             {{"type", "point"}, {"name", "P"}, {"params", {5, 5}}});
+    core.run("feature.create",
+             {{"type", "distance"}, {"name", "D"}, {"refs", {"P", "L"}}});
+    auto panelNow = [&] {
+        QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+        return window.findChild<DeletionPanel *>("deletionPanel");
+    };
+    // Reassign: the dependent gets a new input, clicked in the view.
+    window.askDeletion = [](const json &) {
+        return MainWindow::DeletionChoice::Reassign;
+    };
+    core.setSelection({idOf("L")});
+    window.findChild<QAction *>("delete")->trigger();
+    DeletionPanel *panel = panelNow();
+    check("deletion panel", panel && panel->list().count() == 1 &&
+                                !panel->okButton().isEnabled() &&
+                                shapeNamed("L"));
+    click(&v, v.toScreen({5, 10}));
+    check("dependent resolved", panel && panel->okButton().isEnabled());
+    if (panel)
+        panel->okButton().click();
+    const Shape *d = shapeNamed("D");
+    check("reassigned", !shapeNamed("L") && d &&
+                            d->data["refs"][1] == idOf("M") &&
+                            !v.picker);
+    // Cancel changes nothing.
+    segment("N", {0, 20}, {10, 20});
+    core.run("feature.create",
+             {{"type", "distance"}, {"name", "E"}, {"refs", {"P", "N"}}});
+    core.setSelection({idOf("N")});
+    window.findChild<QAction *>("delete")->trigger();
+    panel = panelNow();
+    click(&v, v.toScreen({5, 10}));
+    if (panel)
+        panel->reject();
+    check("deletion cancelled", panel && shapeNamed("N") && shapeNamed("E") &&
+                                    shapeNamed("E")->data["refs"][1] ==
+                                        idOf("N"));
+    // Delete them too.
+    window.askDeletion = [](const json &) {
+        return MainWindow::DeletionChoice::Cascade;
+    };
+    core.setSelection({idOf("N")});
+    window.findChild<QAction *>("delete")->trigger();
+    check("cascade", !shapeNamed("N") && !shapeNamed("E") &&
+                         shapeNamed("D"));
+    window.askDeletion = nullptr;
+
+    // --- scale and settings ---
+    // @impl 0f87-6b1a-4b77-d8f3
+    std::vector<ScaleChoice> metric = scalesFor("mm");
+    std::vector<ScaleChoice> imperial = scalesFor("in");
+    check("scales follow the unit",
+          metric.size() > 8 && metric.back().label == "1:1000" &&
+              std::any_of(imperial.begin(), imperial.end(),
+                          [](const ScaleChoice &c) {
+                              return c.label == "1/4\" = 1'";
+                          }) &&
+              scalesFor("m").back().label == "1:10000");
+    window.scaleButton().menu()->aboutToShow();
+    QAction *half = nullptr;
+    for (QAction *a : window.scaleButton().menu()->actions())
+        if (a->text() == "1:2")
+            half = a;
+    if (half)
+        half->trigger();
+    check("scale chosen", half && v.scaleText() == "1:2");
+    ViewSettings saved = ViewSettings::current();
+    ViewSettings::current().background = QColor(255, 255, 255);
+    ViewSettings::current().grid = false;
+    QImage plain = v.grab().toImage();
+    check("background setting",
+          plain.pixelColor(plain.width() / 3, plain.height() / 3) ==
+              QColor(255, 255, 255));
+    ViewSettings::current() = saved;
+
+    // --- the local socket: a script changes the open drawing ---
+    // @impl 0f87-6b1a-4b77-4b19
+#ifndef _WIN32
+    {
+        QTemporaryDir sockets;
+        QFile::setPermissions(sockets.path(), QFileDevice::ReadOwner |
+                                                  QFileDevice::WriteOwner |
+                                                  QFileDevice::ExeOwner);
+        QString path = core.serve(QDir(sockets.path()).filePath("t.sock"));
+        check("serving", !path.isEmpty() && core.socketPath() == path);
+        int fd = socket(AF_UNIX, SOCK_STREAM, 0);
+        sockaddr_un addr{};
+        addr.sun_family = AF_UNIX;
+        std::snprintf(addr.sun_path, sizeof addr.sun_path, "%s",
+                      qPrintable(path));
+        bool connected =
+            fd >= 0 &&
+            ::connect(fd, reinterpret_cast<sockaddr *>(&addr), sizeof addr) ==
+                0;
+        json call = {{"jsonrpc", "2.0"}, {"id", 1}, {"method", "tools/call"}};
+        call["params"] = {{"name", "feature_create"},
+                          {"arguments", {{"type", "point"},
+                                         {"name", "FromScript"},
+                                         {"params", {1, 2}}}}};
+        std::string request = call.dump() + "\n";
+        if (connected)
+            connected = ::write(fd, request.data(), request.size()) ==
+                        ssize_t(request.size());
+        QElapsedTimer t;
+        t.start();
+        while (!shapeNamed("FromScript") && t.elapsed() < 3000)
+            QApplication::processEvents(QEventLoop::AllEvents, 50);
+        check("a script changes the open drawing",
+              connected && shapeNamed("FromScript"));
+        if (fd >= 0)
+            ::close(fd);
+    }
+#endif
 
     std::printf("%d failed\n", failures);
     return failures ? 1 : 0;

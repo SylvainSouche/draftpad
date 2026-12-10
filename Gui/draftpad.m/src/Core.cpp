@@ -1,9 +1,12 @@
 #include "Core.h"
 
 #include <dp/Error.h>
+#include <dp/LocalServer.h>
 #include <dp/Plugin.h>
 #include <dp/Registry.h>
 #include <dp/Session.h>
+
+#include <QTimer>
 
 #include <algorithm>
 #include <cmath>
@@ -125,6 +128,40 @@ Core::Core(QObject *parent)
 
 Core::~Core() = default;
 
+// @impl 0f87-6b1a-4b77-4b19
+QString Core::serve(const QString &path)
+{
+    try {
+        std::string where = path.isEmpty()
+                                ? dp::LocalServer::defaultSocketPath()
+                                : path.toStdString();
+        server_ = std::make_unique<dp::LocalServer>(*session_, where, false);
+    } catch (const dp::Error &e) {
+        emit failed(QString::fromStdString(e.what()));
+        return QString();
+    }
+    if (session_->lease() && session_->lease()->client == dp::kLocalClient)
+        session_->releaseLease();
+    // The requests run here, on the GUI's thread, between its events;
+    // what they change shows at once.
+    serving_ = new QTimer(this);
+    connect(serving_, &QTimer::timeout, this, [this] {
+        server_->step(0);
+        if (session_->version() != version_) {
+            refresh();
+            emit changed();
+        }
+    });
+    serving_->start(20);
+    return socketPath();
+}
+
+QString Core::socketPath() const
+{
+    return server_ ? QString::fromStdString(server_->socketPath())
+                   : QString();
+}
+
 int Core::loadPlugins(const QString &dir)
 {
     int n = 0;
@@ -139,6 +176,12 @@ std::optional<json> Core::run(const std::string &command, const json &params)
     std::optional<json> result;
     errorCode_.clear();
     errorData_ = nullptr;
+    // @impl 0f87-6b1a-4b77-4b19
+    // The GUI takes the lease for the length of its own command, on the
+    // fly, and gives it back, so that scripts get it in between; while
+    // a script holds it, the GUI's changes are refused.
+    const auto &lease = session_->lease();
+    bool held = lease && lease->client == dp::kLocalClient;
     try {
         result = session_->execute(command, params);
     } catch (const dp::Error &e) {
@@ -151,6 +194,9 @@ std::optional<json> Core::run(const std::string &command, const json &params)
     }
     // Documents, and tabs and layers: what is current is no change of
     // the drawing, but changes what is shown.
+    if (!held && session_->lease() &&
+        session_->lease()->client == dp::kLocalClient)
+        session_->releaseLease();
     bool document = command.rfind("document.", 0) == 0 ||
                     command.rfind("tab.", 0) == 0 ||
                     command.rfind("layer.", 0) == 0;

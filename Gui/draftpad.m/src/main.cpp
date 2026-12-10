@@ -1,10 +1,15 @@
 // draftpad: the Qt 6 GUI. It runs the core in-process and drives it
 // through the command API.
 //
-// Usage: draftpad [--selftest | --screenshots DIR] [FILE]
+// Usage: draftpad [--selftest | --screenshots DIR] [--no-socket] [FILE]
+//
+// Unless --no-socket, scripts and agents reach the open drawing on a
+// local socket only the user can open; its path is printed on stderr,
+// and shown in Help > About.
 #include "Core.h"
 #include "MainWindow.h"
 #include "SelfTest.h"
+#include "Settings.h"
 
 #include <QApplication>
 #include <QDir>
@@ -17,14 +22,21 @@ int main(int argc, char **argv)
 {
     QApplication app(argc, argv);
     QApplication::setApplicationName("draftpad");
+    QApplication::setOrganizationName("draftpad");
     QStringList args = QApplication::arguments().mid(1);
     bool selfTest = args.removeAll("--selftest") > 0;
+    bool socket = args.removeAll("--no-socket") == 0;
     QString shots;
     if (int i = int(args.indexOf("--screenshots"));
         i >= 0 && i + 1 < args.size()) {
         shots = args[i + 1];
         args.remove(i, 2);
     }
+
+    // The user's settings; the self test and screenshots use the
+    // defaults, to be the same everywhere.
+    if (!selfTest && shots.isEmpty())
+        ViewSettings::current().load();
 
     Core core;
     // Plugins: $DRAFTPAD_PLUGIN_PATH, then the lib folder next to bin.
@@ -37,6 +49,14 @@ int main(int argc, char **argv)
         QDir(QApplication::applicationDirPath()).filePath("../lib"));
     if (plugins == 0)
         std::fprintf(stderr, "draftpad: no plugin loaded\n");
+
+    // @impl 0f87-6b1a-4b77-4b19
+    if (socket && !selfTest && shots.isEmpty()) {
+        QString path = core.serve();
+        if (!path.isEmpty())
+            std::fprintf(stderr, "draftpad: serving on %s\n",
+                         qPrintable(path));
+    }
 
     MainWindow window(core);
     window.show();

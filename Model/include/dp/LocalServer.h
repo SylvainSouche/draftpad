@@ -60,6 +60,11 @@ public:
     /// Serves until stop() is called or, when stdio is served, until
     /// stdin ends.
     void run();
+    /// Serves what is waiting, waiting up to timeoutMs for something
+    /// (0: not at all): for a caller with its own event loop, such as
+    /// the GUI, which runs the requests on its own thread. Returns
+    /// false once serving is over (stop(), or the end of stdin).
+    bool step(int timeoutMs);
 
     /// Makes run() return; callable from any thread or signal handler.
     void stop();

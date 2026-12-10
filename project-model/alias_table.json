@@ -1841,6 +1841,12 @@
     "status": "verified",
     "type": "impl"
   },
+  "impl-gui-deletion-panel": {
+    "active": true,
+    "id": "0f87-6b1a-4b77-c275",
+    "status": "verified",
+    "type": "impl"
+  },
   "impl-gui-drag": {
     "active": true,
     "id": "0f87-6b19-dcd4-06fc",
@@ -1895,9 +1901,21 @@
     "status": "verified",
     "type": "impl"
   },
+  "impl-gui-settings-scale": {
+    "active": true,
+    "id": "0f87-6b1a-4b77-d8f3",
+    "status": "verified",
+    "type": "impl"
+  },
   "impl-gui-shell": {
     "active": true,
     "id": "0f87-6b19-a995-59a9",
+    "status": "verified",
+    "type": "impl"
+  },
+  "impl-gui-socket": {
+    "active": true,
+    "id": "0f87-6b1a-4b77-4b19",
     "status": "verified",
     "type": "impl"
   },
@@ -3615,6 +3633,12 @@
     "active": true,
     "id": "0f87-6b19-9bac-35ab",
     "status": "proposed",
+    "type": "test"
+  },
+  "test-gui-gaps": {
+    "active": true,
+    "id": "0f87-6b1a-4b78-5ec2",
+    "status": "passing",
     "type": "test"
   },
   "test-gui-operations": {

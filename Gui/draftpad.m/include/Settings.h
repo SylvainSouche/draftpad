@@ -1,0 +1,42 @@
+/// @file Settings.h
+/// The user's settings of the view: colors, grid, how far a press
+/// moves before it is a drag. Kept between sessions (QSettings).
+#pragma once
+
+#include <QColor>
+#include <QString>
+
+#include <vector>
+
+class QWidget;
+
+struct ViewSettings {
+    QColor background;
+    /// The origin reference and the axes.
+    QColor frame;
+    bool grid = true;
+    /// The grid's finest lines are at least this many pixels apart.
+    int gridSpacing = 6;
+    /// A press moved further than this, in pixels, is a drag.
+    int dragDistance = 4;
+
+    ViewSettings();
+    /// The settings in use.
+    static ViewSettings &current();
+    /// Reads the saved settings; writes them.
+    void load();
+    void save() const;
+};
+
+/// The scales offered for a length unit, as drafting practice has
+/// them: "1:1", "1:50", "1/4\" = 1'" ..., largest first; each with its
+/// ratio of the drawing on paper to the real size.
+struct ScaleChoice {
+    QString label;
+    double ratio;
+};
+std::vector<ScaleChoice> scalesFor(const QString &unit);
+
+/// The Settings dialog: changes, and saves, the current settings when
+/// accepted.
+bool editSettings(QWidget *parent);

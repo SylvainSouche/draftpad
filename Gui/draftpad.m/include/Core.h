@@ -17,9 +17,12 @@
 #include <vector>
 
 namespace dp {
+class LocalServer;
 class Registry;
 class Session;
 } // namespace dp
+
+class QTimer;
 
 /// A feature as the GUI draws it, taken from what the core describes.
 struct Shape {
@@ -172,6 +175,14 @@ public:
 
     dp::Session &session() { return *session_; }
 
+    /// Serves the session to scripts and agents on a local socket that
+    /// only the user's account can open (a path, or the default one);
+    /// returns its path, empty when it could not be opened (the reason
+    /// goes to failed()).
+    QString serve(const QString &path = QString());
+    /// The socket's path, empty when not serving.
+    QString socketPath() const;
+
 signals:
     /// The drawing changed: shapes, unit, file or undo state.
     void changed();
@@ -186,6 +197,8 @@ private:
 
     std::unique_ptr<dp::Registry> registry_;
     std::unique_ptr<dp::Session> session_;
+    std::unique_ptr<dp::LocalServer> server_;
+    QTimer *serving_ = nullptr;
     std::vector<Shape> shapes_, frames_;
     std::vector<TabInfo> tabs_;
     std::set<std::string> fullGroup_; ///< in a group with no freedom

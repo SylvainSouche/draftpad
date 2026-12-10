@@ -4,6 +4,7 @@
 #include "Viewer.h"
 
 #include "Palette.h"
+#include "Settings.h"
 #include "Plane.h"
 
 #include <QFontMetricsF>
@@ -139,7 +140,7 @@ QColor Viewer::frameColor(const std::string &id) const
         return palette::hover;
     if (core_.selected(id))
         return palette::selected;
-    return palette::frame;
+    return ViewSettings::current().frame;
 }
 
 std::string Viewer::axisAt(QPointF s) const
@@ -163,7 +164,7 @@ void Viewer::drawAxisOverlay(QPainter &p)
     for (const char *axis : {"x-axis", "y-axis"}) {
         bool x = axis[0] == 'x';
         QColor c = frameColor(std::string("frame:") + axis);
-        bool hot = c != palette::frame;
+        bool hot = c != ViewSettings::current().frame;
         p.setPen(QPen(c, hot ? 2.5 : 1.5));
         p.setBrush(c);
         QPointF tip = o + (x ? QPointF(kAxisArm, 0) : QPointF(0, -kAxisArm));

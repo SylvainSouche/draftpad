@@ -1,0 +1,170 @@
+#include "Settings.h"
+
+#include "Palette.h"
+
+#include <QCheckBox>
+#include <QColorDialog>
+#include <QDialogButtonBox>
+#include <QFormLayout>
+#include <QPushButton>
+#include <QSettings>
+#include <QSpinBox>
+#include <QVBoxLayout>
+
+#include <algorithm>
+#include <functional>
+#include <utility>
+
+// @impl 0f87-6b1a-4b77-d8f3
+ViewSettings::ViewSettings()
+    : background(palette::background), frame(palette::frame)
+{
+}
+
+ViewSettings &ViewSettings::current()
+{
+    static ViewSettings s;
+    return s;
+}
+
+void ViewSettings::load()
+{
+    QSettings q;
+    ViewSettings d;
+    background = q.value("view/background", d.background).value<QColor>();
+    frame = q.value("view/frame", d.frame).value<QColor>();
+    grid = q.value("view/grid", d.grid).toBool();
+    gridSpacing = std::clamp(q.value("view/gridSpacing", d.gridSpacing)
+                                 .toInt(),
+                             3, 60);
+    dragDistance = std::clamp(q.value("view/dragDistance", d.dragDistance)
+                                  .toInt(),
+                              1, 40);
+}
+
+void ViewSettings::save() const
+{
+    QSettings q;
+    q.setValue("view/background", background);
+    q.setValue("view/frame", frame);
+    q.setValue("view/grid", grid);
+    q.setValue("view/gridSpacing", gridSpacing);
+    q.setValue("view/dragDistance", dragDistance);
+}
+
+// @impl 0f87-6b1a-4b77-d8f3
+// Metric drawings take the usual ISO 5455 scales; drawings in inches
+// or feet the usual architectural and engineering ones.
+std::vector<ScaleChoice> scalesFor(const QString &unit)
+{
+    std::vector<ScaleChoice> v;
+    if (unit == "in" || unit == "ft") {
+        for (int k : {4, 2})
+            v.push_back({QString("%1:1").arg(k), double(k)});
+        v.push_back({"1:1", 1});
+        v.push_back({"1:2", 0.5});
+        v.push_back({"1:4", 0.25});
+        // Architectural: so many inches on paper to the foot.
+        for (auto [label, inches] :
+             {std::pair{"3\" = 1'", 3.0}, std::pair{"1 1/2\" = 1'", 1.5},
+              std::pair{"1\" = 1'", 1.0}, std::pair{"3/4\" = 1'", 0.75},
+              std::pair{"1/2\" = 1'", 0.5}, std::pair{"3/8\" = 1'", 0.375},
+              std::pair{"1/4\" = 1'", 0.25}, std::pair{"1/8\" = 1'", 0.125},
+              std::pair{"1/16\" = 1'", 0.0625}})
+            v.push_back({label, inches / 12});
+        // Engineering: an inch to so many feet.
+        for (int feet : {10, 20, 50, 100})
+            v.push_back({QString("1\" = %1'").arg(feet), 1.0 / (12 * feet)});
+        return v;
+    }
+    for (int k : {10, 5, 2})
+        v.push_back({QString("%1:1").arg(k), double(k)});
+    std::vector<int> down = {1, 2, 5, 10, 20, 50, 100, 200, 500, 1000};
+    if (unit == "m") // buildings and sites
+        down.insert(down.end(), {2000, 5000, 10000});
+    for (int k : down)
+        v.push_back({QString("1:%1").arg(k), 1.0 / k});
+    return v;
+}
+
+// @impl 0f87-6b1a-4b77-d8f3
+bool editSettings(QWidget *parent)
+{
+    ViewSettings s = ViewSettings::current();
+    QDialog dialog(parent);
+    dialog.setObjectName("settings");
+    dialog.setWindowTitle(QObject::tr("Settings"));
+    auto *form = new QFormLayout;
+    // A color: a button showing it, a click to choose another.
+    std::vector<std::function<void()>> shows;
+    auto colorButton = [&](QColor &color, const QString &title) {
+        auto *b = new QPushButton;
+        auto show = [b, &color] {
+            b->setStyleSheet(QString("background: %1; min-width: 48px")
+                                 .arg(color.name()));
+        };
+        show();
+        shows.push_back(show);
+        QObject::connect(b, &QPushButton::clicked, &dialog,
+                         [&color, show, title, &dialog] {
+                             QColor c = QColorDialog::getColor(
+                                 color, &dialog, title);
+                             if (c.isValid()) {
+                                 color = c;
+                                 show();
+                             }
+                         });
+        return b;
+    };
+    form->addRow(QObject::tr("Background"),
+                 colorButton(s.background, QObject::tr("Background")));
+    form->addRow(QObject::tr("Origin and axes"),
+                 colorButton(s.frame, QObject::tr("Origin and axes")));
+    auto *grid = new QCheckBox(QObject::tr("Show the grid"));
+    grid->setChecked(s.grid);
+    form->addRow(QObject::tr("Grid"), grid);
+    auto *spacing = new QSpinBox;
+    spacing->setRange(3, 60);
+    spacing->setSuffix(QObject::tr(" px"));
+    spacing->setValue(s.gridSpacing);
+    spacing->setToolTip(QObject::tr("The grid's finest lines are at least "
+                                    "this far apart; the grid adapts "
+                                    "to the zoom"));
+    form->addRow(QObject::tr("Grid spacing, at least"), spacing);
+    auto *drag = new QSpinBox;
+    drag->setRange(1, 40);
+    drag->setSuffix(QObject::tr(" px"));
+    drag->setValue(s.dragDistance);
+    drag->setToolTip(QObject::tr("A press moved further than this is a "
+                                 "drag, not a click"));
+    form->addRow(QObject::tr("Drag sensitivity"), drag);
+    auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok |
+                                         QDialogButtonBox::Cancel |
+                                         QDialogButtonBox::RestoreDefaults);
+    QObject::connect(buttons, &QDialogButtonBox::accepted, &dialog,
+                     &QDialog::accept);
+    QObject::connect(buttons, &QDialogButtonBox::rejected, &dialog,
+                     &QDialog::reject);
+    QObject::connect(buttons->button(QDialogButtonBox::RestoreDefaults),
+                     &QPushButton::clicked, &dialog, [&] {
+                         ViewSettings d;
+                         s.background = d.background;
+                         s.frame = d.frame;
+                         grid->setChecked(d.grid);
+                         spacing->setValue(d.gridSpacing);
+                         drag->setValue(d.dragDistance);
+                         for (auto &show : shows)
+                             show();
+                     });
+    auto *v = new QVBoxLayout(&dialog);
+    v->addLayout(form);
+    v->addWidget(buttons);
+    if (dialog.exec() == QDialog::Rejected)
+        return false;
+    s.grid = grid->isChecked();
+    s.gridSpacing = spacing->value();
+    s.dragDistance = drag->value();
+    ViewSettings::current() = s;
+    s.save();
+    return true;
+}

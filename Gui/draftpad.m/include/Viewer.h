@@ -68,6 +68,14 @@ public:
     /// Ends a command that takes any number of clicks (polyline, split,
     /// the features of a symmetry), as Enter or a double click do.
     void complete();
+    /// What a click gives a panel that asks for an input (the deletion
+    /// panel): the point input there, and the feature there, if any.
+    struct Pick {
+        nlohmann::json point;
+        std::string feature;
+    };
+    /// While set, a click goes to it instead of the active command.
+    std::function<void(const Pick &)> picker;
     /// Asks the text of a text annotation; nothing when cancelled.
     std::function<std::optional<QString>()> askText;
     bool persistent() const { return persistent_; }
@@ -89,6 +97,12 @@ public:
     void redoView();
     /// The scale of the view against paper, as "1:2" or "5:1".
     QString scaleText() const;
+    /// The scale as a ratio of the view to the real size, and set as
+    /// one, about the view's center.
+    double scaleRatio() const;
+    void setScaleRatio(double ratio);
+    /// Pixels per drawing unit at 1:1.
+    double paperScale() const;
 
 signals:
     void toolChanged();

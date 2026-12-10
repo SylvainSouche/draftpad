@@ -345,8 +345,17 @@ void LocalServer::stop()
 
 void LocalServer::run()
 {
+    while (step(250)) {
+    }
+}
+
+// @impl 0f87-6b1a-4b77-4b19
+bool LocalServer::step(int timeoutMs)
+{
     auto &conns = impl_->connections;
-    while (!stopping_) {
+    if (stopping_)
+        return false;
+    {
         std::vector<pollfd> fds;
         fds.push_back({wake_[0], POLLIN, 0});
         if (listen_ >= 0)
@@ -374,7 +383,7 @@ void LocalServer::run()
                 owner.push_back(&c);
             }
         }
-        if (poll(fds.data(), fds.size(), 250) < 0 && errno != EINTR)
+        if (poll(fds.data(), fds.size(), timeoutMs) < 0 && errno != EINTR)
             throw Error("socket-failed", std::strerror(errno));
         session_.tick(); // a lease may have run out
         char drain[64];
@@ -534,8 +543,9 @@ void LocalServer::run()
             }
         }
         if (stdio_ && !impl_->stdioOpen)
-            return;
+            return false;
     }
+    return !stopping_;
 }
 
 } // namespace dp

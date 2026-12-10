@@ -1,5 +1,7 @@
 #include "MainWindow.h"
+#include "DeletionPanel.h"
 #include "Icons.h"
+#include "Settings.h"
 
 #include <dp/Units.h>
 
@@ -16,12 +18,14 @@
 #include <QMenu>
 #include <QMenuBar>
 #include <QMessageBox>
+#include <QPushButton>
 #include <QSplitter>
 #include <QStatusBar>
 #include <QTabBar>
 #include <QTabWidget>
 #include <QTableWidget>
 #include <QToolBar>
+#include <QToolButton>
 #include <QTreeWidget>
 #include <QTreeWidgetItemIterator>
 #include <QVBoxLayout>
@@ -97,7 +101,15 @@ MainWindow::MainWindow(Core &core, QWidget *parent)
     prompt_ = new QLabel;
     position_ = new QLabel;
     units_ = new QLabel;
-    scale_ = new QLabel;
+    // @impl 0f87-6b1a-4b77-d8f3
+    scale_ = new QToolButton;
+    scale_->setObjectName("scale");
+    scale_->setAutoRaise(true);
+    scale_->setPopupMode(QToolButton::InstantPopup);
+    scale_->setMenu(new QMenu(scale_));
+    scale_->setToolTip(tr("The scale of the view on paper: choose one"));
+    connect(scale_->menu(), &QMenu::aboutToShow, this,
+            &MainWindow::fillScales);
     position_->setMinimumWidth(160);
     statusBar()->addWidget(feedback_, 2);
     statusBar()->addWidget(hovered_, 1);
@@ -250,8 +262,8 @@ void MainWindow::buildMenus()
     // @impl 0f87-6b19-fa5e-d130
     // Cut is a deletion: what depends on it is asked about.
     cut_ = edit->addAction(tr("Cu&t"), QKeySequence::Cut, this, [this, ids] {
-        if (runDeletion("edit.cut", {{"ids", ids()}}))
-            core_.setSelection({});
+        runDeletion("edit.cut", {{"ids", ids()}},
+                    [this] { core_.setSelection({}); });
     });
     copy_ = edit->addAction(tr("&Copy"), QKeySequence::Copy, this,
                             [this, ids] {
@@ -315,7 +327,9 @@ void MainWindow::buildMenus()
                                 QKeySequence(Qt::ALT | Qt::Key_Right),
                                 viewer_, [this] { viewer_->redoView(); });
     view->addSeparator();
-    view->addAction(tr("&Scale..."))->setEnabled(false);
+    view->addAction(tr("&Scale..."), this, [this] {
+        scale_->showMenu();
+    });
     view->addAction(tr("&Units..."), this, [this] {
         QStringList units;
         for (const char *u : {"mm", "cm", "m", "in", "ft"})
@@ -328,7 +342,24 @@ void MainWindow::buildMenus()
         if (ok)
             core_.run("document.setUnit", {{"unit", u.toStdString()}});
     });
-    view->addAction(tr("Se&ttings..."))->setEnabled(false);
+    view->addAction(tr("Se&ttings..."), this, [this] {
+        if (editSettings(this))
+            viewer_->update();
+    })->setObjectName("settings");
+
+    QMenu *help = menuBar()->addMenu(tr("&Help"));
+    help->addAction(tr("&About draftpad"), this, [this] {
+        QString socket = core_.socketPath();
+        QMessageBox::about(
+            this, tr("About draftpad"),
+            tr("<b>draftpad</b>, a 2D parametric drafting program.") +
+                "<p>" +
+                (socket.isEmpty()
+                     ? tr("Scripts cannot reach this drawing: no socket.")
+                     : tr("Scripts and agents reach this drawing on "
+                          "<tt>%1</tt>.")
+                           .arg(socket.toHtmlEscaped())));
+    });
 
     // @impl 0f87-6b19-e55e-79df
     // The Select command, in a toolbar of its own and the Edit menu:
@@ -568,8 +599,9 @@ void MainWindow::showParams()
     syncing_ = true;
     // A row: its label, its value, and what editing it changes: "name",
     // "param:<name>", or nothing (read-only).
-    auto row = [this](const QString &k, const QString &v,
-                      const QString &edits = QString()) {
+    const bool anonymous = s->anonymous;
+    auto row = [this, anonymous](const QString &k, const QString &v,
+                                 const QString &edits = QString()) {
         int r = params_->rowCount();
         params_->insertRow(r);
         auto *key = new QTableWidgetItem(k);
@@ -580,6 +612,15 @@ void MainWindow::showParams()
         if (edits.isEmpty()) {
             value->setFlags(value->flags() & ~Qt::ItemIsEditable);
             value->setForeground(Qt::darkGray);
+        }
+        // @impl 0f87-6b1a-4b77-d8f3
+        // An anonymous point's fields are grayed: editing one makes it
+        // a real point.
+        if (anonymous) {
+            key->setForeground(Qt::gray);
+            value->setForeground(Qt::gray);
+            value->setToolTip(tr("An anonymous point: changing it makes "
+                                 "it a named point"));
         }
         params_->setItem(r, 0, key);
         params_->setItem(r, 1, value);
@@ -700,29 +741,77 @@ void MainWindow::deleteSelection()
     json ids = json::array();
     for (const std::string &id : core_.selectedFeatures())
         ids.push_back(id);
-    if (!ids.empty() && runDeletion("feature.delete", {{"ids", ids}}))
-        core_.setSelection({});
+    if (!ids.empty())
+        runDeletion("feature.delete", {{"ids", ids}},
+                    [this] { core_.setSelection({}); });
 }
 
-std::optional<json> MainWindow::runDeletion(const std::string &command,
-                                            json p)
+// @impl 0f87-6b1a-4b77-c275
+// Cancel, change the inputs of what depends on it, or delete that too.
+void MainWindow::runDeletion(const std::string &command, json p,
+                             std::function<void()> done)
 {
-    if (auto r = core_.run(command, p))
-        return r;
+    if (core_.run(command, p)) {
+        if (done)
+            done();
+        return;
+    }
     if (core_.lastErrorCode() != "has-dependents")
-        return std::nullopt;
-    // Reassigning dependents comes with the deletion panel; until then,
-    // the choice is to delete them too, or not to delete.
-    std::size_t n = core_.lastErrorData().size();
-    auto answer = QMessageBox::question(
-        this, tr("Delete"),
-        tr("%n other feature(s) depend on what is deleted. Delete them "
-           "too?", "", int(n)),
-        QMessageBox::YesToAll | QMessageBox::Cancel, QMessageBox::Cancel);
-    if (answer != QMessageBox::YesToAll)
-        return std::nullopt;
-    p["cascade"] = true;
-    return core_.run(command, p);
+        return;
+    json conflicts = core_.lastErrorData();
+    feedback_->clear();
+    DeletionChoice choice = DeletionChoice::Cancel;
+    if (askDeletion) {
+        choice = askDeletion(conflicts);
+    } else {
+        std::set<std::string> ids;
+        for (const json &c : conflicts)
+            ids.insert(c.value("id", ""));
+        QMessageBox box(QMessageBox::Question, tr("Delete"),
+                        tr("%n other feature(s) depend on what is "
+                           "deleted.",
+                           "", int(ids.size())),
+                        QMessageBox::Cancel, this);
+        box.setInformativeText(tr("Give them new inputs one by one, or "
+                                  "delete them too?"));
+        QPushButton *reassign =
+            box.addButton(tr("Change Their Inputs..."),
+                          QMessageBox::AcceptRole);
+        QPushButton *cascade =
+            box.addButton(tr("Delete Them Too"), QMessageBox::DestructiveRole);
+        box.setDefaultButton(reassign);
+        box.exec();
+        choice = box.clickedButton() == reassign  ? DeletionChoice::Reassign
+                 : box.clickedButton() == cascade ? DeletionChoice::Cascade
+                                                  : DeletionChoice::Cancel;
+    }
+    if (choice == DeletionChoice::Cascade) {
+        p["cascade"] = true;
+        if (core_.run(command, p) && done)
+            done();
+    } else if (choice == DeletionChoice::Reassign) {
+        auto *panel =
+            new DeletionPanel(core_, *viewer_, command, p, conflicts, this);
+        connect(panel, &DeletionPanel::deleted, this, [done] {
+            if (done)
+                done();
+        });
+        panel->show();
+    }
+}
+
+void MainWindow::fillScales()
+{
+    QMenu *menu = scale_->menu();
+    menu->clear();
+    for (const ScaleChoice &c : scalesFor(core_.unit())) {
+        QAction *a = menu->addAction(c.label);
+        a->setCheckable(true);
+        a->setChecked(std::abs(viewer_->scaleRatio() / c.ratio - 1) < 1e-3);
+        double ratio = c.ratio;
+        connect(a, &QAction::triggered, this,
+                [this, ratio] { viewer_->setScaleRatio(ratio); });
+    }
 }
 
 void MainWindow::updateStatus()

@@ -2,6 +2,7 @@
 
 #include "Palette.h"
 #include "Plane.h"
+#include "Settings.h"
 
 #include <dp/Units.h>
 
@@ -167,16 +168,31 @@ void Viewer::zoomOnSelection()
     fit(chosen);
 }
 
-QString Viewer::scaleText() const
+double Viewer::paperScale() const
 {
-    // Pixels per drawing unit, against pixels per paper unit.
+    // Pixels per drawing unit on paper, at 1:1.
     double mmPerUnit = 1;
     try {
         mmPerUnit = dp::unitInMm(core_.unit().toStdString());
     } catch (...) {
     }
-    double paper = logicalDpiX() / 25.4 * mmPerUnit;
-    double r = view_.scale / paper;
+    return logicalDpiX() / 25.4 * mmPerUnit;
+}
+
+double Viewer::scaleRatio() const { return view_.scale / paperScale(); }
+
+// @impl 0f87-6b1a-4b77-d8f3
+void Viewer::setScaleRatio(double ratio)
+{
+    ViewState v = view_;
+    v.scale = ratio * paperScale();
+    setView(v);
+}
+
+QString Viewer::scaleText() const
+{
+    // Pixels per drawing unit, against pixels per paper unit.
+    double r = scaleRatio();
     auto fmt = [](double x) {
         return QString::number(x, 'g', x >= 100 ? 4 : 3);
     };
@@ -408,6 +424,11 @@ void Viewer::select(QPointF screen, bool toggle)
 
 void Viewer::click(QPointF s, Qt::KeyboardModifiers mods)
 {
+    if (picker) {
+        Pick k{inputAt(s, mods & Qt::ShiftModifier).value, featureAt(s)};
+        picker(k);
+        return;
+    }
     if (tool_ == Tool::Select) {
         select(s, mods & (Qt::ShiftModifier | Qt::ControlModifier));
         return;
@@ -550,8 +571,10 @@ void Viewer::mouseMoveEvent(QMouseEvent *e)
     // With Select, a press on geometry that moves a few pixels is a
     // drag: the feature, or the selection it is in, moves with the
     // mouse, and the rest follows as far as the constraints let it.
+    // @impl 0f87-6b1a-4b77-d8f3
+    const double dragAt = ViewSettings::current().dragDistance;
     if (gesture_ == Gesture::Click && tool_ == Tool::Select &&
-        distance(mouse_, pressAt_) > 4) {
+        distance(mouse_, pressAt_) > dragAt) {
         // Geometry and guides move; constraints and annotations do not.
         auto movable = [](const Shape *s) {
             return s && (s->role == "geometry" || s->role == "guide");
@@ -577,7 +600,7 @@ void Viewer::mouseMoveEvent(QMouseEvent *e)
     // @impl 0f87-6b19-fc44-7cc4
     // Drawing a polyline, a press dragged makes the next element an arc.
     if (gesture_ == Gesture::Click && tool_ == Tool::Polyline &&
-        distance(mouse_, pressAt_) > 4)
+        distance(mouse_, pressAt_) > dragAt)
         gesture_ = Gesture::PolyDrag;
     if (gesture_ == Gesture::PolyDrag) {
         update();
@@ -768,17 +791,22 @@ void Viewer::keyReleaseEvent(QKeyEvent *e)
 // @impl 0f87-6b19-a995-19de
 void Viewer::drawGrid(QPainter &p)
 {
-    // Every decade step that is at least 6 pixels apart is drawn, the
-    // denser ones fainter: the grid adapts to the zoom.
+    // Every decade step that is at least the set spacing apart is
+    // drawn, the denser ones fainter: the grid adapts to the zoom.
+    const ViewSettings &settings = ViewSettings::current();
+    if (!settings.grid)
+        return;
+    const double least = settings.gridSpacing;
     QPointF w0 = toWorld({0, double(height())});
     QPointF w1 = toWorld({double(width()), 0});
-    int k = int(std::floor(std::log10(6 / view_.scale)));
+    int k = int(std::floor(std::log10(least / view_.scale)));
     for (int level = k + 3; level >= k; --level) {
         double step = std::pow(10.0, level);
         double px = step * view_.scale;
-        if (px < 6)
+        if (px < least)
             continue;
-        int alpha = int(std::clamp((px - 6) / 60.0, 0.0, 1.0) * 50) + 12;
+        int alpha =
+            int(std::clamp((px - least) / 60.0, 0.0, 1.0) * 50) + 12;
         p.setPen(QPen(QColor(0, 0, 0, alpha), 0));
         if ((w1.x() - w0.x()) / step > 2000)
             continue;
@@ -870,7 +898,7 @@ void Viewer::paintEvent(QPaintEvent *)
 {
     QPainter p(this);
     p.setRenderHint(QPainter::Antialiasing);
-    p.fillRect(rect(), palette::background);
+    p.fillRect(rect(), ViewSettings::current().background);
     drawGrid(p);
 
     // @impl 0f87-6b19-a995-19de
@@ -879,7 +907,7 @@ void Viewer::paintEvent(QPaintEvent *)
     const double arm = kOriginArm;
     auto framePen = [&](const char *id) {
         QColor c = frameColor(id);
-        p.setPen(QPen(c, c == palette::frame ? 1.5 : 2.5));
+        p.setPen(QPen(c, c == ViewSettings::current().frame ? 1.5 : 2.5));
     };
     framePen("frame:x-axis");
     p.drawLine(o, o + QPointF(arm, 0));
