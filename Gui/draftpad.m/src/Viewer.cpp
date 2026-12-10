@@ -13,6 +13,7 @@
 #include <QWheelEvent>
 
 #include <algorithm>
+#include <numbers>
 #include <cmath>
 
 using json = nlohmann::json;
@@ -422,6 +423,90 @@ void Viewer::select(QPointF screen, bool toggle)
     core_.setSelection(sel);
 }
 
+// @impl 0f87-6b1a-4f8d-740f
+void Viewer::selectBox(QPointF from, QPointF to, bool add)
+{
+    QRectF box = QRectF(from, to).normalized();
+    bool window = to.x() >= from.x();
+    // A shape as a polyline on the screen.
+    auto outline = [this](const Shape &s) {
+        std::vector<QPointF> pts;
+        auto arc = [&](double from, double sweep) {
+            int n = std::max(8, int(std::abs(sweep) / 5));
+            for (int i = 0; i <= n; ++i) {
+                double t = (from + sweep * i / n) * std::numbers::pi / 180;
+                pts.push_back(toScreen(
+                    s.a + s.radius * QPointF(std::cos(t), std::sin(t))));
+            }
+        };
+        switch (s.kind) {
+        case Shape::Kind::Point:
+            pts = {toScreen(s.a)};
+            break;
+        case Shape::Kind::Line:
+            if (!s.infinite)
+                pts = {toScreen(s.a), toScreen(s.b)};
+            break;
+        case Shape::Kind::Circle:
+            arc(0, 360);
+            break;
+        case Shape::Kind::Arc:
+            arc(s.start, s.sweep);
+            break;
+        default: // guides, constraints and annotations: by click only
+            break;
+        }
+        return pts;
+    };
+    auto touches = [&box](const std::vector<QPointF> &pts) {
+        for (const QPointF &q : pts)
+            if (box.contains(q))
+                return true;
+        const QLineF sides[] = {{box.topLeft(), box.topRight()},
+                                {box.topRight(), box.bottomRight()},
+                                {box.bottomRight(), box.bottomLeft()},
+                                {box.bottomLeft(), box.topLeft()}};
+        for (std::size_t i = 1; i < pts.size(); ++i)
+            for (const QLineF &side : sides)
+                if (QLineF(pts[i - 1], pts[i]).intersects(side, nullptr) ==
+                    QLineF::BoundedIntersection)
+                    return true;
+        return false;
+    };
+    std::vector<std::string> sel = add ? core_.selection()
+                                       : std::vector<std::string>{};
+    for (const Shape &s : core_.shapes()) {
+        if (!core_.shown(s) || !core_.onActiveTab(s))
+            continue;
+        std::vector<QPointF> pts = outline(s);
+        if (pts.empty())
+            continue;
+        bool in = window ? std::all_of(pts.begin(), pts.end(),
+                                       [&box](const QPointF &q) {
+                                           return box.contains(q);
+                                       })
+                         : touches(pts);
+        if (in && std::find(sel.begin(), sel.end(), s.id) == sel.end())
+            sel.push_back(s.id);
+    }
+    core_.setSelection(sel);
+}
+
+void Viewer::drawBox(QPainter &p)
+{
+    if (gesture_ != Gesture::Box)
+        return;
+    QRectF box = QRectF(pressAt_, mouse_).normalized();
+    bool window = mouse_.x() >= pressAt_.x();
+    QColor c = palette::accent;
+    p.save();
+    p.setPen(QPen(c, 1, window ? Qt::SolidLine : Qt::DashLine));
+    c.setAlpha(window ? 40 : 24);
+    p.setBrush(c);
+    p.drawRect(box);
+    p.restore();
+}
+
 void Viewer::click(QPointF s, Qt::KeyboardModifiers mods)
 {
     if (picker) {
@@ -581,7 +666,22 @@ void Viewer::mouseMoveEvent(QMouseEvent *e)
         };
         std::string id = featureAt(pressAt_);
         const Shape *s = core_.shape(id);
-        if (movable(s)) {
+        // @impl 0f87-6b1a-5053-1bf6
+        // A note's leader or text: dragged to a new place.
+        const json props =
+            s ? s->data.value("props", json::object()) : json::object();
+        std::string place = props.contains("leader")     ? "leader"
+                            : props.contains("position") ? "position"
+                                                         : "";
+        if (s && !movable(s) && !place.empty() && props[place].is_array()) {
+            noteId_ = id;
+            noteKey_ = place;
+            noteFrom_ = {props[place][0].get<double>(),
+                         props[place][1].get<double>()};
+            gesture_ = Gesture::NoteDrag;
+            dragRecorded_ = false;
+            setCursor(Qt::SizeAllCursor);
+        } else if (movable(s)) {
             dragIds_.clear();
             if (core_.selected(id)) {
                 for (const std::string &k : core_.selection())
@@ -594,7 +694,10 @@ void Viewer::mouseMoveEvent(QMouseEvent *e)
             dragRecorded_ = false;
             setCursor(Qt::SizeAllCursor);
         } else {
-            gesture_ = Gesture::None; // not a click any more
+            // @impl 0f87-6b1a-4f8d-740f
+            // On nothing movable: a box. Dragged to the right it takes
+            // what is wholly inside; to the left, what it touches.
+            gesture_ = Gesture::Box;
         }
     }
     // @impl 0f87-6b19-fc44-7cc4
@@ -602,12 +705,16 @@ void Viewer::mouseMoveEvent(QMouseEvent *e)
     if (gesture_ == Gesture::Click && tool_ == Tool::Polyline &&
         distance(mouse_, pressAt_) > dragAt)
         gesture_ = Gesture::PolyDrag;
-    if (gesture_ == Gesture::PolyDrag) {
+    if (gesture_ == Gesture::PolyDrag || gesture_ == Gesture::Box) {
         update();
         return;
     }
     if (gesture_ == Gesture::Drag) {
         dragTo(mouse_);
+        return;
+    }
+    if (gesture_ == Gesture::NoteDrag) {
+        dragNote(mouse_, e->modifiers() & Qt::ShiftModifier);
         return;
     }
     if (gesture_ == Gesture::Ruler) {
@@ -681,8 +788,14 @@ void Viewer::mouseReleaseEvent(QMouseEvent *e)
         restoreCursor();
         return;
     }
-    if (g == Gesture::Drag) {
+    if (g == Gesture::Drag || g == Gesture::NoteDrag) {
         restoreCursor();
+        return;
+    }
+    if (g == Gesture::Box) {
+        selectBox(pressAt_, e->position(),
+                  e->modifiers() & (Qt::ShiftModifier | Qt::ControlModifier));
+        update();
         return;
     }
     if (g == Gesture::PolyDrag) {
@@ -729,6 +842,23 @@ void Viewer::dragTo(QPointF screen)
     update();
 }
 
+// @impl 0f87-6b1a-5053-1bf6
+void Viewer::dragNote(QPointF screen, bool snap)
+{
+    // As dragTo: one step of the history for the whole drag.
+    if (dragRecorded_)
+        core_.run("edit.undo");
+    QPointF at = noteFrom_ + toWorld(screen) - toWorld(pressAt_);
+    if (snap) // shift: where the core quantizes it
+        if (auto r = core_.run("input.snap", {{"at", {at.x(), at.y()}}}))
+            at = {(*r)["at"][0].get<double>(), (*r)["at"][1].get<double>()};
+    std::uint64_t before = core_.version();
+    core_.run("feature.set",
+              {{"id", noteId_}, {"props", {{noteKey_, {at.x(), at.y()}}}}});
+    dragRecorded_ = core_.version() != before;
+    update();
+}
+
 void Viewer::mouseDoubleClickEvent(QMouseEvent *e)
 {
     // The first click of the two took the last input; the second ends.
@@ -758,6 +888,7 @@ void Viewer::keyPressEvent(QKeyEvent *e)
 {
     if (e->key() == Qt::Key_Escape) {
         setTool(Tool::Select);
+        emit escaped();
     } else if (e->key() == Qt::Key_Return || e->key() == Qt::Key_Enter) {
         complete();
     } else if (e->key() == Qt::Key_Space && !e->isAutoRepeat()) {
@@ -1030,6 +1161,7 @@ void Viewer::paintEvent(QPaintEvent *)
     // Fixed on the screen, over everything: the guide a ruler drag
     // drops, the axis overlay, the rulers.
     drawGuidePreview(p);
+    drawBox(p);
     drawAxisOverlay(p);
     drawRulers(p);
 }

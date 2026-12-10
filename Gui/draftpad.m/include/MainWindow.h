@@ -47,6 +47,9 @@ public:
     QAction *toolAction(const QString &key) { return keyed_.at(key); }
     /// The context menu of a feature.
     class QMenu *contextMenu(const std::string &id);
+    /// Lets the user click a new input for the selected feature's
+    /// input at this index, in the view (a double click on its row).
+    void replaceInput(int index);
     QLabel &statusPrompt() { return *prompt_; }
     QLabel &statusFeedback() { return *feedback_; }
     class QToolButton &scaleButton() { return *scale_; }
@@ -121,4 +124,5 @@ private:
     QAction *delete_ = nullptr, *zoomSel_ = nullptr;
     QAction *duplicate_ = nullptr;
     bool syncing_ = false; ///< tree or editor being filled by code
+    bool replacing_ = false; ///< the viewer's picker is replaceInput's
 };

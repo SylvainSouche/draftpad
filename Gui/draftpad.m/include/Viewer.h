@@ -106,6 +106,8 @@ public:
 
 signals:
     void toolChanged();
+    /// Escape was pressed: what waits for a click may give up.
+    void escaped();
     void viewChanged();
     /// What is under the mouse, for the status bar.
     void hovered(const QString &what);
@@ -146,7 +148,8 @@ private:
     };
     /// PolyDrag: a press dragged while drawing a polyline, which makes
     /// the next element an arc.
-    enum class Gesture { None, Pan, Zoom, Click, Drag, Ruler, PolyDrag };
+    enum class Gesture { None, Pan, Zoom, Click, Drag, Ruler, PolyDrag, Box,
+                         NoteDrag };
     /// An element of the polyline being drawn.
     struct PolyElement {
         Input to;
@@ -228,6 +231,14 @@ private:
     void drawRulers(QPainter &p);
     void drawAxisOverlay(QPainter &p);
     void drawGuidePreview(QPainter &p);
+    /// Box selection: the rectangle being dragged, and what it takes.
+    void drawBox(QPainter &p);
+    void selectBox(QPointF from, QPointF to, bool add);
+    /// NoteDrag: the note whose leader or text moves, which of its props
+    /// holds the place ("leader" or "position"), and where it was.
+    std::string noteId_, noteKey_;
+    QPointF noteFrom_;
+    void dragNote(QPointF screen, bool snap);
 
     Core &core_;
     ViewState view_;

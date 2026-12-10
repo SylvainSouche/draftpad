@@ -212,6 +212,24 @@ MainWindow::MainWindow(Core &core, QWidget *parent)
     });
     connect(params_, &QTableWidget::itemChanged, this,
             &MainWindow::paramEdited);
+    // Escape, or another selection, gives up replacing an input.
+    auto stopReplacing = [this] {
+        if (!replacing_)
+            return;
+        replacing_ = false;
+        viewer_->picker = nullptr;
+        prompt_->clear();
+    };
+    connect(viewer_, &Viewer::escaped, this, stopReplacing);
+    connect(&core_, &Core::selectionChanged, this, stopReplacing);
+    connect(params_, &QTableWidget::cellDoubleClicked, this,
+            [this](int r, int c) {
+                QTableWidgetItem *item = params_->item(r, 1);
+                QString edits =
+                    item ? item->data(Qt::UserRole).toString() : QString();
+                if (c == 1 && edits.startsWith("ref:"))
+                    replaceInput(edits.mid(4).toInt());
+            });
     setIconSize(QSize(22, 22));
     resize(1200, 800);
     refresh();
@@ -684,6 +702,23 @@ void MainWindow::showParams()
         });
         params_->setCellWidget(params_->rowCount() - 1, 1, box);
     }
+    // @impl 0f87-6b1a-50e3-7276
+    // Its inputs: a double click lets the user click another one.
+    const json refs = f.value("refs", json::array());
+    for (std::size_t i = 0; i < refs.size(); ++i) {
+        const json &r = refs[i];
+        const Shape *in = r.is_string() ? core_.shape(r) : nullptr;
+        QString text = in ? (in->anonymous ? tr("point at %1, %2")
+                                                 .arg(in->a.x())
+                                                 .arg(in->a.y())
+                                           : in->label())
+                          : valueText(r);
+        row(tr("input %1").arg(i + 1), text, "ref:" + QString::number(i));
+        QTableWidgetItem *v = params_->item(params_->rowCount() - 1, 1);
+        v->setFlags(v->flags() & ~Qt::ItemIsEditable);
+        v->setToolTip(tr("Double-click, then click its new input in the "
+                         "view"));
+    }
     const json &names = f.value("paramNames", json::array());
     const json &values = f.value("params", json::array());
     for (std::size_t i = 0; i < values.size(); ++i) {
@@ -727,6 +762,58 @@ void MainWindow::showParams()
     if (f.contains("state"))
         row(tr("state"), valueText(f["state"]));
     syncing_ = false;
+}
+
+// @impl 0f87-6b1a-50e3-7276
+void MainWindow::replaceInput(int index)
+{
+    if (core_.selection().size() != 1)
+        return;
+    std::string id = core_.selection().front();
+    const Shape *s = core_.shape(id);
+    if (!s || !s->data.contains("refs") ||
+        index >= int(s->data["refs"].size()))
+        return;
+    const json old = s->data["refs"][std::size_t(index)];
+    const Shape *was = old.is_string() ? core_.shape(old) : nullptr;
+    auto kindOf = [](const Shape *k) {
+        if (!k)
+            return Shape::Kind::Point; // a place
+        return k->kind == Shape::Kind::Arc ? Shape::Kind::Circle : k->kind;
+    };
+    Shape::Kind kind = kindOf(was);
+    QString what = kind == Shape::Kind::Point  ? tr("a point, or a place")
+                   : kind == Shape::Kind::Line ? tr("a line")
+                                               : tr("a circle or an arc");
+    prompt_->setText(tr("Click its new input: %1; Escape cancels").arg(what));
+    replacing_ = true;
+    viewer_->picker = [this, id, index, kind, kindOf,
+                       what](const Viewer::Pick &k) {
+        json input;
+        if (kind == Shape::Kind::Point)
+            input = k.point;
+        else if (const Shape *s = core_.shape(k.feature);
+                 s && kindOf(s) == kind && s->id != id)
+            input = Core::refOf(s->id);
+        if (input.is_null()) {
+            feedback_->setText(tr("Click %1").arg(what));
+            return;
+        }
+        // Clearing the picker destroys this lambda: copies first.
+        MainWindow *self = this;
+        const std::string feature = id;
+        const std::size_t at = std::size_t(index);
+        self->replacing_ = false;
+        self->viewer_->picker = nullptr;
+        self->prompt_->clear();
+        const Shape *now = self->core_.shape(feature);
+        if (!now)
+            return;
+        json refs = now->data.value("refs", json::array());
+        refs[at] = input;
+        self->core_.run("feature.set", {{"id", feature}, {"refs", refs}});
+        self->showParams();
+    };
 }
 
 void MainWindow::paramEdited(QTableWidgetItem *item)

@@ -559,6 +559,81 @@ int runSelfTest(MainWindow &window, Core &core)
                              gap(dl->b, {310, 304}) < 1e-6 &&
                              core.selection().empty());
 
+    // --- box selection ---
+    auto picked = [&](const char *name) {
+        const Shape *sh = shapeNamed(name);
+        return sh && core.selected(sh->id);
+    };
+    // To the right, what is wholly inside: the line and its ends.
+    drag(v.toScreen({298, 302}), v.toScreen({312, 306}));
+    check("window selection", picked("DL") && picked("D1"));
+    // To the left, what it touches: the line, not its far end.
+    drag(v.toScreen({306, 306}), v.toScreen({304, 302}));
+    check("crossing selection", picked("DL") && !picked("D1") &&
+                                    core.selection().size() == 1);
+    // With shift, added to the selection.
+    mouse(&v, QEvent::MouseButtonPress, v.toScreen({298, 302}),
+          Qt::LeftButton, Qt::LeftButton);
+    mouse(&v, QEvent::MouseMove, v.toScreen({301, 306}), Qt::NoButton,
+          Qt::LeftButton, Qt::ShiftModifier);
+    mouse(&v, QEvent::MouseButtonRelease, v.toScreen({301, 306}),
+          Qt::LeftButton, Qt::NoButton, Qt::ShiftModifier);
+    check("box adds with shift", picked("DL") && picked("D1"));
+    core.setSelection({});
+
+    // --- notes dragged ---
+    core.run("feature.create", {{"type", "text"},
+                                {"name", "Moved"},
+                                {"props", {{"text", "drag me"},
+                                           {"position", {300, 315}}}}});
+    v.grab(); // the notes' places are found when drawn
+    drag(v.toScreen({300, 315}), v.toScreen({304, 317}));
+    const Shape *moved = shapeNamed("Moved");
+    check("drag a text",
+          moved && moved->data["props"]["position"] == json({304.0, 317.0}));
+    core.run("edit.undo");
+    moved = shapeNamed("Moved");
+    check("a text drag is one undo step",
+          moved && moved->data["props"]["position"] == json({300.0, 315.0}));
+    core.run("feature.create", {{"type", "point"}, {"name", "D3"},
+                                {"params", {310, 304}}});
+    core.run("feature.create",
+             {{"type", "distance"},
+              {"name", "DD"},
+              {"refs", {"D1", "D3"}},
+              {"props", {{"constraint", false}, {"leader", {305, 296}}}}});
+    const Shape *dd = shapeNamed("DD");
+    if (dd) {
+        // On the dimension's line, under its text.
+        v.grab();
+        drag(v.toScreen({305, 296}), v.toScreen({305, 294}));
+        dd = shapeNamed("DD");
+    }
+    check("drag a leader",
+          dd && dd->data["props"]["leader"] == json({305.0, 294.0}));
+
+    // --- an input replaced from the parameter editor ---
+    core.run("feature.create", {{"type", "point"}, {"name", "D4"},
+                                {"params", {300, 310}}});
+    core.setSelection({shapeNamed("DL")->id});
+    int inputRow = -1;
+    for (int r = 0; r < params.rowCount(); ++r)
+        if (params.item(r, 0)->text() == "input 1")
+            inputRow = r;
+    check("inputs in the parameter editor",
+          inputRow >= 0 && params.item(inputRow, 1)->text() == "D1");
+    window.replaceInput(0);
+    click(&v, v.toScreen({300, 310}));
+    const Shape *dl4 = shapeNamed("DL");
+    check("input replaced by a click",
+          dl4 && gap(dl4->a, {300, 310}) < 1e-6 && !v.picker &&
+              dl4->data["refs"][0] == json(shapeNamed("D4")->id));
+    core.run("edit.undo");
+    window.replaceInput(0);
+    key(&v, Qt::Key_Escape);
+    check("Escape gives up replacing", !v.picker);
+    core.setSelection({});
+
     // --- rulers and the axis overlay ---
     auto guides = [&] { return count("guide"); };
     int g0 = guides();
