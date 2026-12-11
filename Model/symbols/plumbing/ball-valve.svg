@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"
+     fill="none" stroke="black" stroke-width="4">
+  <title>Ball valve</title>
+  <polygon points="15,32 41,45 41,55 15,68"/>
+  <polygon points="85,32 59,45 59,55 85,68"/>
+  <circle cx="50" cy="50" r="9"/>
+</svg>

@@ -63,6 +63,12 @@ public:
     std::function<DeletionChoice(const nlohmann::json &conflicts)>
         askDeletion;
 
+    /// Called with the new attribute dialog before it shows (the self
+    /// test fills it in and closes it).
+    std::function<void(class QDialog &)> attributeDialogShown;
+    /// Likewise with the symbol chooser.
+    std::function<void(class QDialog &)> symbolChooserShown;
+
     /// Opens a drawing file, after asking about unsaved changes.
     bool openFile(const QString &path);
     /// Saves, as a path if given.
@@ -111,6 +117,32 @@ private:
     QTabBar *sheets_ = nullptr;
     /// The tree's folders the user closed ("tab:<id>", "layer:<id>").
     std::set<QString> collapsed_;
+    /// The features the user opened in the tree, to see their
+    /// attributes.
+    std::set<std::string> opened_;
+    /// An attribute's value as shown: a length with the drawing's unit,
+    /// an angle in degrees, a boolean yes or no.
+    QString attributeText(const nlohmann::json &attribute) const;
+    /// The features the editor's Graphics rows change.
+    nlohmann::json styled_ = nlohmann::json::array();
+    /// Adds the Graphics rows for features, all geometry or guides.
+    void graphicsRows(const std::vector<const Shape *> &shapes);
+    /// Adds the Attributes rows of a feature.
+    void attributeRows(const Shape &s);
+    /// Asks for a new attribute of the selected feature, and adds it.
+    void addAttribute();
+    /// The attribute of the editor's current row, empty if none.
+    QString currentAttribute() const;
+    /// The marker annotation of the first feature the Graphics rows
+    /// change, an object (empty if none).
+    nlohmann::json currentAnnotation() const;
+    /// Sets the marker annotation of those features; null removes it.
+    void setAnnotation(const nlohmann::json &annotation);
+    /// Asks for their marker symbol, and draws them so.
+    void chooseMarker();
+    /// Asks for their annotation's symbol: for a new annotation, with
+    /// the usual offset and size.
+    void chooseAnnotation(bool fresh);
     QTableWidget *params_;
     QLabel *feedback_, *hovered_, *prompt_, *position_;
     class QToolButton *units_;

@@ -13,6 +13,7 @@ int runSelfTest(MainWindow &window, Core &core);
 
 /// draftpad --screenshots DIR FILE: opens a drawing and saves the
 /// documentation's images of the window in a directory (window.png,
-/// select.png, leader.png, ruler.png). Returns the exit code.
+/// select.png, leader.png, ruler.png, attributes.png). Returns the
+/// exit code.
 int takeScreenshots(MainWindow &window, Core &core, const QString &dir,
                     const QString &file);

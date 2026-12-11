@@ -44,6 +44,22 @@ Document &Session::document()
     return b ? b->doc : doc_;
 }
 
+// @impl 0f87-6b1c-3f2d-be22
+const std::string &Session::symbolSource(const std::string &key) const
+{
+    const auto &own = document().symbols();
+    if (auto it = own.find(key); it != own.end())
+        return it->second;
+    if (const SymbolEntry *e = libraries_.find(key))
+        return e->svg;
+    throw Error("unknown-symbol", "no symbol " + key);
+}
+
+void Session::useSymbol(const std::string &key)
+{
+    document().defineSymbol(key, symbolSource(key));
+}
+
 const Document &Session::document() const
 {
     const Branch *b = branch();

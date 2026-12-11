@@ -44,6 +44,27 @@ Shape shapeOf(const json &f)
     s.layer = f.value("layer", "");
     s.tab = f.value("tab", "");
     s.data = f;
+    // @impl 0f87-6b1c-26e7-7408
+    const json style = f.value("style", json::object());
+    if (style.contains("color"))
+        s.graphics.color =
+            QColor(QString::fromStdString(style["color"].get<std::string>()));
+    s.graphics.line = QString::fromStdString(style.value("line", ""));
+    s.graphics.width = style.value("width", 0.0);
+    s.graphics.point = QString::fromStdString(style.value("point", ""));
+    s.graphics.size = style.value("size", 0.0);
+    // @impl 0f87-6b1c-3f2d-be22
+    s.graphics.marker = style.value("marker", "");
+    if (style.contains("annotation")) {
+        const json &a = style["annotation"];
+        auto &g = s.graphics.annotation;
+        g.symbol = a.value("symbol", "");
+        const json offset = a.value("offset", json::array({0, 0}));
+        g.offset = {offset[0].get<double>(), offset[1].get<double>()};
+        g.drawingUnit = a.value("unit", "px") == "drawing";
+        g.size = a.value("size", g.drawingUnit ? 10.0 : 24.0);
+        g.leader = a.value("leader", false);
+    }
     const json &v = f.value("vertices", json::object());
     const json &props = f.value("props", json::object());
     try {

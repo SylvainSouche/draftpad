@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"
+     fill="none" stroke="black" stroke-width="4">
+  <title>Distribution board</title>
+  <rect x="15" y="32" width="70" height="36"/>
+  <polygon points="15,68 85,32 85,68" fill="black"/>
+</svg>

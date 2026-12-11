@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"
+     fill="none" stroke="black" stroke-width="4">
+  <title>Spot height</title>
+  <circle cx="50" cy="50" r="8"/>
+  <path d="M50 28 V42 M50 58 V72 M28 50 H42 M58 50 H72"/>
+</svg>

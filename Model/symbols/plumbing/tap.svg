@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"
+     fill="none" stroke="black" stroke-width="4">
+  <title>Tap</title>
+  <path d="M15 60 H60 V75 M48 30 V45 M36 30 H60"/>
+  <rect x="40" y="45" width="20" height="15"/>
+</svg>

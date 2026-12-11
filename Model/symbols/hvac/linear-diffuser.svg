@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"
+     fill="none" stroke="black" stroke-width="4">
+  <title>Linear diffuser</title>
+  <rect x="8" y="38" width="84" height="24"/>
+  <path d="M16 46 H84 M16 54 H84"/>
+</svg>

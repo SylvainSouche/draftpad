@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"
+     fill="none" stroke="black" stroke-width="4">
+  <title>Water heater</title>
+  <rect x="25" y="15" width="50" height="70" rx="8"/>
+  <path d="M35 70 L42 30 L50 70 L58 30 L65 70"/>
+</svg>

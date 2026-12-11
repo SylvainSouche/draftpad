@@ -5,6 +5,7 @@
 
 #include <nlohmann/json.hpp>
 
+#include <QColor>
 #include <QObject>
 #include <QPointF>
 #include <QString>
@@ -44,6 +45,26 @@ struct Shape {
     std::string layer;     ///< The layer it is on; none for the frame.
     std::string tab;       ///< The tab of that layer.
     nlohmann::json data;   ///< The core's description.
+    // @impl 0f87-6b1c-26e7-7408
+    /// Its own graphics, from its style; what is unset takes the
+    /// default.
+    struct Graphics {
+        QColor color;     ///< Invalid: the default.
+        QString line;     ///< "dash", "dot"...; empty: the default.
+        double width = 0; ///< Screen pixels; 0: the default.
+        QString point;    ///< "cross", "big-dot"...; empty: the default.
+        double size = 0;  ///< Screen pixels; 0: the default.
+        // @impl 0f87-6b1c-3f2d-be22
+        std::string marker; ///< The symbol of a point drawn as "svg".
+        /// A point's marker annotation: a symbol at an offset.
+        struct Annotation {
+            std::string symbol; ///< Empty: none.
+            QPointF offset;     ///< x right, y up.
+            bool drawingUnit = false; ///< Offset and size: else pixels.
+            double size = 24;   ///< Its height.
+            bool leader = false; ///< A line from the point to it.
+        } annotation;
+    } graphics;
 
     /// What the user calls it: its name, or else its type.
     QString label() const { return name.isEmpty() ? type : name; }

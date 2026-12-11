@@ -1,5 +1,6 @@
 #include "Viewer.h"
 #include "GpuSurface.h"
+#include "Symbols.h"
 
 #include "Palette.h"
 #include "Plane.h"
@@ -1060,27 +1061,138 @@ void Viewer::paintGrid(QPainter &p)
     }
 }
 
+namespace graphics {
+
+Qt::PenStyle penStyle(const QString &line)
+{
+    if (line == "dash")
+        return Qt::DashLine;
+    if (line == "dot")
+        return Qt::DotLine;
+    if (line == "dash-dot")
+        return Qt::DashDotLine;
+    if (line == "dash-dot-dot")
+        return Qt::DashDotDotLine;
+    return Qt::SolidLine;
+}
+
+void drawPoint(QPainter &p, QPointF c, const QString &symbol, double size,
+               const QColor &color, double width)
+{
+    const double h = size / 2;
+    p.setBrush(Qt::NoBrush);
+    p.setPen(QPen(color, width));
+    if (symbol == "dot" || symbol == "big-dot") {
+        // A small dot is a third of the size, a big one all of it.
+        const double r = symbol == "dot" ? std::max(1.0, size / 6) : h;
+        p.setPen(Qt::NoPen);
+        p.setBrush(color);
+        p.drawEllipse(c, r, r);
+        p.setBrush(Qt::NoBrush);
+        p.setPen(QPen(color, width)); // for the name next to it
+    } else if (symbol == "circle") {
+        p.drawEllipse(c, h, h);
+    } else if (symbol == "square") {
+        p.drawRect(QRectF(c.x() - h, c.y() - h, size, size));
+    } else if (symbol == "plus") {
+        p.drawLine(c + QPointF(-h, 0), c + QPointF(h, 0));
+        p.drawLine(c + QPointF(0, -h), c + QPointF(0, h));
+    } else { // a cross
+        p.drawLine(c + QPointF(-h, -h), c + QPointF(h, h));
+        p.drawLine(c + QPointF(-h, h), c + QPointF(h, -h));
+    }
+}
+
+} // namespace graphics
+
 void Viewer::drawShape(QPainter &p, const Shape &s, const QColor &color,
                        double thick, bool label)
 {
+    // @impl 0f87-6b1c-26e7-7408
+    // Its own pattern, else dashed for construction and other tabs.
     QPen pen(color, thick);
-    if (s.construction || !label)
+    if (label && !s.graphics.line.isEmpty())
+        pen.setStyle(graphics::penStyle(s.graphics.line));
+    else if (s.construction || !label)
         pen.setStyle(Qt::DashLine);
     p.setPen(pen);
     p.setBrush(Qt::NoBrush);
     switch (s.kind) {
     case Shape::Kind::Point: {
         QPointF c = toScreen(s.a);
-        if (s.anonymous) {
+        const Shape::Graphics &g = s.graphics;
+        // @impl 0f87-6b1c-3f2d-be22
+        // Its marker annotation: a symbol at an offset, in pixels or
+        // drawing units, a leader to it if wanted.
+        if (const SymbolArt *art = symbolArt(core_, g.annotation.symbol)) {
+            const auto &a = g.annotation;
+            const QPointF at =
+                a.drawingUnit
+                    ? toScreen(s.a + a.offset)
+                    : c + QPointF(a.offset.x(), -a.offset.y());
+            const double size =
+                a.drawingUnit ? a.size * view_.scale : a.size;
+            drawSymbol(p, *art, at, size, color, 1);
+            if (a.leader) {
+                // From the point to where it meets what the symbol
+                // draws (its ink's box); to the symbol's center if not.
+                const double k =
+                    size / std::max(art->box.width(), art->box.height());
+                const QRectF ink(at + (art->ink.topLeft() -
+                                       art->box.center()) * k,
+                                 art->ink.size() * k);
+                const QPointF d = at - c;
+                double enter = 0, leave = 1; // Liang-Barsky
+                auto clip = [&](double q, double r) {
+                    if (std::abs(q) < 1e-12)
+                        return r >= 0;
+                    double t = r / q;
+                    if (q < 0)
+                        enter = std::max(enter, t);
+                    else
+                        leave = std::min(leave, t);
+                    return enter <= leave;
+                };
+                const bool meets =
+                    clip(-d.x(), c.x() - ink.left()) &&
+                    clip(d.x(), ink.right() - c.x()) &&
+                    clip(-d.y(), c.y() - ink.top()) &&
+                    clip(d.y(), ink.bottom() - c.y());
+                const QPointF end = meets ? c + d * enter : at;
+                if (QLineF(c, end).length() > 2) {
+                    p.setPen(QPen(color, 1));
+                    p.drawLine(c, end);
+                }
+            }
+        }
+        const SymbolArt *marker =
+            g.point == "svg" ? symbolArt(core_, g.marker) : nullptr;
+        if (marker) {
+            const double size =
+                (g.size > 0 ? g.size : 3 * graphics::kPointSize) +
+                (thick > graphics::kLineWidth && label ? 2 : 0);
+            drawSymbol(p, *marker, c, size, color,
+                       g.width > 0 ? std::max(1.0, g.width / 2) : 1);
+            if (label && !s.anonymous) {
+                p.setPen(QPen(color, thick));
+                p.drawText(c + QPointF(size / 2 + 2, -size / 2 - 2),
+                           s.name);
+            }
+        } else if (s.anonymous && g.point.isEmpty() && g.size <= 0) {
             p.setPen(Qt::NoPen);
             p.setBrush(color);
             p.drawEllipse(c, thick + 0.5, thick + 0.5);
         } else {
-            p.setPen(QPen(color, thick));
-            p.drawLine(c + QPointF(-4, -4), c + QPointF(4, 4));
-            p.drawLine(c + QPointF(-4, 4), c + QPointF(4, -4));
-            if (label)
-                p.drawText(c + QPointF(6, -6), s.name);
+            // Its symbol, its size: what is unset, the default cross.
+            const double size =
+                (g.size > 0 ? g.size : graphics::kPointSize) +
+                (thick > graphics::kLineWidth && label ? 2 : 0);
+            graphics::drawPoint(p, c, g.point, size, color,
+                                g.width > 0 ? std::max(g.width, thick)
+                                            : thick);
+            if (label && !s.anonymous)
+                p.drawText(c + QPointF(size / 2 + 2, -size / 2 - 2),
+                           s.name);
         }
         break;
     }
@@ -1116,7 +1228,10 @@ void Viewer::drawShape(QPainter &p, const Shape &s, const QColor &color,
         break;
     }
     case Shape::Kind::Guide: {
-        p.setPen(QPen(color, thick - 0.5, Qt::DashLine));
+        p.setPen(QPen(color, thick - 0.5,
+                      s.graphics.line.isEmpty()
+                          ? Qt::DashLine
+                          : graphics::penStyle(s.graphics.line)));
         if (s.vertical) {
             double x = toScreen({s.position, 0}).x();
             p.drawLine(QPointF(x, 0), QPointF(x, height()));
@@ -1218,13 +1333,20 @@ void Viewer::paintView(QPainter &p)
             pre = pre || s.id == target_ || s.id == cutter_ ||
                   std::find(opIds_.begin(), opIds_.end(), s.id) !=
                       opIds_.end();
-            QColor color = s.kind == Shape::Kind::Guide ? palette::guide
+            // @impl 0f87-6b1c-26e7-7408
+            // Its own color and width; selected or about to be, the
+            // selection's color, a little wider.
+            QColor color = s.graphics.color.isValid() ? s.graphics.color
+                           : s.kind == Shape::Kind::Guide ? palette::guide
                            : s.construction ? palette::construction
                                             : palette::geometry;
-            double width = 1.5;
+            double width = s.graphics.width > 0 ? s.graphics.width
+                                                : graphics::kLineWidth;
+            if (s.kind == Shape::Kind::Point)
+                width = graphics::kLineWidth; // its strokes: drawShape
             if (chosen || pre) {
                 color = pre ? palette::hover : palette::selected;
-                width = 2.5;
+                width = std::max(2.5, width + 1);
             }
             drawShape(p, s, color, width);
         }

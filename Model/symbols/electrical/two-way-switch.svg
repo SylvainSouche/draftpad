@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"
+     fill="none" stroke="black" stroke-width="4">
+  <title>Switch, two way</title>
+  <circle cx="50" cy="50" r="8"/>
+  <path d="M56 44 L80 16 L88 23"/>
+  <path d="M44 56 L20 84 L12 77"/>
+</svg>

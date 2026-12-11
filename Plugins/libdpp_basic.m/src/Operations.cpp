@@ -369,6 +369,9 @@ json cutFeature(Session &s, const CutRequest &rq)
         Feature part;
         part.construction = source.construction;
         part.layer = source.layer;
+        // @impl 0f87-6b1c-26e7-0de1
+        part.attributes = source.attributes;
+        part.style = source.style;
         part.props = {{"operation", true}};
         if (!source.anonymous)
             part.name = source.name + "." + std::to_string(made.size() + 1);
@@ -450,6 +453,22 @@ std::map<Id, Id> insert(Document &doc, const std::vector<Feature> &copies,
         ids[old] = doc.add(std::move(f));
     }
     return ids;
+}
+
+// @impl 0f87-6b1c-3f2d-be22
+/// The clipboard of copied features, with the symbols they use, so that
+/// they paste into another drawing.
+json clipboardOf(const Document &doc, const std::vector<Feature> &copies)
+{
+    json features = json::array(), symbols = json::object();
+    for (const Feature &f : copies) {
+        features.push_back(featureToJson(f));
+        for (const std::string &k : symbolKeys(f.style))
+            if (auto it = doc.symbols().find(k); it != doc.symbols().end())
+                symbols[k] = it->second;
+    }
+    return {{"unit", doc.unit()}, {"features", features},
+            {"symbols", symbols}};
 }
 
 std::vector<Id> newIds(const std::map<Id, Id> &ids)
@@ -583,13 +602,10 @@ void addCopyCommands(Registry &r)
         "annotations",
         schema({{"ids", kStrings}}, {"ids"}), false,
         [](Session &s, const json &p) {
-            json features = json::array();
-            for (const Feature &f : collect(s.document(),
-                                            idsArg(s.document(), p)))
-                features.push_back(featureToJson(f));
-            s.clipboard() = {{"unit", s.document().unit()},
-                             {"features", features}};
-            return json{{"copied", features.size()}};
+            s.clipboard() = clipboardOf(
+                s.document(),
+                collect(s.document(), idsArg(s.document(), p)));
+            return json{{"copied", s.clipboard()["features"].size()}};
         }));
     r.addCommand(std::make_unique<SimpleCommand>(
         "edit.cut",
@@ -605,12 +621,10 @@ void addCopyCommands(Registry &r)
         [](Session &s, const json &p) {
             Document &doc = s.document();
             std::set<Id> ids = idsArg(doc, p);
-            json features = json::array();
-            for (const Feature &f : collect(doc, ids))
-                features.push_back(featureToJson(f));
+            json clip = clipboardOf(doc, collect(doc, ids));
             json result = deleteFeatures(doc, ids, p);
-            s.clipboard() = {{"unit", doc.unit()}, {"features", features}};
-            result["cut"] = features.size();
+            result["cut"] = clip["features"].size();
+            s.clipboard() = std::move(clip);
             return result;
         }));
     r.addCommand(std::make_unique<SimpleCommand>(
@@ -629,6 +643,9 @@ void addCopyCommands(Registry &r)
                 throw Error("unsupported", "pasting between drawings of "
                                            "different units is not "
                                            "supported yet");
+            const json symbols = clip.value("symbols", json::object());
+            for (const auto &[key, svg] : symbols.items())
+                doc.defineSymbol(key, svg.get<std::string>());
             Affine map;
             if (p.contains("offset"))
                 map = Affine::translation(pointArg(doc, p.at("offset")));

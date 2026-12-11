@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"
+     fill="none" stroke="black" stroke-width="4">
+  <title>Socket outlet with earth</title>
+  <path d="M25 55 A25 25 0 0 1 75 55"/>
+  <path d="M20 55 H80"/>
+  <path d="M50 55 V85"/>
+  <path d="M30 22 H70"/>
+</svg>

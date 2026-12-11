@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"
+     fill="none" stroke="black" stroke-width="4">
+  <title>Boiler</title>
+  <rect x="20" y="15" width="60" height="70"/>
+  <path d="M50 72 C36 72 34 58 42 48 C42 56 46 58 48 56 C44 46 50 36 56 32
+      C54 42 66 50 62 62 C60 68 56 72 50 72 Z"/>
+</svg>

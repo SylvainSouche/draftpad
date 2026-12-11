@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"
+     fill="none" stroke="black" stroke-width="4">
+  <title>Data outlet</title>
+  <polygon points="50,22 78,70 22,70"/>
+  <path d="M50 70 V88"/>
+</svg>

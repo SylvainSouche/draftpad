@@ -91,6 +91,54 @@ step of Undo.
 ![Line2 selected: purple in the view and the tree, its fields in the
 parameter editor](docs/images/select.png)
 
+### Attributes and graphics
+
+Besides its type's own settings, any feature can carry attributes of
+your own: Add... in the Attributes part of the parameter editor asks for
+a name, a type (integer, real number, length, angle, yes/no or text)
+and a value, typed as for a parameter ("12", "1.5 in", "30°", "yes").
+Names and values are edited in place; Remove, or the right-click menu,
+deletes the current one, and the menu changes its type. In the tree, a
+feature with attributes opens to list them as name: value. Copy and
+paste, duplicate and split take them along.
+
+Geometry and guides have their own graphics in the Graphics part: a
+color, a line pattern (solid, dash, dot, dash-dot, dash-dot-dot) and
+width, and for a point its symbol (cross, plus, small or big dot,
+circle, square) and size; Default goes back to the usual look. With
+several features selected, the editor shows only their graphics and
+sets them on all.
+
+![Pipe selected: its graphics and attributes in the parameter editor,
+listed under it in the tree](docs/images/attributes.png)
+
+### Symbols
+
+A point can be drawn as an SVG symbol: symbol... in its point list
+opens the symbol chooser, by library and category, with a search. A
+point can also carry a marker annotation: check annotation in its
+graphics, choose the symbol, and give its offset from the point (x to
+the right, y up) and its size, both in screen pixels or in drawing
+units, and whether a leader line goes from the point to it. Symbols are
+drawn in the feature's color.
+
+The default library holds common 2D CAD symbols: electrical (outlets,
+switches, lights, boards, protection), plumbing and drainage (valves,
+pumps, meters, drains, fixtures), HVAC (diffusers, grilles, dampers,
+fans, coils, units) and general ones (north arrow, levels, grid
+bubbles, section marks). Add library... in the chooser adds a folder of
+your own: its SVG files are the symbols, its subfolders their
+categories; it is added again at the next start. draftpad reads a
+plain subset of SVG (paths, lines, polylines, polygons, rectangles,
+circles, ellipses, groups and transforms; stroke and fill) and tells
+which files it left out and why: gradients, text, images and style
+sheets are not read. A drawing keeps a copy of each symbol it uses, so
+it opens the same where the library is not, and copy and paste takes
+them along. symbol.list, symbol.get, library.list, library.add and
+library.remove give scripts the same.
+
+![Points drawn as symbols and with marker annotations](docs/images/markers.png)
+
 ### Rulers, guides and the frame
 
 Drag from the top ruler to drop a horizontal guide, from the left one

@@ -3,6 +3,7 @@
 #include <dp/Evaluator.h>
 #include <dp/FeatureType.h>
 #include <dp/Registry.h>
+#include <dp/Symbol.h>
 
 #include <algorithm>
 #include <cctype>
@@ -318,9 +319,27 @@ void Document::restore(Id id, const std::optional<Feature> &f)
         features_.erase(id);
 }
 
+void Document::defineSymbol(const std::string &key, const std::string &svg)
+{
+    if (symbols_.count(key))
+        return;
+    parseSymbol(svg);
+    symbols_[key] = svg;
+}
+
+std::set<std::string> Document::usedSymbols() const
+{
+    std::set<std::string> keys;
+    for (const auto &[id, f] : features_)
+        for (const std::string &k : symbolKeys(f.style))
+            keys.insert(k);
+    return keys;
+}
+
 void Document::clear()
 {
     features_.clear();
+    symbols_.clear();
     unit_ = kDefaultUnit;
     tabs_.clear();
     currentLayers_.clear();

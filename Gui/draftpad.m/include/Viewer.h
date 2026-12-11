@@ -21,6 +21,24 @@ class GpuSurface;
 
 /// Where the view looks: the drawing point at its center, and pixels
 /// per drawing unit.
+// @impl 0f87-6b1c-26e7-7408
+/// Drawing a feature's graphics, in the view and in the editor's lists.
+namespace graphics {
+
+/// The default point symbol's size, and a line's width, in pixels.
+inline constexpr double kPointSize = 8;
+inline constexpr double kLineWidth = 1.5;
+
+/// The pen pattern of a line setting ("dash"...); solid by default.
+Qt::PenStyle penStyle(const QString &line);
+
+/// Draws a point symbol ("cross", "plus", "dot", "big-dot", "circle",
+/// "square") of a size, centered at c, its strokes width wide.
+void drawPoint(QPainter &p, QPointF c, const QString &symbol, double size,
+               const QColor &color, double width);
+
+} // namespace graphics
+
 struct ViewState {
     QPointF center;
     double scale = 4;

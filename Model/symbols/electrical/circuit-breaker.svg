@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"
+     fill="none" stroke="black" stroke-width="4">
+  <title>Circuit breaker</title>
+  <path d="M50 92 V68 L28 30 M50 8 V30"/>
+  <path d="M44 24 L56 36 M56 24 L44 36"/>
+</svg>

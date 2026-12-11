@@ -486,6 +486,20 @@ void MainWindow::fillTree()
         QTreeWidgetItem *item = add(parentOf(s), s, style);
         if (!s.active || !core_.shown(s))
             item->setForeground(0, Qt::gray);
+        // @impl 0f87-6b1c-26e7-1d6e
+        // Its custom attributes, "name: value", when it is opened.
+        for (const json &a : s.data.value("attributes", json::array())) {
+            auto *child = new QTreeWidgetItem(
+                item, {QString::fromStdString(a.value("name", "")) + ": " +
+                       attributeText(a)});
+            child->setFlags(Qt::ItemIsEnabled);
+            child->setForeground(0, palette::disabled);
+            child->setToolTip(0, QString::fromStdString(
+                                     a.value("type", "")));
+            child->setData(0, Qt::UserRole + 2, "attribute");
+        }
+        if (item->childCount() > 0)
+            item->setExpanded(opened_.count(s.id) > 0);
         if (s.construction) {
             QFont f = item->font(0);
             f.setItalic(true);

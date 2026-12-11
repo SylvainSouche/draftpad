@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"
+     fill="none" stroke="black" stroke-width="4">
+  <title>Floor drain</title>
+  <rect x="25" y="25" width="50" height="50"/>
+  <path d="M42 25 V75 M58 25 V75 M25 42 H75 M25 58 H75"/>
+</svg>

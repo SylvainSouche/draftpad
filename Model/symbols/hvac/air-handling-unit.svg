@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"
+     fill="none" stroke="black" stroke-width="4">
+  <title>Air handling unit</title>
+  <rect x="5" y="28" width="90" height="44"/>
+  <path d="M35 28 V72 M65 28 V72 M5 28 L35 72"/>
+  <path d="M35 72 L65 28"/>
+  <circle cx="80" cy="50" r="10"/>
+</svg>

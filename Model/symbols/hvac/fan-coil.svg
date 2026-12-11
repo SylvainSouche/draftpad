@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"
+     fill="none" stroke="black" stroke-width="4">
+  <title>Fan coil unit</title>
+  <rect x="10" y="25" width="80" height="50"/>
+  <circle cx="35" cy="50" r="15"/>
+  <path d="M58 75 L90 25"/>
+</svg>

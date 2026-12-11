@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"
+     fill="none" stroke="black" stroke-width="4">
+  <title>Wall light</title>
+  <circle cx="50" cy="42" r="20"/>
+  <path d="M35.9 27.9 L64.1 56.1 M64.1 27.9 L35.9 56.1"/>
+  <path d="M50 62 V80 M25 80 H75"/>
+</svg>

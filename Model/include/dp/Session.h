@@ -9,6 +9,7 @@
 #include <dp/Journal.h>
 #include <dp/Script.h>
 #include <dp/Solver.h>
+#include <dp/Symbol.h>
 
 #include <nlohmann/json.hpp>
 
@@ -110,6 +111,20 @@ public:
     /// The clipboard of copy, cut and paste: it outlives the drawing, so
     /// that features can be pasted into another one.
     nlohmann::json &clipboard() { return clipboard_; }
+
+    // @impl 0f87-6b1c-3f2d-be22
+    /// The symbol libraries: the default one, and those added; they
+    /// outlive the drawing.
+    SymbolLibraries &symbolLibraries() { return libraries_; }
+    const SymbolLibraries &symbolLibraries() const { return libraries_; }
+
+    /// The SVG of a symbol: the drawing's own copy, else a library's.
+    /// @throws dp::Error "unknown-symbol"
+    const std::string &symbolSource(const std::string &key) const;
+
+    /// Makes sure the drawing has its copy of a library's symbol.
+    /// @throws dp::Error "unknown-symbol"
+    void useSymbol(const std::string &key);
 
     /// The report of the last solve.
     const SolveReport &lastSolve() const { return lastSolve_; }
@@ -245,6 +260,7 @@ private:
     SolveReport lastSolve_;
     bool solved_ = false;
     nlohmann::json clipboard_;
+    SymbolLibraries libraries_;
 
     ClientId current_ = kLocalClient;
     ClientId nextClient_ = kLocalClient + 1;

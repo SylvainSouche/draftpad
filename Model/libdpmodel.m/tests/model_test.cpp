@@ -14,10 +14,14 @@
 #include <dp/RpcServer.h>
 #include <dp/Serializer.h>
 #include <dp/Session.h>
+#include <dp/Symbol.h>
 #include <dp/Units.h>
 
+#include <clocale>
 #include <cmath>
 #include <cstring>
+#include <filesystem>
+#include <map>
 #include <thread>
 
 #ifndef _WIN32 // the local socket: POSIX only for now
@@ -962,8 +966,152 @@ ATF_TEST_CASE_BODY(tabs_saved)
                    copy.tabs()[0].layers[0].id);
 }
 
+// @impl 0f87-6b1c-3f2d-be22
+/// Fails the test with a message unless it holds.
+void need(bool ok, const std::string &message)
+{
+    if (!ok)
+        ATF_FAIL(message);
+}
+
+std::string svgError(const std::string &svg)
+{
+    try {
+        parseSymbol(svg);
+    } catch (const Error &e) {
+        return e.code() + ": " + e.what();
+    }
+    return "";
+}
+
+ATF_TEST_CASE_WITHOUT_HEAD(svg_symbols_read);
+ATF_TEST_CASE_BODY(svg_symbols_read)
+{
+    // Whatever the locale: under a French one, "0.5" is still a half.
+    const char *was = std::setlocale(LC_NUMERIC, nullptr);
+    const std::string saved = was ? was : "C";
+    if (!std::setlocale(LC_NUMERIC, "fr_FR.UTF-8"))
+        std::setlocale(LC_NUMERIC, "French_France");
+    const std::string head =
+        "<?xml version=\"1.0\"?>\n<!-- a comment -->\n"
+        "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 10 10\" "
+        "xmlns:inkscape=\"x\">";
+    Symbol a = parseSymbol(
+        head + "<title> A test </title><metadata><x/></metadata>"
+               "<inkscape:grid/>"
+               "<g transform=\"translate(1,2) scale(2)\" "
+               "style=\"fill:none;stroke:#000;stroke-width:0.5\">"
+               "<path d=\"M0 0 l1.5.5h1v1c0 1 1 1 1 0s1-1 1 0q1 1 2 0t1 0"
+               "a1 1 0 0 1 1 1z\"/></g>"
+               "<circle cx=\"5\" cy=\"5\" r=\"1\" display=\"none\"/>"
+               "<rect x=\"0\" y=\"0\" width=\"4\" height=\"2\" rx=\"1\"/>"
+               "<line x1=\"0\" y1=\"0\" x2=\"1\" y2=\"1\"/></svg>");
+    std::setlocale(LC_NUMERIC, saved.c_str());
+    ATF_REQUIRE_EQ(a.title, "A test");
+    ATF_REQUIRE(a.width == 10 && a.height == 10);
+    // The group's path, mapped; the hidden circle left out; a line,
+    // filled by default but never as a line, has no paint: left out.
+    ATF_REQUIRE_EQ(a.paths.size(), 2u);
+    const SymbolPath &p = a.paths[0];
+    ATF_REQUIRE(p.stroke && !p.fill);
+    ATF_REQUIRE(std::abs(p.width - 1) < 1e-12); // 0.5, scaled by 2
+    ATF_REQUIRE(p.steps[0].op == SymbolPath::Step::Op::Move);
+    ATF_REQUIRE(p.steps[0].x[2] == 1 && p.steps[0].y[2] == 2);
+    ATF_REQUIRE(std::abs(p.steps[1].x[2] - 4) < 1e-12 &&
+                std::abs(p.steps[1].y[2] - 3) < 1e-12); // (1.5, .5)
+    ATF_REQUIRE(p.steps.back().op == SymbolPath::Step::Op::Close);
+    ATF_REQUIRE(a.paths[1].fill && !a.paths[1].stroke); // the rect
+    // An arc ends where it says, a quarter circle as one cubic.
+    Symbol q = parseSymbol(head + "<path stroke=\"black\" fill=\"none\" "
+                                  "d=\"M10 5 A5 5 0 0 1 5 10\"/></svg>");
+    const auto &c = q.paths[0].steps[1];
+    ATF_REQUIRE(c.op == SymbolPath::Step::Op::Cubic);
+    ATF_REQUIRE(std::abs(c.x[2] - 5) < 1e-9 && std::abs(c.y[2] - 10) < 1e-9);
+    ATF_REQUIRE(std::abs(c.x[0] - 10) < 1e-9 && c.y[0] > 5);
+    // Rotated about a point.
+    Symbol r = parseSymbol(head + "<line stroke=\"black\" x1=\"6\" y1=\"5\" "
+                                  "x2=\"7\" y2=\"5\" "
+                                  "transform=\"rotate(90 5 5)\"/></svg>");
+    ATF_REQUIRE(std::abs(r.paths[0].steps[0].x[2] - 5) < 1e-9 &&
+                std::abs(r.paths[0].steps[0].y[2] - 6) < 1e-9);
+    // What draftpad does not draw is refused, saying what.
+    std::map<std::string, std::string> refused = {
+        {head + "<text>A</text></svg>", "<text>"},
+        {head + "<image href=\"x.png\"/></svg>", "<image>"},
+        {head + "<style>path{fill:red}</style></svg>", "<style>"},
+        {head + "<path fill=\"url(#g)\" d=\"M0 0H1\"/></svg>", "gradients"},
+        {head + "<path d=\"M0 0H1\"></svg>", "closed"},
+        {"<svg><path d=\"M0 0H1\"/></svg>", "viewBox"},
+        {head + "<path d=\"M0 0 X1\"/></svg>", "unknown path command"},
+        {head + "</svg>", "draws nothing"},
+        {"<html/>", "not <svg>"}};
+    for (const auto &[svg, why] : refused) {
+        std::string e = svgError(svg);
+        need(e.rfind("bad-svg", 0) == 0 && e.find(why) != std::string::npos,
+             svg + " -> " + e);
+    }
+}
+
+ATF_TEST_CASE_WITHOUT_HEAD(symbol_libraries);
+ATF_TEST_CASE_BODY(symbol_libraries)
+{
+    // The default library: every symbol read, titled, in its four
+    // categories.
+    const SymbolLibrary &d = defaultLibrary();
+    ATF_REQUIRE_EQ(d.name, "draftpad");
+    std::set<std::string> categories;
+    for (const SymbolEntry &e : d.symbols) {
+        categories.insert(e.category);
+        need(!parseSymbol(e.svg).paths.empty(), e.key);
+        need(e.title != e.name, e.key + " has no title");
+        ATF_REQUIRE_EQ(e.key, "draftpad/" + e.category + "/" + e.name);
+    }
+    ATF_REQUIRE(d.symbols.size() >= 60);
+    ATF_REQUIRE((categories == std::set<std::string>{
+                                   "electrical", "general", "hvac",
+                                   "plumbing"}));
+    // A folder: its subfolders are categories, a file at the top is
+    // "other"; what cannot be read is listed with why.
+    namespace fs = std::filesystem;
+    fs::create_directories("mine/pumps");
+    const std::string ok = "<svg viewBox=\"0 0 4 4\"><circle cx=\"2\" "
+                           "cy=\"2\" r=\"1\"/></svg>";
+    std::ofstream("mine/pumps/small.svg") << ok;
+    std::ofstream("mine/loose.SVG") << ok;
+    std::ofstream("mine/pumps/broken.svg") << "<svg><text>x</text></svg>";
+    std::ofstream("mine/pumps/notes.txt") << "not a symbol";
+    SymbolLibraries libs;
+    const SymbolLibrary &m = libs.add("mine");
+    ATF_REQUIRE_EQ(m.name, "mine");
+    ATF_REQUIRE_EQ(m.symbols.size(), 2u);
+    ATF_REQUIRE(libs.find("mine/pumps/small") != nullptr);
+    ATF_REQUIRE(libs.find("mine/other/loose") != nullptr);
+    ATF_REQUIRE_EQ(libs.find("mine/pumps/small")->title, "small");
+    ATF_REQUIRE_EQ(m.refused.size(), 1u);
+    ATF_REQUIRE_EQ(m.refused[0].first, "pumps/broken.svg");
+    ATF_REQUIRE(libs.find("draftpad/electrical/socket-outlet") != nullptr);
+    auto code = [&](auto f) -> std::string {
+        try {
+            f();
+        } catch (const Error &e) {
+            return e.code();
+        }
+        return "";
+    };
+    ATF_REQUIRE_EQ(code([&] { libs.add("mine"); }), "name-taken");
+    ATF_REQUIRE_EQ(code([&] { libs.add("none"); }), "bad-library");
+    ATF_REQUIRE_EQ(code([&] { libs.remove("draftpad"); }),
+                   "unknown-library");
+    libs.add("mine", "Other name");
+    libs.remove("mine");
+    ATF_REQUIRE(libs.find("mine/pumps/small") == nullptr);
+    ATF_REQUIRE(libs.find("Other name/pumps/small") != nullptr);
+}
+
 ATF_INIT_TEST_CASES(tcs)
 {
+    ATF_ADD_TEST_CASE(tcs, svg_symbols_read);
+    ATF_ADD_TEST_CASE(tcs, symbol_libraries);
     ATF_ADD_TEST_CASE(tcs, tabs_and_layers);
     ATF_ADD_TEST_CASE(tcs, tabs_saved);
     ATF_ADD_TEST_CASE(tcs, leases_and_branches);

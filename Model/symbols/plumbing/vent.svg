@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"
+     fill="none" stroke="black" stroke-width="4">
+  <title>Vent</title>
+  <path d="M50 85 V35"/>
+  <path d="M28 35 A22 18 0 0 1 72 35 Z"/>
+</svg>

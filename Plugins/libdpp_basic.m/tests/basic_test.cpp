@@ -13,6 +13,7 @@
 #include <algorithm>
 #include <clocale>
 #include <cmath>
+#include <filesystem>
 #include <fstream>
 #include <map>
 #include <set>
@@ -756,6 +757,290 @@ ATF_TEST_CASE_BODY(duplicate_copy_paste)
                 "line");
 }
 
+// @impl 0f87-6b1c-26e7-0de1
+ATF_TEST_CASE_WITHOUT_HEAD(custom_attributes);
+ATF_TEST_CASE_BODY(custom_attributes)
+{
+    Fixture fx;
+    fx.run("document.setUnit", {{"unit", "mm"}});
+    segment(fx, "L", "A", {0, 0}, "B", {10, 0});
+    auto attrs = [&](const std::string &id) {
+        return fx.run("feature.get", {{"id", id}})
+            .value("attributes", json::array());
+    };
+    // Each type, given as typed: a length in another unit, an angle,
+    // a yes; read whatever the locale.
+    const char *old = std::setlocale(LC_NUMERIC, nullptr);
+    const std::string saved = old ? old : "C";
+    if (!std::setlocale(LC_NUMERIC, "fr_FR.UTF-8"))
+        std::setlocale(LC_NUMERIC, "French_France");
+    fx.run("attribute.set", {{"id", "L"}, {"name", "count"},
+                             {"type", "integer"}, {"value", "12"}});
+    fx.run("attribute.set", {{"id", "L"}, {"name", "ratio"},
+                             {"type", "real"}, {"value", "0.25"}});
+    fx.run("attribute.set", {{"id", "L"}, {"name", "depth"},
+                             {"type", "length"}, {"value", "1.5 cm"}});
+    fx.run("attribute.set", {{"id", "L"}, {"name", "slope"},
+                             {"type", "angle"}, {"value", "0.5 rad"}});
+    fx.run("attribute.set", {{"id", "L"}, {"name", "bought"},
+                             {"type", "boolean"}, {"value", "yes"}});
+    fx.run("attribute.set", {{"id", "L"}, {"name", "note"},
+                             {"type", "text"}, {"value", "Ø 1,5 « x »"}});
+    std::setlocale(LC_NUMERIC, saved.c_str());
+    json a = attrs("L");
+    ATF_REQUIRE_EQ(a.size(), 6u); // in the order added
+    ATF_REQUIRE_EQ(a[0]["name"], "count");
+    ATF_REQUIRE(a[0]["value"].is_number_integer() && a[0]["value"] == 12);
+    ATF_REQUIRE(near(a[1]["value"], 0.25));
+    ATF_REQUIRE(near(a[2]["value"], 15)); // in the drawing's mm
+    ATF_REQUIRE(near(a[3]["value"], 0.5 * 180 / std::numbers::pi));
+    ATF_REQUIRE_EQ(a[4]["value"], true);
+    ATF_REQUIRE_EQ(a[5]["value"], "Ø 1,5 « x »");
+    // Wrong values, a missing type, a taken name: refused, unchanged.
+    ATF_REQUIRE_EQ(errorCode(fx, "attribute.set",
+                             {{"id", "L"}, {"name", "count"},
+                              {"value", "1.5"}}),
+                   "bad-value");
+    ATF_REQUIRE_EQ(errorCode(fx, "attribute.set",
+                             {{"id", "L"}, {"name", "x"},
+                              {"value", 1}}),
+                   "bad-params");
+    ATF_REQUIRE_EQ(errorCode(fx, "attribute.set",
+                             {{"id", "L"}, {"name", "x"},
+                              {"type", "colour"}, {"value", 1}}),
+                   "bad-value");
+    ATF_REQUIRE_EQ(errorCode(fx, "attribute.set",
+                             {{"id", "L"}, {"name", "bought"},
+                              {"value", "maybe"}}),
+                   "bad-value");
+    ATF_REQUIRE_EQ(errorCode(fx, "attribute.rename",
+                             {{"id", "L"}, {"name", "count"},
+                              {"to", "ratio"}}),
+                   "name-taken");
+    ATF_REQUIRE_EQ(attrs("L"), a);
+    // A type changed alone converts the value.
+    fx.run("attribute.set", {{"id", "L"}, {"name", "count"},
+                             {"type", "text"}});
+    ATF_REQUIRE_EQ(attrs("L")[0]["value"], "12");
+    fx.run("attribute.set", {{"id", "L"}, {"name", "count"},
+                             {"type", "real"}});
+    ATF_REQUIRE(near(attrs("L")[0]["value"], 12));
+    // Renamed in place, deleted; each an undoable step.
+    fx.run("attribute.rename", {{"id", "L"}, {"name", "count"},
+                                {"to", "pieces"}});
+    ATF_REQUIRE_EQ(attrs("L")[0]["name"], "pieces");
+    fx.run("attribute.delete", {{"id", "L"}, {"name", "ratio"}});
+    ATF_REQUIRE_EQ(attrs("L").size(), 5u);
+    fx.run("edit.undo");
+    ATF_REQUIRE_EQ(attrs("L")[1]["name"], "ratio");
+    ATF_REQUIRE_EQ(errorCode(fx, "attribute.delete",
+                             {{"id", "L"}, {"name", "none"}}),
+                   "unknown-attribute");
+    const json all = attrs("L");
+    // Copy and paste, duplicate, a split: the attributes follow.
+    fx.run("edit.copy", {{"ids", {"L"}}});
+    json p = fx.run("edit.paste");
+    ATF_REQUIRE_EQ(attrs(p["created"][2]["id"]), all);
+    json d = fx.run("edit.duplicate", {{"ids", {"L"}}, {"offset", {0, 5}}});
+    ATF_REQUIRE_EQ(attrs(d["created"][2]["id"]), all);
+    json parts = fx.run("geometry.split", {{"id", "L"}, {"at", {{5, 0}}}});
+    ATF_REQUIRE_EQ(attrs(parts["parts"][1]["id"]), all);
+    // Given at creation; saved and read back.
+    fx.create({{"type", "point"}, {"name", "P"}, {"params", {1, 2}},
+               {"attributes", {{{"name", "mark"}, {"type", "text"},
+                                {"value", "datum"}}}}});
+    fx.run("document.save", {{"path", "attributes.json"}});
+    std::ifstream in("attributes.json");
+    const json file = json::parse(in);
+    ATF_REQUIRE_EQ(file["schema_version"], 3);
+    // A copy: the drawing is held by the session that saved it.
+    std::ofstream("attributes-copy.json") << file.dump();
+    Fixture again;
+    again.run("document.open", {{"path", "attributes-copy.json"}});
+    ATF_REQUIRE_EQ(again.run("feature.get", {{"id", "L"}})["attributes"],
+                   fx.run("feature.get", {{"id", "L"}})["attributes"]);
+    ATF_REQUIRE_EQ(
+        again.run("feature.get", {{"id", "P"}})["attributes"][0]["value"],
+        "datum");
+}
+
+// @impl 0f87-6b1c-26e7-7408
+ATF_TEST_CASE_WITHOUT_HEAD(feature_graphics);
+ATF_TEST_CASE_BODY(feature_graphics)
+{
+    Fixture fx;
+    segment(fx, "L", "A", {0, 0}, "B", {10, 0});
+    fx.create({{"type", "circle"}, {"name", "C"}, {"params", {0, 0, 3}}});
+    auto style = [&](const std::string &id) {
+        return fx.run("feature.get", {{"id", id}})
+            .value("style", json::object());
+    };
+    // Several features at once; a point its symbol.
+    fx.run("feature.style", {{"ids", {"L", "C"}},
+                             {"style", {{"color", "#c03020"},
+                                        {"line", "dash-dot"},
+                                        {"width", 2.5}}}});
+    fx.run("feature.style",
+           {{"ids", {"A"}}, {"style", {{"point", "big-dot"}, {"size", 6}}}});
+    ATF_REQUIRE_EQ(style("C"), (json{{"color", "#c03020"},
+                                     {"line", "dash-dot"},
+                                     {"width", 2.5}}));
+    ATF_REQUIRE_EQ(style("A")["point"], "big-dot");
+    // A null resets a setting; bad ones change nothing anywhere.
+    fx.run("feature.style", {{"ids", {"C"}}, {"style", {{"line", nullptr}}}});
+    ATF_REQUIRE(!style("C").contains("line"));
+    for (const json &bad :
+         {json{{"color", "red"}}, json{{"line", "wavy"}},
+          json{{"width", 0}}, json{{"size", 1000}}, json{{"glow", true}}})
+        ATF_REQUIRE_EQ(errorCode(fx, "feature.style",
+                                 {{"ids", {"L", "C"}}, {"style", bad}}),
+                       "bad-style");
+    ATF_REQUIRE_EQ(style("L")["line"], "dash-dot");
+    // Constraints and annotations have none.
+    fx.create({{"type", "length"}, {"name", "D"}, {"refs", {"L"}}});
+    ATF_REQUIRE_EQ(errorCode(fx, "feature.style",
+                             {{"ids", {"L", "D"}},
+                              {"style", {{"color", "#000000"}}}}),
+                   "no-style");
+    ATF_REQUIRE_EQ(style("L")["color"], "#c03020");
+    // Undone; copied; split; saved and read back.
+    fx.run("feature.style", {{"ids", {"L"}}, {"style", {{"width", 4}}}});
+    fx.run("edit.undo");
+    ATF_REQUIRE(near(style("L")["width"], 2.5));
+    const json was = style("L");
+    fx.run("edit.copy", {{"ids", {"L"}}});
+    json p = fx.run("edit.paste");
+    ATF_REQUIRE_EQ(style(p["created"][2]["id"]), was);
+    ATF_REQUIRE_EQ(style(p["created"][0]["id"])["point"], "big-dot");
+    json parts = fx.run("geometry.split", {{"id", "L"}, {"at", {{5, 0}}}});
+    ATF_REQUIRE_EQ(style(parts["parts"][0]["id"]), was);
+    fx.run("document.save", {{"path", "graphics.json"}});
+    std::ifstream in("graphics.json");
+    json j = json::parse(in);
+    std::ofstream("graphics-copy.json") << j.dump();
+    Fixture again;
+    again.run("document.open", {{"path", "graphics-copy.json"}});
+    ATF_REQUIRE_EQ(again.run("feature.get", {{"id", "C"}})["style"],
+                   style("C"));
+    // A damaged file is refused, not drawn wrongly.
+    for (json &f : j["features"])
+        if (f.value("name", "") == "C")
+            f["style"]["line"] = "wavy";
+    std::ofstream("bad.json") << j.dump();
+    ATF_REQUIRE_EQ(errorCode(again, "document.open", {{"path", "bad.json"}}),
+                   "bad-file");
+}
+
+// @impl 0f87-6b1c-3f2d-be22
+ATF_TEST_CASE_WITHOUT_HEAD(point_markers);
+ATF_TEST_CASE_BODY(point_markers)
+{
+    Fixture fx;
+    fx.create({{"type", "point"}, {"name", "P"}, {"params", {1, 2}}});
+    segment(fx, "L", "A", {0, 0}, "B", {10, 0});
+    auto style = [&](const std::string &id) {
+        return fx.run("feature.get", {{"id", id}})
+            .value("style", json::object());
+    };
+    const std::string socket = "draftpad/electrical/socket-outlet";
+    const std::string valve = "draftpad/plumbing/gate-valve";
+    // The libraries, listed; a symbol's source.
+    json all = fx.run("symbol.list");
+    ATF_REQUIRE(all.size() >= 60);
+    ATF_REQUIRE_EQ(fx.run("symbol.list", {{"category", "hvac"}})[0]["library"],
+                   "draftpad");
+    ATF_REQUIRE(fx.run("symbol.get", {{"key", socket}})["svg"]
+                    .get<std::string>()
+                    .find("<svg") == 0);
+    // Drawn as a symbol; a marker annotation with a leader.
+    fx.run("feature.style",
+           {{"ids", {"P"}},
+            {"style", {{"point", "svg"}, {"marker", socket}, {"size", 20}}}});
+    json annotation = {{"symbol", valve},
+                       {"offset", {12, -4}},
+                       {"unit", "drawing"},
+                       {"size", 5},
+                       {"leader", true}};
+    fx.run("feature.style",
+           {{"ids", {"P"}}, {"style", {{"annotation", annotation}}}});
+    ATF_REQUIRE_EQ(style("P")["marker"], socket);
+    ATF_REQUIRE_EQ(style("P")["annotation"], annotation);
+    // The drawing has its copy of each.
+    ATF_REQUIRE(fx.session->document().symbols().count(socket));
+    ATF_REQUIRE(fx.run("symbol.get", {{"key", valve}})["inDrawing"]);
+    // Refused: a marker on a line, an unknown symbol, a symbol point
+    // without its marker, a bad offset or unit.
+    ATF_REQUIRE_EQ(errorCode(fx, "feature.style",
+                             {{"ids", {"L"}},
+                              {"style", {{"point", "svg"},
+                                         {"marker", socket}}}}),
+                   "no-style");
+    ATF_REQUIRE_EQ(errorCode(fx, "feature.style",
+                             {{"ids", {"P"}},
+                              {"style", {{"marker", "draftpad/x/none"}}}}),
+                   "unknown-symbol");
+    ATF_REQUIRE_EQ(errorCode(fx, "feature.style",
+                             {{"ids", {"A"}}, {"style", {{"point", "svg"}}}}),
+                   "bad-style");
+    for (const json &bad : {json{{"symbol", valve}, {"offset", {1}}},
+                            json{{"symbol", valve}, {"unit", "mm"}},
+                            json{{"symbol", valve}, {"size", 0}},
+                            json{{"offset", {0, 0}}}})
+        ATF_REQUIRE_EQ(errorCode(fx, "feature.style",
+                                 {{"ids", {"P"}},
+                                  {"style", {{"annotation", bad}}}}),
+                       "bad-style");
+    ATF_REQUIRE_EQ(style("P")["annotation"], annotation);
+    // Another point symbol drops the marker; null drops the annotation.
+    fx.run("feature.style", {{"ids", {"A"}},
+                             {"style", {{"point", "svg"}, {"marker", valve}}}});
+    fx.run("feature.style", {{"ids", {"A"}}, {"style", {{"point", "plus"}}}});
+    ATF_REQUIRE(!style("A").contains("marker"));
+    // A library of one's own.
+    std::filesystem::create_directories("lib/fire");
+    std::ofstream("lib/fire/extinguisher.svg")
+        << "<svg viewBox=\"0 0 10 10\"><title>Extinguisher</title>"
+           "<rect x=\"3\" y=\"1\" width=\"4\" height=\"8\"/></svg>";
+    std::ofstream("lib/fire/bad.svg") << "<svg viewBox=\"0 0 1 1\">";
+    json lib = fx.run("library.add", {{"path", "lib"}, {"name", "Fire"}});
+    ATF_REQUIRE_EQ(lib["symbols"], 1);
+    ATF_REQUIRE_EQ(lib["refused"][0]["file"], "fire/bad.svg");
+    ATF_REQUIRE_EQ(fx.run("library.list").size(), 2u);
+    fx.run("feature.style",
+           {{"ids", {"B"}},
+            {"style",
+             {{"point", "svg"}, {"marker", "Fire/fire/extinguisher"}}}});
+    // Saved with the symbols in use only; read where the library is
+    // gone.
+    fx.run("feature.style", {{"ids", {"A"}}, {"style", {{"point", nullptr}}}});
+    fx.run("document.save", {{"path", "markers.json"}});
+    std::ifstream in("markers.json");
+    json file = json::parse(in);
+    ATF_REQUIRE_EQ(file["symbols"].size(), 3u); // socket, valve, Fire's
+    ATF_REQUIRE(!file["symbols"].contains("x"));
+    std::ofstream("markers-copy.json") << file.dump();
+    Fixture again; // without the Fire library
+    again.run("document.open", {{"path", "markers-copy.json"}});
+    ATF_REQUIRE_EQ(again.run("symbol.get",
+                             {{"key", "Fire/fire/extinguisher"}})["title"],
+                   "Extinguisher");
+    // Copied to it, the symbols go along.
+    fx.run("edit.copy", {{"ids", {"P"}}});
+    again.session->clipboard() = fx.session->clipboard();
+    again.run("document.new");
+    json p = again.run("edit.paste");
+    ATF_REQUIRE_EQ(again.run("feature.get", {{"id", p["created"][0]["id"]}})
+                       ["style"]["annotation"]["symbol"],
+                   valve);
+    ATF_REQUIRE(again.session->document().symbols().count(socket));
+    // A file naming a symbol it does not carry is refused.
+    file["symbols"].erase(socket);
+    std::ofstream("missing.json") << file.dump();
+    ATF_REQUIRE_EQ(errorCode(again, "document.open",
+                             {{"path", "missing.json"}}),
+                   "bad-file");
+}
+
 ATF_TEST_CASE_WITHOUT_HEAD(cut_paste_between_tabs);
 ATF_TEST_CASE_BODY(cut_paste_between_tabs)
 {
@@ -1332,5 +1617,8 @@ ATF_INIT_TEST_CASES(tcs)
     ATF_ADD_TEST_CASE(tcs, tools_listed);
     ATF_ADD_TEST_CASE(tcs, move_features);
     ATF_ADD_TEST_CASE(tcs, legacy_drawings);
+    ATF_ADD_TEST_CASE(tcs, custom_attributes);
+    ATF_ADD_TEST_CASE(tcs, feature_graphics);
+    ATF_ADD_TEST_CASE(tcs, point_markers);
     ATF_ADD_TEST_CASE(tcs, uc_split_distance_vertical);
 }

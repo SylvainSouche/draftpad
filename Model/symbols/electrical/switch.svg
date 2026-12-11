@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"
+     fill="none" stroke="black" stroke-width="4">
+  <title>Switch, one way</title>
+  <circle cx="35" cy="65" r="8"/>
+  <path d="M41 59 L72 22 L82 30"/>
+</svg>

@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"
+     fill="none" stroke="black" stroke-width="4">
+  <title>Double socket outlet</title>
+  <path d="M10 55 A18 18 0 0 1 46 55"/>
+  <path d="M54 55 A18 18 0 0 1 90 55"/>
+  <path d="M8 55 H92"/>
+  <path d="M50 55 V85"/>
+</svg>

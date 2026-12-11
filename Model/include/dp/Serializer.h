@@ -11,7 +11,7 @@ namespace dp {
 class Document;
 
 /// The schema version this build writes, and the newest it reads.
-inline constexpr int kSchemaVersion = 2;
+inline constexpr int kSchemaVersion = 3;
 
 /// Serializes a document.
 DP_API nlohmann::json documentToJson(const Document &doc);

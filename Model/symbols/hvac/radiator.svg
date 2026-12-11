@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"
+     fill="none" stroke="black" stroke-width="4">
+  <title>Radiator</title>
+  <rect x="10" y="32" width="80" height="36"/>
+  <path d="M26 32 V68 M42 32 V68 M58 32 V68 M74 32 V68"/>
+</svg>

@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"
+     fill="none" stroke="black" stroke-width="4">
+  <title>Arrow</title>
+  <path d="M12 50 H70"/>
+  <polygon points="90,50 66,36 66,64" fill="black" stroke="none"/>
+</svg>

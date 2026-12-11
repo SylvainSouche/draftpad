@@ -1,7 +1,9 @@
 #include "MainWindow.h"
 #include "DeletionPanel.h"
 #include "Icons.h"
+#include "Palette.h"
 #include "Settings.h"
+#include "Symbols.h"
 
 #include <dp/Units.h>
 
@@ -10,14 +12,22 @@
 #include <QEvent>
 #include <QApplication>
 #include <QCloseEvent>
+#include <QColorDialog>
 #include <QComboBox>
+#include <QDialog>
+#include <QDialogButtonBox>
 #include <QFileDialog>
 #include <QFileInfo>
+#include <QFormLayout>
+#include <QHBoxLayout>
 #include <QHeaderView>
 #include <QLabel>
+#include <QLineEdit>
 #include <QMenu>
 #include <QMenuBar>
 #include <QMessageBox>
+#include <QPainter>
+#include <QPixmap>
 #include <QPushButton>
 #include <QSplitter>
 #include <QStatusBar>
@@ -46,6 +56,100 @@ QString valueText(const json &v)
     if (v.is_string())
         return QString::fromStdString(v.get<std::string>());
     return QString::fromStdString(v.dump());
+}
+
+/// A row of the parameter editor: its label, its value, and what
+/// editing the value changes (nothing: read-only).
+QTableWidgetItem *addRow(QTableWidget &t, const QString &k,
+                         const QString &v = QString(),
+                         const QString &edits = QString())
+{
+    int r = t.rowCount();
+    t.insertRow(r);
+    auto *key = new QTableWidgetItem(k);
+    key->setFlags(key->flags() & ~Qt::ItemIsEditable);
+    auto *value = new QTableWidgetItem(v);
+    value->setData(Qt::UserRole, edits);
+    value->setData(Qt::UserRole + 1, v);
+    if (edits.isEmpty())
+        value->setFlags(value->flags() & ~Qt::ItemIsEditable);
+    t.setItem(r, 0, key);
+    t.setItem(r, 1, value);
+    return value;
+}
+
+/// A section's title row, across both columns unless the value column
+/// is to hold buttons.
+void addSection(QTableWidget &t, const QString &title, bool span = true)
+{
+    int r = t.rowCount();
+    t.insertRow(r);
+    auto *item = new QTableWidgetItem(title);
+    QFont f = item->font();
+    f.setBold(true);
+    item->setFont(f);
+    item->setFlags(Qt::ItemIsEnabled);
+    t.setItem(r, 0, item);
+    auto *rest = new QTableWidgetItem;
+    rest->setFlags(Qt::ItemIsEnabled);
+    t.setItem(r, 1, rest);
+    if (span)
+        t.setSpan(r, 0, 1, 2);
+}
+
+// @impl 0f87-6b1c-26e7-7408
+/// The choices of a graphics list, with what each is called.
+const std::vector<std::pair<const char *, const char *>> kLines = {
+    {"", QT_TRANSLATE_NOOP("MainWindow", "default")},
+    {"solid", QT_TRANSLATE_NOOP("MainWindow", "solid")},
+    {"dash", QT_TRANSLATE_NOOP("MainWindow", "dash")},
+    {"dot", QT_TRANSLATE_NOOP("MainWindow", "dot")},
+    {"dash-dot", QT_TRANSLATE_NOOP("MainWindow", "dash-dot")},
+    {"dash-dot-dot", QT_TRANSLATE_NOOP("MainWindow", "dash-dot-dot")}};
+const std::vector<std::pair<const char *, const char *>> kPoints = {
+    {"", QT_TRANSLATE_NOOP("MainWindow", "default")},
+    {"cross", QT_TRANSLATE_NOOP("MainWindow", "cross")},
+    {"plus", QT_TRANSLATE_NOOP("MainWindow", "plus")},
+    {"dot", QT_TRANSLATE_NOOP("MainWindow", "small dot")},
+    {"big-dot", QT_TRANSLATE_NOOP("MainWindow", "big dot")},
+    {"circle", QT_TRANSLATE_NOOP("MainWindow", "circle")},
+    {"square", QT_TRANSLATE_NOOP("MainWindow", "square")},
+    {"svg", QT_TRANSLATE_NOOP("MainWindow", "symbol...")}};
+
+/// A list's picture of a line pattern or a point symbol.
+QIcon graphicsIcon(bool point, const QString &value)
+{
+    const qreal ratio = 2;
+    QPixmap pix(QSize(point ? 16 : 36, 16) * ratio);
+    pix.setDevicePixelRatio(ratio);
+    pix.fill(Qt::transparent);
+    QPainter p(&pix);
+    p.setRenderHint(QPainter::Antialiasing);
+    const QColor ink = QPalette().color(QPalette::Text);
+    if (point) {
+        graphics::drawPoint(p, {8, 8}, value, 10, ink, 1.5);
+    } else {
+        p.setPen(QPen(ink, 1.5, graphics::penStyle(value)));
+        p.drawLine(QPointF(2, 8), QPointF(34, 8));
+    }
+    return QIcon(pix);
+}
+
+/// What the user calls an attribute type.
+const std::vector<std::pair<const char *, const char *>> kTypes = {
+    {"integer", QT_TRANSLATE_NOOP("MainWindow", "integer")},
+    {"real", QT_TRANSLATE_NOOP("MainWindow", "real number")},
+    {"length", QT_TRANSLATE_NOOP("MainWindow", "length")},
+    {"angle", QT_TRANSLATE_NOOP("MainWindow", "angle")},
+    {"boolean", QT_TRANSLATE_NOOP("MainWindow", "yes/no")},
+    {"text", QT_TRANSLATE_NOOP("MainWindow", "text")}};
+
+QString typeName(const std::string &type)
+{
+    for (const auto &[t, name] : kTypes)
+        if (type == t)
+            return QCoreApplication::translate("MainWindow", name);
+    return QString::fromStdString(type);
 }
 
 } // namespace
@@ -211,16 +315,29 @@ MainWindow::MainWindow(Core &core, QWidget *parent)
                                     .toStdString())
                         ->exec(global);
             });
-    // The folders the user closes stay closed.
+    // The folders the user closes stay closed; the features opened to
+    // show their attributes stay open.
     connect(tree_, &QTreeWidget::itemCollapsed, this,
             [this](QTreeWidgetItem *item) {
-                if (!syncing_)
+                if (syncing_)
+                    return;
+                std::string id =
+                    item->data(0, Qt::UserRole).toString().toStdString();
+                if (!id.empty())
+                    opened_.erase(id);
+                else
                     collapsed_.insert(
                         item->data(0, Qt::UserRole + 2).toString());
             });
     connect(tree_, &QTreeWidget::itemExpanded, this,
             [this](QTreeWidgetItem *item) {
-                if (!syncing_)
+                if (syncing_)
+                    return;
+                std::string id =
+                    item->data(0, Qt::UserRole).toString().toStdString();
+                if (!id.empty())
+                    opened_.insert(id);
+                else
                     collapsed_.erase(
                         item->data(0, Qt::UserRole + 2).toString());
             });
@@ -254,6 +371,53 @@ MainWindow::MainWindow(Core &core, QWidget *parent)
     });
     connect(params_, &QTableWidget::itemChanged, this,
             &MainWindow::paramEdited);
+    // @impl 0f87-6b1c-26e7-0de1
+    // An attribute's menu: delete it, change its type; add another.
+    params_->setContextMenuPolicy(Qt::CustomContextMenu);
+    connect(params_, &QWidget::customContextMenuRequested, this,
+            [this](QPoint at) {
+                if (!params_->findChild<QToolButton *>("addAttribute"))
+                    return;
+                if (QTableWidgetItem *i = params_->itemAt(at))
+                    params_->setCurrentCell(i->row(), 0);
+                const std::string id = core_.selection().front();
+                const QString name = currentAttribute();
+                QMenu menu;
+                if (!name.isEmpty()) {
+                    const std::string n = name.toStdString();
+                    menu.addAction(tr("Delete attribute %1").arg(name),
+                                   this, [this, id, n] {
+                                       core_.run("attribute.delete",
+                                                 {{"id", id}, {"name", n}});
+                                   });
+                    QMenu *types = menu.addMenu(tr("Type"));
+                    const Shape *s = core_.shape(id);
+                    std::string now;
+                    for (const json &a :
+                         s->data.value("attributes", json::array()))
+                        if (a.value("name", "") == n)
+                            now = a.value("type", "");
+                    for (const auto &[t, label] : kTypes) {
+                        const std::string type = t;
+                        QAction *a = types->addAction(
+                            tr(label), this, [this, id, n, type] {
+                                core_.run("attribute.set", {{"id", id},
+                                                            {"name", n},
+                                                            {"type", type}});
+                            });
+                        a->setCheckable(true);
+                        a->setChecked(type == now);
+                    }
+                    menu.addSeparator();
+                }
+                menu.addAction(tr("Add attribute..."), this,
+                               &MainWindow::addAttribute);
+                menu.exec(params_->viewport()->mapToGlobal(at));
+            });
+    connect(params_, &QTableWidget::currentCellChanged, this, [this] {
+        if (auto *b = params_->findChild<QToolButton *>("removeAttribute"))
+            b->setEnabled(!currentAttribute().isEmpty());
+    });
     // Escape, or another selection, gives up replacing an input.
     auto stopReplacing = [this] {
         if (!replacing_)
@@ -272,6 +436,11 @@ MainWindow::MainWindow(Core &core, QWidget *parent)
                 if (c == 1 && edits.startsWith("ref:"))
                     replaceInput(edits.mid(4).toInt());
             });
+    // @impl 0f87-6b1c-3f2d-be22
+    // The symbol libraries the user added before.
+    for (const QString &path : loadSymbolLibraries(core_))
+        feedback_->setText(
+            tr("The symbol library %1 could not be added").arg(path));
     setIconSize(QSize(22, 22));
     resize(1200, 800);
     refresh();
@@ -732,7 +901,29 @@ void MainWindow::showParams()
 {
     syncing_ = true;
     params_->setRowCount(0);
+    params_->clearSpans();
+    styled_ = json::array();
     syncing_ = false;
+    auto styleable = [](const Shape &k) {
+        return k.role == "geometry" || k.role == "guide";
+    };
+    // @impl 0f87-6b1c-26e7-7408
+    // Several features, all geometry or guides: their graphics.
+    if (core_.selection().size() > 1) {
+        std::vector<const Shape *> shapes;
+        for (const std::string &id : core_.selection())
+            if (const Shape *k = core_.shape(id);
+                k && !Core::isFrame(id) && styleable(*k))
+                shapes.push_back(k);
+        if (shapes.size() == core_.selection().size()) {
+            syncing_ = true;
+            addSection(*params_, tr("%n features", nullptr,
+                                    int(shapes.size())));
+            graphicsRows(shapes);
+            syncing_ = false;
+        }
+        return;
+    }
     // The fields of the one selected feature.
     if (core_.selection().size() != 1)
         return;
@@ -856,7 +1047,408 @@ void MainWindow::showParams()
         row(tr("measure"), valueText(f["measure"]));
     if (f.contains("state"))
         row(tr("state"), valueText(f["state"]));
+    if (styleable(*s))
+        graphicsRows({s});
+    attributeRows(*s);
     syncing_ = false;
+}
+
+// @impl 0f87-6b1c-26e7-7408
+void MainWindow::graphicsRows(const std::vector<const Shape *> &shapes)
+{
+    for (const Shape *s : shapes)
+        styled_.push_back(s->id);
+    // A setting the features share; nothing when they differ, null when
+    // none has it.
+    auto common = [&shapes](const char *key) -> std::optional<json> {
+        json first = shapes.front()->data.value("style", json::object())
+                         .value(key, json());
+        for (const Shape *s : shapes)
+            if (s->data.value("style", json::object()).value(key, json()) !=
+                first)
+                return std::nullopt;
+        return first;
+    };
+    const json ids = styled_;
+    auto set = [this, ids](const char *key, json value) {
+        core_.run("feature.style",
+                  {{"ids", ids}, {"style", {{key, std::move(value)}}}});
+    };
+    bool points = false, lines = false;
+    for (const Shape *s : shapes)
+        (s->kind == Shape::Kind::Point ? points : lines) = true;
+    addSection(*params_, tr("Graphics"));
+
+    // The color: a swatch; a click picks another, its menu resets it.
+    addRow(*params_, tr("color"));
+    auto *color = new QToolButton;
+    color->setObjectName("colorButton");
+    color->setAutoRaise(true);
+    color->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+    std::optional<json> c = common("color");
+    QColor shown = c && c->is_string()
+                       ? QColor(QString::fromStdString(c->get<std::string>()))
+                       : palette::geometry;
+    QPixmap swatch(14, 14);
+    swatch.fill(shown);
+    {
+        QPainter p(&swatch);
+        p.setPen(palette::disabled);
+        p.drawRect(0, 0, 13, 13);
+    }
+    color->setIcon(QIcon(swatch));
+    color->setText(!c                ? tr("mixed")
+                   : c->is_string() ? shown.name()
+                                    : tr("default"));
+    color->setPopupMode(QToolButton::MenuButtonPopup);
+    auto *menu = new QMenu(color);
+    menu->addAction(tr("Default"), this, [set] { set("color", nullptr); });
+    color->setMenu(menu);
+    connect(color, &QToolButton::clicked, this, [this, set, shown] {
+        QColor picked = QColorDialog::getColor(shown, this, tr("Color"));
+        if (picked.isValid())
+            set("color", picked.name().toStdString());
+    });
+    params_->setCellWidget(params_->rowCount() - 1, 1, color);
+
+    // A list of patterns or symbols, each drawn.
+    auto list = [&](const char *key, const QString &label, bool point,
+                    const std::vector<std::pair<const char *, const char *>>
+                        &choices) {
+        addRow(*params_, label);
+        auto *box = new QComboBox;
+        box->setObjectName(QString(key) + "Box");
+        box->setFrame(false);
+        std::optional<json> now = common(key);
+        for (const auto &[value, name] : choices) {
+            box->addItem(graphicsIcon(point, value), tr(name),
+                         QString(value));
+            const std::string cur =
+                now && now->is_string() ? now->get<std::string>() : "";
+            if (now && cur == value)
+                box->setCurrentIndex(box->count() - 1);
+        }
+        if (!now)
+            box->setCurrentIndex(-1); // they differ
+        std::string k = key;
+        connect(box, &QComboBox::activated, this,
+                [this, box, set, k](int i) {
+                    QString v = box->itemData(i).toString();
+                    // @impl 0f87-6b1c-3f2d-be22
+                    if (k == "point" && v == "svg") {
+                        chooseMarker();
+                        return;
+                    }
+                    set(k.c_str(),
+                        v.isEmpty() ? json() : json(v.toStdString()));
+                });
+        params_->setCellWidget(params_->rowCount() - 1, 1, box);
+    };
+    // A number typed; cleared, the default.
+    auto number = [&](const char *key, const QString &label) {
+        std::optional<json> now = common(key);
+        QString text = !now               ? QString()
+                       : now->is_number() ? valueText(*now)
+                                          : tr("default");
+        addRow(*params_, label, text, QString("style:") + key);
+    };
+    if (lines)
+        list("line", tr("line"), false, kLines);
+    number("width", tr("width"));
+    if (points) {
+        list("point", tr("point"), true, kPoints);
+        // @impl 0f87-6b1c-3f2d-be22
+        // A symbol's button: its picture and title; a click changes it.
+        auto symbolButton = [this](const char *name,
+                                   const std::optional<json> &key) {
+            auto *b = new QToolButton;
+            b->setObjectName(name);
+            b->setAutoRaise(true);
+            b->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+            const SymbolArt *art =
+                key && key->is_string() ? symbolArt(core_, *key) : nullptr;
+            if (art) {
+                b->setIcon(symbolIcon(*art, 16));
+                b->setText(art->title.isEmpty()
+                               ? QString::fromStdString(*key)
+                               : art->title);
+                b->setToolTip(QString::fromStdString(*key));
+            } else {
+                b->setText(key ? tr("choose...") : tr("mixed"));
+            }
+            params_->setCellWidget(params_->rowCount() - 1, 1, b);
+            return b;
+        };
+        if (std::optional<json> point = common("point");
+            point && *point == "svg") {
+            addRow(*params_, tr("marker"));
+            connect(symbolButton("markerButton", common("marker")),
+                    &QToolButton::clicked, this, &MainWindow::chooseMarker);
+        }
+        number("size", tr("size"));
+        // The marker annotation: a check box; checked, its settings.
+        std::optional<json> an = common("annotation");
+        QTableWidgetItem *on =
+            addRow(*params_, tr("annotation"), QString(), "annot:on");
+        on->setFlags((on->flags() | Qt::ItemIsUserCheckable) &
+                     ~Qt::ItemIsEditable);
+        on->setCheckState(!an                 ? Qt::PartiallyChecked
+                          : an->is_object() ? Qt::Checked
+                                            : Qt::Unchecked);
+        on->setToolTip(tr("A symbol drawn next to the point"));
+        if (an && an->is_object()) {
+            addRow(*params_, tr("symbol"));
+            connect(symbolButton("annotationButton",
+                                 json(an->value("symbol", ""))),
+                    &QToolButton::clicked, this,
+                    [this] { chooseAnnotation(false); });
+            const json offset = an->value("offset", json::array({0, 0}));
+            addRow(*params_, tr("offset x"), valueText(offset[0]),
+                   "annot:x");
+            addRow(*params_, tr("offset y"), valueText(offset[1]),
+                   "annot:y");
+            addRow(*params_, tr("in"));
+            auto *unit = new QComboBox;
+            unit->setObjectName("annotationUnitBox");
+            unit->setFrame(false);
+            unit->addItem(tr("pixels"), "px");
+            unit->addItem(tr("drawing units (%1)").arg(core_.unit()),
+                          "drawing");
+            unit->setCurrentIndex(an->value("unit", "px") == "drawing");
+            connect(unit, &QComboBox::activated, this, [this, unit](int i) {
+                json a = currentAnnotation();
+                a["unit"] = unit->itemData(i).toString().toStdString();
+                setAnnotation(a);
+            });
+            params_->setCellWidget(params_->rowCount() - 1, 1, unit);
+            addRow(*params_, tr("symbol size"),
+                   valueText(an->value("size", 24.0)), "annot:size");
+            QTableWidgetItem *leader =
+                addRow(*params_, tr("leader"), QString(), "annot:leader");
+            leader->setFlags((leader->flags() | Qt::ItemIsUserCheckable) &
+                             ~Qt::ItemIsEditable);
+            leader->setCheckState(an->value("leader", false) ? Qt::Checked
+                                                             : Qt::Unchecked);
+        }
+    }
+}
+
+// @impl 0f87-6b1c-3f2d-be22
+json MainWindow::currentAnnotation() const
+{
+    if (styled_.empty())
+        return json::object();
+    const Shape *s = core_.shape(styled_[0]);
+    json a = s ? s->data.value("style", json::object())
+                     .value("annotation", json::object())
+               : json::object();
+    return a.is_object() ? a : json::object();
+}
+
+void MainWindow::setAnnotation(const json &annotation)
+{
+    if (!core_.run("feature.style",
+                   {{"ids", styled_},
+                    {"style", {{"annotation", annotation}}}}))
+        showParams();
+}
+
+void MainWindow::chooseMarker()
+{
+    const json ids = styled_;
+    const Shape *s = ids.empty() ? nullptr : core_.shape(ids[0]);
+    const std::string now = s ? s->graphics.marker : std::string();
+    std::optional<std::string> key =
+        chooseSymbol(this, core_, now, symbolChooserShown);
+    if (!key || !core_.run("feature.style",
+                           {{"ids", ids},
+                            {"style", {{"point", "svg"}, {"marker", *key}}}}))
+        showParams(); // as it was
+}
+
+void MainWindow::chooseAnnotation(bool fresh)
+{
+    json a = fresh ? json{{"offset", {16, 16}},
+                          {"unit", "px"},
+                          {"size", 24},
+                          {"leader", false}}
+                   : currentAnnotation();
+    std::optional<std::string> key = chooseSymbol(
+        this, core_, a.value("symbol", ""), symbolChooserShown);
+    if (!key) {
+        showParams();
+        return;
+    }
+    a["symbol"] = *key;
+    setAnnotation(a);
+}
+
+// @impl 0f87-6b1c-26e7-0de1
+QString MainWindow::attributeText(const json &a) const
+{
+    const std::string type = a.value("type", "");
+    const json &v = a.contains("value") ? a["value"] : json();
+    if (type == "boolean")
+        return v.is_boolean() && v.get<bool>() ? tr("yes") : tr("no");
+    if (v.is_string())
+        return QString::fromStdString(v.get<std::string>());
+    if (v.is_number_integer())
+        return QString::number(v.get<std::int64_t>());
+    if (!v.is_number())
+        return QString::fromStdString(v.dump());
+    QString n = QString::number(v.get<double>(), 'g', 10);
+    if (type == "length")
+        return n + " " + core_.unit();
+    if (type == "angle")
+        return n + QChar(0x00b0);
+    return n;
+}
+
+// @impl 0f87-6b1c-26e7-0de1
+void MainWindow::attributeRows(const Shape &s)
+{
+    if (Core::isFrame(s.id))
+        return;
+    // The title, with buttons to add one and remove the current one.
+    addSection(*params_, tr("Attributes"), false);
+    auto *buttons = new QWidget;
+    auto *layout = new QHBoxLayout(buttons);
+    layout->setContentsMargins(0, 0, 0, 0);
+    layout->setSpacing(2);
+    auto *add = new QToolButton;
+    add->setObjectName("addAttribute");
+    add->setText(tr("Add..."));
+    add->setToolTip(tr("Adds an attribute of your own to %1")
+                        .arg(s.label()));
+    add->setAutoRaise(true);
+    connect(add, &QToolButton::clicked, this, &MainWindow::addAttribute);
+    auto *remove = new QToolButton;
+    remove->setObjectName("removeAttribute");
+    remove->setText(tr("Remove"));
+    remove->setToolTip(tr("Removes the attribute of the current row"));
+    remove->setAutoRaise(true);
+    remove->setEnabled(false);
+    const std::string id = s.id;
+    connect(remove, &QToolButton::clicked, this, [this, id] {
+        QString name = currentAttribute();
+        if (!name.isEmpty())
+            core_.run("attribute.delete",
+                      {{"id", id}, {"name", name.toStdString()}});
+    });
+    layout->addWidget(add);
+    layout->addWidget(remove);
+    layout->addStretch();
+    params_->setCellWidget(params_->rowCount() - 1, 1, buttons);
+    // Each one: its name and its value edited in place; a yes/no a
+    // check box.
+    for (const json &a : s.data.value("attributes", json::array())) {
+        const QString name = QString::fromStdString(a.value("name", ""));
+        const std::string type = a.value("type", "");
+        QTableWidgetItem *value =
+            addRow(*params_, name,
+                   type == "boolean" ? QString() : attributeText(a),
+                   (type == "boolean" ? "attrbool:" : "attr:") + name);
+        QTableWidgetItem *key = params_->item(value->row(), 0);
+        key->setFlags(key->flags() | Qt::ItemIsEditable);
+        key->setData(Qt::UserRole, "attrname:" + name);
+        key->setData(Qt::UserRole + 1, name);
+        const QString tip =
+            tr("%1, of type %2; right-click to delete it or change its "
+               "type")
+                .arg(name, typeName(type));
+        key->setToolTip(tip);
+        value->setToolTip(tip);
+        if (type == "boolean") {
+            value->setFlags((value->flags() | Qt::ItemIsUserCheckable) &
+                            ~Qt::ItemIsEditable);
+            value->setCheckState(a.value("value", false) ? Qt::Checked
+                                                         : Qt::Unchecked);
+        }
+    }
+}
+
+QString MainWindow::currentAttribute() const
+{
+    QTableWidgetItem *key = params_->item(params_->currentRow(), 0);
+    QString edits = key ? key->data(Qt::UserRole).toString() : QString();
+    return edits.startsWith("attrname:") ? edits.mid(9) : QString();
+}
+
+// @impl 0f87-6b1c-26e7-0de1
+void MainWindow::addAttribute()
+{
+    if (core_.selection().size() != 1)
+        return;
+    const std::string id = core_.selection().front();
+    const Shape *s = core_.shape(id);
+    if (!s)
+        return;
+    QDialog dialog(this);
+    dialog.setObjectName("attributeDialog");
+    dialog.setWindowTitle(tr("New attribute of %1").arg(s->label()));
+    auto *form = new QFormLayout(&dialog);
+    // A name not taken yet.
+    std::set<std::string> taken;
+    for (const json &a : s->data.value("attributes", json::array()))
+        taken.insert(a.value("name", ""));
+    int n = 1;
+    while (taken.count("attribute" + std::to_string(n)))
+        ++n;
+    auto *name = new QLineEdit(QString("attribute%1").arg(n));
+    name->setObjectName("attributeName");
+    auto *type = new QComboBox;
+    type->setObjectName("attributeType");
+    for (const auto &[t, label] : kTypes)
+        type->addItem(tr(label), QString(t));
+    type->setCurrentIndex(5); // text
+    auto *value = new QLineEdit;
+    value->setObjectName("attributeValue");
+    auto hint = [this, type, value] {
+        const QString t = type->currentData().toString();
+        value->setPlaceholderText(
+            t == "integer"   ? "12"
+            : t == "real"    ? "0.25"
+            : t == "length"  ? "10 " + core_.unit()
+            : t == "angle"   ? QString("30") + QChar(0x00b0)
+            : t == "boolean" ? tr("yes or no")
+                             : QString());
+    };
+    hint();
+    connect(type, &QComboBox::currentIndexChanged, &dialog, hint);
+    auto *error = new QLabel;
+    error->setObjectName("attributeError");
+    error->setStyleSheet("color: #c03020");
+    error->setWordWrap(true);
+    form->addRow(tr("Name"), name);
+    form->addRow(tr("Type"), type);
+    form->addRow(tr("Value"), value);
+    form->addRow(error);
+    auto *box =
+        new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
+    form->addRow(box);
+    connect(box, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+    // Added, or the dialog stays and says why not.
+    connect(&core_, &Core::failed, &dialog, [error](const QString &m) {
+        error->setText(m);
+    });
+    connect(box, &QDialogButtonBox::accepted, &dialog, [&] {
+        std::string n = name->text().trimmed().toStdString();
+        if (taken.count(n)) {
+            error->setText(tr("%1 already has an attribute %2")
+                               .arg(s->label(), name->text().trimmed()));
+            return;
+        }
+        json p = {{"id", id},
+                  {"name", n},
+                  {"type", type->currentData().toString().toStdString()}};
+        if (!value->text().trimmed().isEmpty())
+            p["value"] = value->text().trimmed().toStdString();
+        if (core_.run("attribute.set", p))
+            dialog.accept();
+    });
+    if (attributeDialogShown)
+        attributeDialogShown(dialog);
+    dialog.exec();
 }
 
 // @impl 0f87-6b1a-50e3-7276
@@ -916,11 +1508,94 @@ void MainWindow::replaceInput(int index)
 
 void MainWindow::paramEdited(QTableWidgetItem *item)
 {
-    if (syncing_ || item->column() != 1)
+    if (syncing_)
         return;
     QString edits = item->data(Qt::UserRole).toString();
     QString text = item->text().trimmed();
+    const QString before = item->data(Qt::UserRole + 1).toString();
     json p = {{"id", core_.selection().front()}};
+    // @impl 0f87-6b1c-26e7-0de1
+    // An attribute renamed, set, checked; as typed, read by the core.
+    if (edits.startsWith("attrname:")) {
+        if (text != before &&
+            (text.isEmpty() ||
+             !core_.run("attribute.rename",
+                        {{"id", p["id"]},
+                         {"name", before.toStdString()},
+                         {"to", text.toStdString()}})))
+            showParams();
+        return;
+    }
+    if (item->column() != 1)
+        return;
+    if (edits.startsWith("attrbool:")) {
+        core_.run("attribute.set",
+                  {{"id", p["id"]},
+                   {"name", edits.mid(9).toStdString()},
+                   {"value", item->checkState() == Qt::Checked}});
+        return;
+    }
+    if (edits.startsWith("attr:")) {
+        if (text != before &&
+            !core_.run("attribute.set",
+                       {{"id", p["id"]},
+                        {"name", edits.mid(5).toStdString()},
+                        {"value", text.toStdString()}}))
+            showParams();
+        return;
+    }
+    // @impl 0f87-6b1c-3f2d-be22
+    // The marker annotation: on or off, its leader, its numbers.
+    if (edits.startsWith("annot:")) {
+        const QString what = edits.mid(6);
+        const bool checked = item->checkState() == Qt::Checked;
+        if (what == "on") {
+            if (checked)
+                chooseAnnotation(true);
+            else
+                setAnnotation(nullptr);
+            return;
+        }
+        json a = currentAnnotation();
+        if (what == "leader") {
+            a["leader"] = checked;
+            setAnnotation(a);
+            return;
+        }
+        if (text == before)
+            return;
+        bool number = false;
+        double v = text.toDouble(&number);
+        if (!number) {
+            showParams();
+            return;
+        }
+        if (what == "size") {
+            a["size"] = v;
+        } else {
+            json offset = a.value("offset", json::array({0, 0}));
+            offset[what == "x" ? 0 : 1] = v;
+            a["offset"] = offset;
+        }
+        setAnnotation(a);
+        return;
+    }
+    // @impl 0f87-6b1c-26e7-7408
+    // A width or a size; cleared, the default.
+    if (edits.startsWith("style:")) {
+        if (text == before)
+            return;
+        bool number = false;
+        double v = text.toDouble(&number);
+        json value = text.isEmpty() || text == tr("default") ? json()
+                     : number                                ? json(v)
+                                                 : json(text.toStdString());
+        if (!core_.run("feature.style",
+                       {{"ids", styled_},
+                        {"style", {{edits.mid(6).toStdString(), value}}}}))
+            showParams();
+        return;
+    }
     if (edits == "flag:constraint") {
         p["props"] = {{"constraint", item->checkState() == Qt::Checked}};
         if (!core_.run("feature.set", p))

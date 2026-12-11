@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"
+     fill="none" stroke="black" stroke-width="4">
+  <title>Datum target</title>
+  <circle cx="50" cy="50" r="30"/>
+  <path d="M50 50 V20 A30 30 0 0 1 80 50 Z" fill="black" stroke="none"/>
+  <path d="M50 50 V80 A30 30 0 0 1 20 50 Z" fill="black" stroke="none"/>
+</svg>

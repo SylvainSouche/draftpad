@@ -11,12 +11,21 @@ nlohmann::json documentToJson(const Document &doc)
     nlohmann::json features = nlohmann::json::array();
     for (const auto &[id, f] : doc.features())
         features.push_back(featureToJson(f));
-    return {{"format", "draftpad"},
-            {"schema_version", kSchemaVersion},
-            {"unit", doc.unit()},
-            {"tabs", tabsToJson(doc)},
-            {"activeTab", idToString(doc.activeTab())},
-            {"features", features}};
+    nlohmann::json j = {{"format", "draftpad"},
+                        {"schema_version", kSchemaVersion},
+                        {"unit", doc.unit()},
+                        {"tabs", tabsToJson(doc)},
+                        {"activeTab", idToString(doc.activeTab())},
+                        {"features", features}};
+    // @impl 0f87-6b1c-3f2d-be22
+    // A copy of each symbol in use, so that it opens anywhere.
+    nlohmann::json symbols = nlohmann::json::object();
+    for (const std::string &key : doc.usedSymbols())
+        if (auto it = doc.symbols().find(key); it != doc.symbols().end())
+            symbols[key] = it->second;
+    if (!symbols.empty())
+        j["symbols"] = symbols;
+    return j;
 }
 
 // @impl 0f87-6b19-f781-c154
@@ -87,11 +96,20 @@ void documentFromJson(Document &doc, const nlohmann::json &j)
     try {
         doc.setUnit(j.value("unit", std::string(kDefaultUnit)));
         tabsFromJson(doc, j);
+        // @impl 0f87-6b1c-3f2d-be22
+        const nlohmann::json symbols =
+            j.value("symbols", nlohmann::json::object());
+        for (const auto &[key, svg] : symbols.items())
+            doc.defineSymbol(key, svg.get<std::string>());
         // Added in file order, which is creation order, each one
         // checked against the ones before it.
         for (const nlohmann::json &fj :
              j.value("features", nlohmann::json::array()))
             doc.add(featureFromJson(fj));
+        for (const std::string &key : doc.usedSymbols())
+            if (!doc.symbols().count(key))
+                throw Error("bad-file", "symbol " + key + " is used and "
+                                        "not in the file");
     } catch (const nlohmann::json::exception &e) {
         doc.clear();
         throw Error("bad-file", std::string("invalid drawing: ") +

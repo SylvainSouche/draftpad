@@ -230,6 +230,21 @@ public:
     /// one layer, both named Default.
     void clear();
 
+    // @impl 0f87-6b1c-3f2d-be22
+    /// The symbols the drawing's styles use, by key, as SVG: a copy
+    /// kept with it, so that it opens where its libraries are not. Only
+    /// added to while the drawing is open (undo may still need one);
+    /// saved are those in use.
+    const std::map<std::string, std::string> &symbols() const
+    {
+        return symbols_;
+    }
+    /// Adds a symbol, checked (parseSymbol); one already there stays.
+    /// @throws dp::Error "bad-svg"
+    void defineSymbol(const std::string &key, const std::string &svg);
+    /// The keys of the symbols the features' styles use.
+    std::set<std::string> usedSymbols() const;
+
 private:
     void check(const Feature &f) const;
     void release(const std::set<Id> &candidates);
@@ -244,6 +259,7 @@ private:
     Tabs tabs_;
     Id activeTab_ = 0;
     std::map<Id, Id> currentLayers_; ///< tab -> its current layer
+    std::map<std::string, std::string> symbols_;
 };
 
 } // namespace dp

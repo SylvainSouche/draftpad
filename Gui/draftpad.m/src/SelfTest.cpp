@@ -2,6 +2,7 @@
 #include "DeletionPanel.h"
 #include "GpuSurface.h"
 #include "Settings.h"
+#include "Symbols.h"
 
 #include "Core.h"
 #include "Icons.h"
@@ -10,6 +11,7 @@
 #include "Plane.h"
 
 #include <dp/Session.h>
+#include <dp/Symbol.h>
 
 #include <QAction>
 #include <QApplication>
@@ -29,6 +31,9 @@
 #include <QTreeWidget>
 #include <QComboBox>
 #include <QCoreApplication>
+#include <QDialog>
+#include <QDialogButtonBox>
+#include <QSettings>
 #include <QListWidget>
 #include <QLineEdit>
 #include <QPushButton>
@@ -1447,6 +1452,357 @@ int runSelfTest(MainWindow &window, Core &core)
             std::printf("note: no French locale here to test with\n");
     }
 
+    // --- custom attributes and graphics ---
+    // @impl 0f87-6b1c-26e7-0de1
+    {
+        v.setView({{900, 900}, 10}, false);
+        core.run("feature.create", {{"type", "line"},
+                                    {"name", "Styled"},
+                                    {"refs", {{890, 900}, {910, 900}}}});
+        core.run("feature.create", {{"type", "point"},
+                                    {"name", "Mark"},
+                                    {"params", {900, 906}}});
+        QTableWidget &table = window.params();
+        auto rowOf = [&table](const QString &key) {
+            for (int r = 0; r < table.rowCount(); ++r)
+                if (table.item(r, 0) && table.item(r, 0)->text() == key)
+                    return r;
+            return -1;
+        };
+        auto attrs = [&]() {
+            const Shape *s = shapeNamed("Styled");
+            return s ? s->data.value("attributes", json::array())
+                     : json::array();
+        };
+        core.setSelection({idOf("Styled")});
+        auto *add = table.findChild<QToolButton *>("addAttribute");
+        // The dialog, filled in as a user would; a taken name first.
+        QString refused;
+        int shown = 0;
+        window.attributeDialogShown = [&](QDialog &d) {
+            QTimer::singleShot(0, &d, [&] {
+                ++shown;
+                auto *name = d.findChild<QLineEdit *>("attributeName");
+                auto *type = d.findChild<QComboBox *>("attributeType");
+                auto *ok = d.findChild<QDialogButtonBox *>()->button(
+                    QDialogButtonBox::Ok);
+                type->setCurrentIndex(type->findData("length"));
+                d.findChild<QLineEdit *>("attributeValue")->setText("1.5 cm");
+                if (shown == 2) { // depth is taken now
+                    name->setText("depth");
+                    ok->click();
+                    refused =
+                        d.findChild<QLabel *>("attributeError")->text();
+                    d.reject();
+                    return;
+                }
+                name->setText("depth");
+                ok->click();
+            });
+        };
+        check("attributes: an Add button", add != nullptr);
+        if (add)
+            add->click();
+        check("attributes: added from the dialog, a length typed in cm",
+              attrs().size() == 1 && attrs()[0]["name"] == "depth" &&
+                  std::abs(attrs()[0]["value"].get<double>() - 15) < 1e-9,
+              QString::fromStdString(attrs().dump()));
+        add = table.findChild<QToolButton *>("addAttribute");
+        if (add)
+            add->click();
+        check("attributes: a taken name refused, the dialog says why",
+              shown == 2 && !refused.isEmpty() && attrs().size() == 1,
+              refused);
+        window.attributeDialogShown = nullptr;
+        int r = rowOf("depth");
+        check("attributes: in the editor with the drawing's unit",
+              r >= 0 && table.item(r, 1)->text() == "15 mm",
+              r >= 0 ? table.item(r, 1)->text() : QString());
+        if (r >= 0)
+            table.item(r, 1)->setText("2 cm");
+        check("attributes: a value edited",
+              std::abs(attrs()[0]["value"].get<double>() - 20) < 1e-9);
+        r = rowOf("depth");
+        if (r >= 0)
+            table.item(r, 0)->setText("thickness");
+        check("attributes: renamed in place",
+              attrs()[0]["name"] == "thickness");
+        core.run("attribute.set", {{"id", idOf("Styled")},
+                                   {"name", "bought"},
+                                   {"type", "boolean"},
+                                   {"value", true}});
+        r = rowOf("bought");
+        if (r >= 0)
+            table.item(r, 1)->setCheckState(Qt::Unchecked);
+        check("attributes: a yes/no is a check box",
+              attrs().size() == 2 && attrs()[1]["value"] == false);
+        r = rowOf("thickness");
+        auto *remove = table.findChild<QToolButton *>("removeAttribute");
+        table.setCurrentCell(r, 1);
+        const bool enabled = remove && remove->isEnabled();
+        remove = table.findChild<QToolButton *>("removeAttribute");
+        if (remove)
+            remove->click();
+        check("attributes: the current one removed",
+              enabled && attrs().size() == 1 &&
+                  attrs()[0]["name"] == "bought");
+
+        // @impl 0f87-6b1c-26e7-1d6e
+        // In the tree, closed at first; opened, it stays so.
+        auto item = [&](const char *name) -> QTreeWidgetItem * {
+            for (QTreeWidgetItem *i : treeItems(tree))
+                if (i->text(0) == name)
+                    return i;
+            return nullptr;
+        };
+        QTreeWidgetItem *styled = item("Styled");
+        check("tree: a feature's attributes under it, closed",
+              styled && styled->childCount() == 1 &&
+                  styled->child(0)->text(0) == "bought: no" &&
+                  !styled->isExpanded() && !item("Mark")->childCount());
+        if (styled)
+            styled->setExpanded(true);
+        core.run("attribute.set", {{"id", idOf("Styled")},
+                                   {"name", "count"},
+                                   {"type", "integer"},
+                                   {"value", 3}});
+        styled = item("Styled");
+        check("tree: opened, it stays open as the drawing changes",
+              styled && styled->isExpanded() &&
+                  styled->childCount() == 2 &&
+                  styled->child(1)->text(0) == "count: 3");
+
+        // @impl 0f87-6b1c-26e7-7408
+        // The graphics rows: a pattern from a list, a width typed.
+        core.setSelection({idOf("Styled")});
+        auto *line = table.findChild<QComboBox *>("lineBox");
+        check("graphics: a line's rows",
+              line && table.findChild<QToolButton *>("colorButton") &&
+                  rowOf("width") >= 0 && rowOf("point") < 0);
+        if (line)
+            emit line->activated(line->findData("dash-dot"));
+        r = rowOf("width");
+        if (r >= 0)
+            table.item(r, 1)->setText("4");
+        const json style = shapeNamed("Styled")->data.value("style",
+                                                             json());
+        check("graphics: pattern and width set",
+              style.value("line", "") == "dash-dot" &&
+                  style.value("width", 0.0) == 4.0,
+              QString::fromStdString(style.dump()));
+        core.run("feature.style", {{"ids", {idOf("Styled")}},
+                                   {"style", {{"color", "#00a000"}}}});
+        // A point: its symbol and size.
+        core.setSelection({idOf("Mark")});
+        auto *point = table.findChild<QComboBox *>("pointBox");
+        check("graphics: a point's rows",
+              point && rowOf("size") >= 0 && rowOf("line") < 0);
+        if (point)
+            emit point->activated(point->findData("big-dot"));
+        r = rowOf("size");
+        if (r >= 0)
+            table.item(r, 1)->setText("12");
+        core.setSelection({});
+        // Drawn so: green along the line; the big dot filled where a
+        // cross would leave a gap.
+        QImage img = v.grab().toImage();
+        bool green = false;
+        QPointF on = v.toScreen({896, 900});
+        for (int dy = -2; dy <= 2; ++dy) {
+            QColor c = img.pixelColor(int(on.x()), int(on.y()) + dy);
+            green = green || (c.green() > 120 && c.red() < 80 &&
+                              c.blue() < 80);
+        }
+        check("graphics: the line drawn in its color", green);
+        QPointF m = v.toScreen({900, 906}) + QPointF(4, 0);
+        QColor dot = img.pixelColor(int(m.x()), int(m.y()));
+        check("graphics: the point drawn as a big dot",
+              dot != img.pixelColor(int(m.x()) + 20, int(m.y())),
+              dot.name());
+        // Several at once: the graphics only, set on all.
+        core.setSelection({idOf("Styled"), idOf("Mark")});
+        r = rowOf("width");
+        check("graphics: several features, their shared rows",
+              r >= 0 && rowOf("name") < 0 && rowOf("Attributes") < 0 &&
+                  table.findChild<QComboBox *>("lineBox") &&
+                  table.findChild<QComboBox *>("pointBox"));
+        if (r >= 0)
+            table.item(r, 1)->setText("3");
+        check("graphics: set on each",
+              shapeNamed("Styled")->graphics.width == 3 &&
+                  shapeNamed("Mark")->graphics.width == 3);
+        // Copied and pasted: attributes and graphics follow.
+        core.run("edit.copy", {{"ids", {idOf("Styled")}}});
+        auto pasted = core.run("edit.paste", {{"offset", {0, 10}}});
+        const Shape *copy = nullptr;
+        if (pasted)
+            for (const json &c : (*pasted)["created"])
+                if (c.value("type", "") == "line")
+                    copy = core.shape(c["id"]);
+        check("copy and paste: attributes and graphics follow",
+              copy &&
+                  copy->data.value("attributes", json()) ==
+                      shapeNamed("Styled")->data["attributes"] &&
+                  copy->graphics.color == QColor("#00a000") &&
+                  copy->graphics.line == "dash-dot");
+        core.setSelection({});
+    }
+
+    // --- symbols: a point drawn as one, a marker annotation ---
+    // @impl 0f87-6b1c-3f2d-be22
+    {
+        v.setView({{950, 900}, 10}, false);
+        core.run("feature.create", {{"type", "point"},
+                                    {"name", "Valve"},
+                                    {"params", {950, 900}}});
+        QTableWidget &table = window.params();
+        auto rowOf = [&table](const QString &key) {
+            for (int r = 0; r < table.rowCount(); ++r)
+                if (table.item(r, 0) && table.item(r, 0)->text() == key)
+                    return r;
+            return -1;
+        };
+        auto style = [&]() {
+            const Shape *s = shapeNamed("Valve");
+            return s ? s->data.value("style", json::object())
+                     : json::object();
+        };
+        // The chooser, as a user works it: a search, then a pick; or
+        // a library added from a folder, then removed.
+        QString chooserNote, libraryPath;
+        int libraries = 0;
+        std::string pick = "socket";
+        window.symbolChooserShown = [&](QDialog &d) {
+            QTimer::singleShot(0, &d, [&] {
+                auto *search = d.findChild<QLineEdit *>("symbolSearch");
+                auto *list = d.findChild<QListWidget *>("symbolList");
+                auto *library = d.findChild<QComboBox *>("symbolLibrary");
+                if (pick == "add") {
+                    d.setProperty("libraryPath", libraryPath);
+                    d.findChild<QPushButton *>("addLibrary")->click();
+                    chooserNote = d.findChild<QLabel *>("symbolNote")->text();
+                    libraries = library->count();
+                    search->setText("Hydrant");
+                } else if (pick == "remove") {
+                    library->setCurrentIndex(library->findData("symlib"));
+                    d.findChild<QPushButton *>("removeLibrary")->click();
+                    libraries = library->count();
+                    d.reject();
+                    return;
+                } else {
+                    search->setText(QString::fromStdString(pick));
+                }
+                if (list->count() > 0)
+                    list->setCurrentRow(0);
+                d.findChild<QDialogButtonBox *>()
+                    ->button(QDialogButtonBox::Ok)
+                    ->click();
+            });
+        };
+        core.setSelection({idOf("Valve")});
+        auto *point = table.findChild<QComboBox *>("pointBox");
+        int svg = point ? point->findData("svg") : -1;
+        check("symbols: the point list offers a symbol", svg >= 0);
+        pick = "Socket outlet with earth";
+        if (point)
+            emit point->activated(svg);
+        check("symbols: chosen, the point is drawn as it",
+              style().value("point", "") == "svg" &&
+                  style().value("marker", "") ==
+                      "draftpad/electrical/socket-outlet-earth",
+              QString::fromStdString(style().dump()));
+        auto *marker = table.findChild<QToolButton *>("markerButton");
+        check("symbols: the marker's row shows its title",
+              marker && marker->text() == "Socket outlet with earth");
+        // The annotation: checked, a symbol chosen; its settings.
+        pick = "gate valve";
+        int r = rowOf("annotation");
+        if (r >= 0)
+            table.item(r, 1)->setCheckState(Qt::Checked);
+        json a = style().value("annotation", json());
+        check("symbols: an annotation added with its symbol",
+              a.is_object() &&
+                  a.value("symbol", "") == "draftpad/plumbing/gate-valve" &&
+                  a.value("unit", "") == "px",
+              QString::fromStdString(a.dump()));
+        r = rowOf("offset x");
+        if (r >= 0)
+            table.item(r, 1)->setText("30");
+        r = rowOf("leader");
+        if (r >= 0)
+            table.item(r, 1)->setCheckState(Qt::Checked);
+        if (auto *unit = table.findChild<QComboBox *>("annotationUnitBox"))
+            emit unit->activated(1);
+        r = rowOf("symbol size");
+        if (r >= 0)
+            table.item(r, 1)->setText("8");
+        a = style().value("annotation", json());
+        check("symbols: offset, leader, unit and size set",
+              a.value("offset", json()) == json({30, 16}) &&
+                  a.value("leader", false) &&
+                  a.value("unit", "") == "drawing" &&
+                  a.value("size", 0.0) == 8.0,
+              QString::fromStdString(a.dump()));
+        // Drawn: ink where the symbol goes, 30 units right and 16 up.
+        core.setSelection({});
+        QImage img = v.grab().toImage();
+        auto inked = [&](QPointF c, int half) {
+            int n = 0;
+            for (int y = -half; y <= half; ++y)
+                for (int x = -half; x <= half; ++x)
+                    n += img.pixelColor(int(c.x()) + x, int(c.y()) + y)
+                             .lightness() < 120;
+            return n;
+        };
+        check("symbols: the annotation drawn at its offset",
+              inked(v.toScreen({980, 916}), 30) > 20 &&
+                  inked(v.toScreen({950, 900}), 14) > 10);
+        // A library of one's own: added in the chooser, kept in the
+        // settings, its symbol chosen; then removed.
+        QTemporaryDir temp;
+        const QString lib = QDir(temp.path()).filePath("symlib");
+        QDir().mkpath(lib + "/fire");
+        {
+            QFile f(lib + "/fire/hydrant.svg");
+            if (f.open(QIODevice::WriteOnly))
+                f.write("<svg viewBox=\"0 0 10 10\"><title>Hydrant</title>"
+                        "<circle cx=\"5\" cy=\"5\" r=\"4\"/></svg>");
+        }
+        core.setSelection({idOf("Valve")});
+        libraryPath = lib;
+        pick = "add";
+        if (auto *b = table.findChild<QToolButton *>("annotationButton"))
+            b->click();
+        check("symbols: a library added from the chooser",
+              chooserNote.contains("1 symbol") && libraries == 3 &&
+                  QSettings()
+                      .value("symbols/libraries")
+                      .toStringList()
+                      .contains(lib),
+              chooserNote);
+        check("symbols: its symbol chosen",
+              style()["annotation"].value("symbol", "") ==
+                  "symlib/fire/hydrant");
+        pick = "remove";
+        if (auto *b = table.findChild<QToolButton *>("annotationButton"))
+            b->click();
+        check("symbols: the library removed, the drawing keeps its copy",
+              libraries == 2 &&
+                  QSettings().value("symbols/libraries").toStringList()
+                      .isEmpty() &&
+                  core.session().document().symbols().count(
+                      "symlib/fire/hydrant"));
+        window.symbolChooserShown = nullptr;
+        // Unchecked, the annotation goes.
+        r = rowOf("annotation");
+        if (r >= 0)
+            table.item(r, 1)->setCheckState(Qt::Unchecked);
+        check("symbols: the annotation unchecked, gone",
+              !style().contains("annotation") &&
+                  style().value("point", "") == "svg");
+        core.setSelection({});
+    }
+
     // --- the local socket: a script changes the open drawing ---
     // @impl 0f87-6b1a-4b77-4b19
 #ifndef _WIN32
@@ -1555,6 +1911,73 @@ int takeScreenshots(MainWindow &window, Core &core, const QString &dir,
         ok = saved && ok;
     }
 
+    // @impl 0f87-6b1c-3f2d-be22
+    // The default symbol library, by category, each symbol at 48 and 24
+    // pixels with its title.
+    {
+        const auto &symbols = dp::defaultLibrary().symbols;
+        const int cell = 112, columns = 10;
+        int rows = 0;
+        std::string category;
+        int col = columns;
+        for (const dp::SymbolEntry &e : symbols) {
+            if (e.category != category || col == columns) {
+                rows += e.category != category ? 1 : 0; // its title row
+                ++rows;
+                col = 0;
+                category = e.category;
+            }
+            ++col;
+        }
+        QImage sheet(columns * cell, rows * cell / 2 + rows * cell / 2,
+                     QImage::Format_ARGB32);
+        sheet.fill(Qt::white);
+        QPainter p(&sheet);
+        p.setRenderHint(QPainter::Antialiasing);
+        QFont f = p.font();
+        f.setPixelSize(10);
+        p.setFont(f);
+        int y = -cell;
+        category.clear();
+        col = columns;
+        for (const dp::SymbolEntry &e : symbols) {
+            if (e.category != category) {
+                y += col == 0 ? 0 : cell;
+                QFont b = f;
+                b.setPixelSize(16);
+                b.setBold(true);
+                p.setFont(b);
+                p.setPen(Qt::black);
+                p.drawText(QRect(8, y, 400, cell / 2),
+                           Qt::AlignLeft | Qt::AlignBottom,
+                           QString::fromStdString(e.category));
+                p.setFont(f);
+                y += cell / 2;
+                col = 0;
+                category = e.category;
+            } else if (col == columns) {
+                y += cell;
+                col = 0;
+            }
+            const SymbolArt *art = symbolArt(core, e.key);
+            QPoint o(col * cell, y);
+            if (art) {
+                drawSymbol(p, *art, o + QPointF(40, 36), 48, Qt::black);
+                drawSymbol(p, *art, o + QPointF(88, 36), 24, Qt::black);
+            }
+            p.setPen(Qt::darkGray);
+            p.drawText(QRect(o.x() + 2, o.y() + 66, cell - 4, 40),
+                       Qt::AlignHCenter | Qt::AlignTop | Qt::TextWordWrap,
+                       QString::fromStdString(e.title));
+            ++col;
+        }
+        p.end();
+        QString path = QDir(dir).filePath("symbols.png");
+        bool saved = sheet.copy(0, 0, sheet.width(), y + cell).save(path);
+        std::printf("%s %s\n", saved ? "saved" : "FAILED", qPrintable(path));
+        ok = saved && ok;
+    }
+
     // The window, with the mouse over the hole.
     mouse(&v, QEvent::MouseMove, at(38, 20), Qt::NoButton, Qt::NoButton);
     ok = save(window, "window.png") && ok;
@@ -1581,5 +2004,85 @@ int takeScreenshots(MainWindow &window, Core &core, const QString &dir,
     ok = save(v, "ruler.png") && ok;
     mouse(&v, QEvent::MouseButtonRelease, at(45, 20), Qt::LeftButton,
           Qt::NoButton);
+
+    // @impl 0f87-6b1c-26e7-7408
+    // A line of its own color and pattern, with attributes, selected:
+    // its graphics and attributes in the editor, opened in the tree.
+    if (auto made = core.run("feature.create",
+                             {{"type", "line"},
+                              {"name", "Pipe"},
+                              {"refs", {{0, -25}, {60, -25}}},
+                              {"style", {{"color", "#1f6fd0"},
+                                         {"line", "dash-dot"},
+                                         {"width", 3}}},
+                              {"attributes",
+                               {{{"name", "diameter"},
+                                 {"type", "length"},
+                                 {"value", 12}},
+                                {{"name", "material"},
+                                 {"type", "text"},
+                                 {"value", "copper"}},
+                                {{"name", "insulated"},
+                                 {"type", "boolean"},
+                                 {"value", true}}}}})) {
+        core.setSelection({(*made)["id"]});
+        window.resize(window.width(), 1100);
+        QApplication::processEvents();
+        for (QTreeWidgetItemIterator it(&window.tree()); *it; ++it)
+            if ((*it)->text(0) == "Pipe") {
+                (*it)->setExpanded(true);
+                window.tree().scrollToItem((*it)->child(2));
+            }
+        window.params().scrollToBottom();
+        ok = save(window, "attributes.png") && ok;
+    }
+
+    // @impl 0f87-6b1c-3f2d-be22
+    // Points drawn as symbols, and with marker annotations, one with a
+    // leader; the last one selected, its rows in the editor.
+    {
+        auto point = [&](const char *name, double x, double y,
+                         const json &style) -> std::string {
+            auto r = core.run("feature.create",
+                              {{"type", "point"}, {"name", name},
+                               {"params", {x, y}}, {"style", style}});
+            return r ? (*r)["id"].get<std::string>() : std::string();
+        };
+        point("S1", 90, 40,
+              {{"point", "svg"},
+               {"marker", "draftpad/electrical/socket-outlet-earth"},
+               {"size", 28}});
+        point("S2", 110, 40,
+              {{"point", "svg"},
+               {"marker", "draftpad/electrical/light-point"},
+               {"size", 28}});
+        point("V1", 90, 15,
+              {{"point", "dot"},
+               {"annotation", {{"symbol", "draftpad/plumbing/gate-valve"},
+                               {"offset", {10, 8}},
+                               {"unit", "drawing"},
+                               {"size", 9},
+                               {"leader", true}}}});
+        std::string last =
+            point("D1", 112, 15,
+                  {{"color", "#1f6fd0"},
+                   {"annotation", {{"symbol", "draftpad/hvac/supply-diffuser"},
+                                   {"offset", {24, 24}},
+                                   {"unit", "px"},
+                                   {"size", 30},
+                                   {"leader", true}}}});
+        core.setSelection({last});
+        window.params().scrollToBottom();
+        ok = save(window, "markers.png") && ok;
+        // The chooser, as it opens on that symbol.
+        window.symbolChooserShown = [&](QDialog &d) {
+            QTimer::singleShot(0, &d, [&] {
+                ok = save(d, "chooser.png") && ok;
+                d.reject();
+            });
+        };
+        window.findChild<QToolButton *>("annotationButton")->click();
+        window.symbolChooserShown = nullptr;
+    }
     return ok ? 0 : 1;
 }

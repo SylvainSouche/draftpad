@@ -12,6 +12,7 @@
 #include <dp/Script.h>
 #include <dp/Session.h>
 
+#include <algorithm>
 #include <set>
 
 namespace dp {
@@ -116,6 +117,63 @@ json propsArg(const Document &doc, const Feature &f, const json &arg)
         if (props.contains(key) && props[key].is_string())
             props[key] = valueArg(props[key], kind, doc.unit());
     return props;
+}
+
+// @impl 0f87-6b1c-26e7-0de1
+/// Attributes given as [{name, type, value}].
+std::vector<Attribute> attributesArg(const Document &doc, const json &arg)
+{
+    if (!arg.is_array())
+        throw Error("bad-params", "attributes are an array");
+    Feature f;
+    for (const json &a : arg) {
+        if (!a.is_object() || !a.contains("name") ||
+            !a["name"].is_string() || !a.contains("type") ||
+            !a["type"].is_string())
+            throw Error("bad-params", "an attribute is {name, type, value}");
+        std::string name = a["name"];
+        if (name.empty() || f.attribute(name))
+            throw Error("bad-params", "attribute names are given once, "
+                                      "not empty");
+        std::string type = a["type"];
+        f.attributes.push_back(
+            {name, type,
+             attributeValue(a.value("value", json()), type, doc.unit())});
+    }
+    return f.attributes;
+}
+
+// @impl 0f87-6b1c-26e7-7408
+/// A style changed by the settings given: a null resets one; only
+/// geometry and guides have one, only points markers. The symbols it
+/// uses are copied into the drawing.
+json styleArg(Session &s, const Feature &f, json style, const json &arg)
+{
+    const Document &doc = s.document();
+    const Role role = doc.typeOf(f).role(f);
+    if (role != Role::Geometry && role != Role::Guide)
+        throw Error("no-style", "only geometry and guides have graphics, "
+                                "not a " + f.type);
+    if (!arg.is_object())
+        throw Error("bad-style", "a style is an object");
+    for (const auto &[key, value] : arg.items()) {
+        if (value.is_null())
+            style.erase(key);
+        else
+            style[key] = value;
+    }
+    // @impl 0f87-6b1c-3f2d-be22
+    // A marker only while the point is drawn as one.
+    if (style.value("point", "") != "svg")
+        style.erase("marker");
+    if (f.type != "point" &&
+        (style.contains("marker") || style.contains("annotation")))
+        throw Error("no-style", "only points have markers, not a " +
+                                    f.type);
+    checkStyle(style);
+    for (const std::string &key : symbolKeys(style))
+        s.useSymbol(key);
+    return style;
 }
 
 std::vector<Ref> refsArg(const Document &doc, const json &arg)
@@ -271,6 +329,11 @@ void addFeatureCommands(Registry &r)
                 {"refs", {{"type", "array"}}},
                 {"anchors", {{"type", "array"}}},
                 {"props", {{"type", "object"}}},
+                {"attributes",
+                 {{"type", "array"},
+                  {"description", "[{name, type, value}], as "
+                                  "attribute.set takes them"}}},
+                {"style", {{"type", "object"}}},
                 {"layer", kString}},
                {"type"}),
         true, [](Session &s, const json &p) {
@@ -290,6 +353,10 @@ void addFeatureCommands(Registry &r)
             if (p.contains("props"))
                 f.props = propsArg(doc, f, p.at("props"));
             f.params = paramsArg(doc, f, p.value("params", json()));
+            if (p.contains("attributes"))
+                f.attributes = attributesArg(doc, p.at("attributes"));
+            if (p.contains("style"))
+                f.style = styleArg(s, f, json::object(), p.at("style"));
             doc.typeOf(f).complete(f, Evaluator(doc));
             // @impl 0f87-6b19-6d53-fe35
             // The inputs of a new constraint give way, last-given first.
@@ -518,6 +585,200 @@ void addFeatureCommands(Registry &r)
         true, [](Session &s, const json &p) {
             Document &doc = s.document();
             return deleteFeatures(doc, idsArg(doc, p), p);
+        }));
+}
+
+// @impl 0f87-6b1c-26e7-0de1
+void addAttributeCommands(Registry &r)
+{
+    r.addCommand(std::make_unique<SimpleCommand>(
+        "attribute.set",
+        "Adds a custom attribute to a feature, or changes one: its type "
+        "(integer, real, length, angle, boolean or text; needed to add "
+        "one) and its value, a JSON value or a text as typed (\"12\", "
+        "\"1.5 in\", \"30 deg\", \"yes\"). A type changed alone converts "
+        "the value",
+        schema({{"id", kString},
+                {"name", kString},
+                {"type", kString},
+                {"value", kAny}},
+               {"id", "name"}),
+        true, [](Session &s, const json &p) {
+            Document &doc = s.document();
+            Feature f = doc.get(featureArg(doc, required(p, "id")));
+            const std::string name = required(p, "name");
+            if (name.empty())
+                throw Error("bad-params", "an attribute has a name");
+            auto it = std::find_if(
+                f.attributes.begin(), f.attributes.end(),
+                [&](const Attribute &a) { return a.name == name; });
+            if (it == f.attributes.end()) {
+                if (!p.contains("type"))
+                    throw Error("bad-params", "a new attribute needs a "
+                                              "type");
+                std::string type = p["type"];
+                f.attributes.push_back(
+                    {name, type,
+                     attributeValue(p.value("value", json()), type,
+                                    doc.unit())});
+            } else {
+                std::string type = p.value("type", it->type);
+                it->value = attributeValue(p.value("value", it->value),
+                                           type, doc.unit());
+                it->type = type;
+            }
+            doc.replace(f);
+            return describe(s, doc.get(f.id));
+        }));
+    r.addCommand(std::make_unique<SimpleCommand>(
+        "attribute.rename", "Renames a custom attribute of a feature",
+        schema({{"id", kString}, {"name", kString}, {"to", kString}},
+               {"id", "name", "to"}),
+        true, [](Session &s, const json &p) {
+            Document &doc = s.document();
+            Feature f = doc.get(featureArg(doc, required(p, "id")));
+            const std::string name = required(p, "name"),
+                              to = required(p, "to");
+            if (!f.attribute(name))
+                throw Error("unknown-attribute",
+                            f.name + " has no attribute " + name);
+            if (to.empty())
+                throw Error("bad-params", "an attribute has a name");
+            if (to != name && f.attribute(to))
+                throw Error("name-taken",
+                            f.name + " already has an attribute " + to);
+            for (Attribute &a : f.attributes)
+                if (a.name == name)
+                    a.name = to;
+            doc.replace(f);
+            return describe(s, doc.get(f.id));
+        }));
+    r.addCommand(std::make_unique<SimpleCommand>(
+        "attribute.delete", "Deletes a custom attribute of a feature",
+        schema({{"id", kString}, {"name", kString}}, {"id", "name"}), true,
+        [](Session &s, const json &p) {
+            Document &doc = s.document();
+            Feature f = doc.get(featureArg(doc, required(p, "id")));
+            const std::string name = required(p, "name");
+            if (!f.attribute(name))
+                throw Error("unknown-attribute",
+                            f.name + " has no attribute " + name);
+            std::erase_if(f.attributes, [&](const Attribute &a) {
+                return a.name == name;
+            });
+            doc.replace(f);
+            return describe(s, doc.get(f.id));
+        }));
+    // @impl 0f87-6b1c-26e7-7408
+    r.addCommand(std::make_unique<SimpleCommand>(
+        "feature.style",
+        "Sets the graphics of geometry and guides: color (\"#rrggbb\"), "
+        "line (solid, dash, dot, dash-dot, dash-dot-dot), width (screen "
+        "pixels), point (cross, plus, dot, big-dot, circle, square) and "
+        "size (screen pixels); a null resets one to the default",
+        schema({{"ids", kStrings}, {"style", {{"type", "object"}}}},
+               {"ids", "style"}),
+        true, [](Session &s, const json &p) {
+            Document &doc = s.document();
+            const json &style = required(p, "style");
+            std::vector<Feature> changed;
+            for (Id id : idsArg(doc, p)) {
+                Feature f = doc.get(id);
+                f.style = styleArg(s, f, f.style, style);
+                changed.push_back(std::move(f));
+            }
+            // All checked first: one bad feature changes none.
+            json ids = json::array();
+            for (Feature &f : changed) {
+                ids.push_back(idToString(f.id));
+                doc.replace(std::move(f));
+            }
+            return json{{"styled", ids}};
+        }));
+}
+
+// @impl 0f87-6b1c-3f2d-be22
+json libraryJson(const SymbolLibrary &l)
+{
+    json refused = json::array();
+    for (const auto &[file, why] : l.refused)
+        refused.push_back({{"file", file}, {"reason", why}});
+    std::set<std::string> categories;
+    for (const SymbolEntry &e : l.symbols)
+        categories.insert(e.category);
+    json j = {{"name", l.name},
+              {"symbols", l.symbols.size()},
+              {"categories", categories},
+              {"refused", refused}};
+    if (!l.path.empty())
+        j["path"] = l.path;
+    return j;
+}
+
+void addSymbolCommands(Registry &r)
+{
+    r.addCommand(std::make_unique<SimpleCommand>(
+        "symbol.list",
+        "Lists the symbols of the libraries, the default one first: key "
+        "(library/category/name), library, category, name, title",
+        schema({{"library", kString}, {"category", kString}}), false,
+        [](Session &s, const json &p) {
+            json list = json::array();
+            for (const SymbolLibrary &l : s.symbolLibraries().all())
+                for (const SymbolEntry &e : l.symbols) {
+                    if (p.contains("library") && p["library"] != e.library)
+                        continue;
+                    if (p.contains("category") &&
+                        p["category"] != e.category)
+                        continue;
+                    list.push_back({{"key", e.key},
+                                    {"library", e.library},
+                                    {"category", e.category},
+                                    {"name", e.name},
+                                    {"title", e.title}});
+                }
+            return list;
+        }));
+    r.addCommand(std::make_unique<SimpleCommand>(
+        "symbol.get",
+        "The SVG of a symbol: the drawing's own copy, else a library's",
+        schema({{"key", kString}}, {"key"}), false,
+        [](Session &s, const json &p) {
+            const std::string key = required(p, "key");
+            const std::string &svg = s.symbolSource(key);
+            const SymbolEntry *e = s.symbolLibraries().find(key);
+            return json{{"key", key},
+                        {"title", e ? e->title : parseSymbol(svg).title},
+                        {"svg", svg},
+                        {"inDrawing",
+                         s.document().symbols().count(key) > 0}};
+        }));
+    r.addCommand(std::make_unique<SimpleCommand>(
+        "library.list", "Lists the symbol libraries, the default one first",
+        schema(json::object()), false, [](Session &s, const json &) {
+            json list = json::array();
+            for (const SymbolLibrary &l : s.symbolLibraries().all())
+                list.push_back(libraryJson(l));
+            return list;
+        }));
+    r.addCommand(std::make_unique<SimpleCommand>(
+        "library.add",
+        "Adds a folder of SVG files as a symbol library, its subfolders "
+        "the categories; named after the folder unless a name is given. "
+        "The files that cannot be read are listed with why",
+        schema({{"path", kString}, {"name", kString}}, {"path"}), false,
+        [](Session &s, const json &p) {
+            return libraryJson(s.symbolLibraries().add(
+                required(p, "path"), p.value("name", std::string())));
+        }));
+    r.addCommand(std::make_unique<SimpleCommand>(
+        "library.remove",
+        "Removes an added symbol library; drawings keep their copies of "
+        "its symbols",
+        schema({{"name", kString}}, {"name"}), false,
+        [](Session &s, const json &p) {
+            s.symbolLibraries().remove(required(p, "name"));
+            return json{{"removed", p["name"]}};
         }));
 }
 
@@ -808,6 +1069,8 @@ void registerCoreCommands(Registry &registry)
     addDocumentCommands(registry);
     addEditCommands(registry);
     addFeatureCommands(registry);
+    addAttributeCommands(registry);
+    addSymbolCommands(registry);
     addQueryCommands(registry);
     addTabCommands(registry);
 }

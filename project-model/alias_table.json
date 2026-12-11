@@ -227,6 +227,12 @@
     "status": "recorded",
     "type": "dec"
   },
+  "attributes-graphics-design": {
+    "active": true,
+    "id": "0f87-6b1c-2202-0a0e",
+    "status": "recorded",
+    "type": "dec"
+  },
   "autocad-draftsight-mismatch": {
     "active": true,
     "id": "0687-6b16-c7e2-8a20",
@@ -1103,6 +1109,12 @@
     "status": "proposed",
     "type": "req"
   },
+  "feature-attributes": {
+    "active": true,
+    "id": "0f87-6b1c-21f3-58d2",
+    "status": "confirmed",
+    "type": "req"
+  },
   "feature-deletion": {
     "active": true,
     "id": "0687-6b17-c9dd-7b29",
@@ -1113,6 +1125,12 @@
     "active": true,
     "id": "0687-6b16-cc60-928b",
     "status": "proposed",
+    "type": "req"
+  },
+  "feature-graphics": {
+    "active": true,
+    "id": "0f87-6b1c-21f4-a364",
+    "status": "confirmed",
     "type": "req"
   },
   "feature-inactive-status": {
@@ -1877,6 +1895,18 @@
     "status": "verified",
     "type": "impl"
   },
+  "impl-feature-attributes": {
+    "active": true,
+    "id": "0f87-6b1c-26e7-0de1",
+    "status": "verified",
+    "type": "impl"
+  },
+  "impl-feature-graphics": {
+    "active": true,
+    "id": "0f87-6b1c-26e7-7408",
+    "status": "verified",
+    "type": "impl"
+  },
   "impl-feature-move": {
     "active": true,
     "id": "0f87-6b19-dcd4-59e2",
@@ -2201,6 +2231,12 @@
     "status": "verified",
     "type": "impl"
   },
+  "impl-symbols": {
+    "active": true,
+    "id": "0f87-6b1c-3f2d-be22",
+    "status": "verified",
+    "type": "impl"
+  },
   "impl-symmetry": {
     "active": true,
     "id": "0f87-6b19-72c5-7b11",
@@ -2216,6 +2252,12 @@
   "impl-text-no-constraint": {
     "active": true,
     "id": "0f87-6b19-76fd-a884",
+    "status": "verified",
+    "type": "impl"
+  },
+  "impl-tree-attributes": {
+    "active": true,
+    "id": "0f87-6b1c-26e7-1d6e",
     "status": "verified",
     "type": "impl"
   },
@@ -3089,10 +3131,22 @@
     "status": "superseded",
     "type": "req"
   },
+  "point-marker-annotation": {
+    "active": true,
+    "id": "0f87-6b1c-3749-415a",
+    "status": "confirmed",
+    "type": "req"
+  },
   "point-params": {
     "active": true,
     "id": "0687-6b17-c156-2824",
     "status": "proposed",
+    "type": "req"
+  },
+  "point-svg-marker": {
+    "active": true,
+    "id": "0f87-6b1c-3749-185a",
+    "status": "confirmed",
     "type": "req"
   },
   "polyline-arc-preview": {
@@ -3635,6 +3689,18 @@
     "status": "proposed",
     "type": "req"
   },
+  "symbol-libraries": {
+    "active": true,
+    "id": "0f87-6b1c-3749-be72",
+    "status": "confirmed",
+    "type": "req"
+  },
+  "symbols-design": {
+    "active": true,
+    "id": "0f87-6b1c-3749-e9a1",
+    "status": "recorded",
+    "type": "dec"
+  },
   "symmetry-feature": {
     "active": true,
     "id": "0f87-6b19-1be2-a134",
@@ -3857,6 +3923,12 @@
     "status": "recorded",
     "type": "dec"
   },
+  "test-custom-attributes": {
+    "active": true,
+    "id": "0f87-6b1c-26e7-f783",
+    "status": "passing",
+    "type": "test"
+  },
   "test-cut-paste-tabs": {
     "active": true,
     "id": "0f87-6b19-f78c-0d63",
@@ -3869,10 +3941,22 @@
     "status": "proposed",
     "type": "test"
   },
+  "test-feature-graphics": {
+    "active": true,
+    "id": "0f87-6b1c-26e7-a00f",
+    "status": "passing",
+    "type": "test"
+  },
   "test-geometry-before-guide": {
     "active": false,
     "id": "0f87-6b1a-7f99-d6b1",
     "status": "superseded",
+    "type": "test"
+  },
+  "test-gui-attributes-graphics": {
+    "active": true,
+    "id": "0f87-6b1c-26e7-a131",
+    "status": "passing",
     "type": "test"
   },
   "test-gui-box-selection": {
@@ -3941,6 +4025,12 @@
     "status": "passing",
     "type": "test"
   },
+  "test-gui-symbols": {
+    "active": true,
+    "id": "0f87-6b1c-3f2d-6bd4",
+    "status": "passing",
+    "type": "test"
+  },
   "test-gui-tabs-layers": {
     "active": true,
     "id": "0f87-6b19-fa5e-dc46",
@@ -4001,11 +4091,23 @@
     "status": "passing",
     "type": "test"
   },
+  "test-point-markers": {
+    "active": true,
+    "id": "0f87-6b1c-3f2d-5905",
+    "status": "passing",
+    "type": "test"
+  },
   "test-script-full-lease": {
     "active": true,
     "id": "0f87-6b19-3f9d-f455",
     "status": "proposed",
     "type": "req"
+  },
+  "test-svg-reader": {
+    "active": true,
+    "id": "0f87-6b1c-3f2d-2552",
+    "status": "passing",
+    "type": "test"
   },
   "test-tabs-layers": {
     "active": true,
@@ -4059,6 +4161,12 @@
     "active": true,
     "id": "0f87-6b1a-977c-a503",
     "status": "proposed",
+    "type": "req"
+  },
+  "tree-shows-attributes": {
+    "active": true,
+    "id": "0f87-6b1c-21f3-8723",
+    "status": "confirmed",
     "type": "req"
   },
   "tree-tab-layer-folders": {

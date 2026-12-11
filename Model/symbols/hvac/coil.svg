@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"
+     fill="none" stroke="black" stroke-width="4">
+  <title>Heating or cooling coil</title>
+  <rect x="20" y="15" width="60" height="70"/>
+  <path d="M20 85 L80 15"/>
+</svg>
