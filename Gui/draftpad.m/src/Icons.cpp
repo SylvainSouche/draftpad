@@ -4,11 +4,13 @@
 
 #include "Palette.h"
 
+#include <QByteArray>
 #include <QPainter>
 #include <QPainterPath>
 #include <QPixmap>
 
 #include <cctype>
+#include <algorithm>
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
@@ -308,7 +310,12 @@ QPixmap render(const QString &key, const QColor &color, int size,
     QPainter p(&pm);
     p.setRenderHint(QPainter::Antialiasing);
     p.scale(size / 24.0, size / 24.0);
-    p.setPen(QPen(color, 1.75, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+    // The stroke is 1.75 of 24 units; on a plain screen, a whole number
+    // of pixels, so that a line is solid, not smeared over two pale ones.
+    double width = 1.75;
+    if (ratio < 1.5)
+        width = std::max(1.0, std::round(width * size / 24.0)) * 24.0 / size;
+    p.setPen(QPen(color, width, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
     p.setBrush(Qt::NoBrush);
     auto tabler = tablerIcons().find(key);
     auto it = drawings().find(key);
@@ -333,16 +340,42 @@ QPainterPath svgPath(const char *d)
         while (*s == ' ' || *s == ',' || *s == '\n' || *s == '\t')
             ++s;
     };
+    // @impl 0f87-6b1b-d5e6-e931
+    // A number of the path data, read whatever the locale: strtod takes
+    // a French comma for the decimal point, and stopped at ".5", so most
+    // icons lost their strokes under a French locale.
     auto number = [&]() -> double {
         skip();
-        char *end = nullptr;
-        double v = std::strtod(s, &end);
-        if (end == s) { // not a number: the path ends here
+        const char *b = s, *e = s;
+        auto digits = [&e] {
+            while (*e >= '0' && *e <= '9')
+                ++e;
+        };
+        if (*e == '+' || *e == '-')
+            ++e;
+        const char *mantissa = e;
+        digits();
+        if (*e == '.') {
+            ++e;
+            digits();
+        }
+        bool ok = e > mantissa && !(e == mantissa + 1 && *mantissa == '.');
+        if (ok && (*e == 'e' || *e == 'E')) {
+            const char *x = e + 1;
+            if (*x == '+' || *x == '-')
+                ++x;
+            if (*x >= '0' && *x <= '9') {
+                e = x;
+                digits();
+            }
+        }
+        double v = ok ? QByteArray(b, int(e - b)).toDouble(&ok) : 0.0;
+        if (!ok) { // not a number: the path ends here
             static const char none = 0;
             s = &none;
             return 0.0;
         }
-        s = end;
+        s = e;
         return v;
     };
     // An arc flag: one digit, which may touch the next number.

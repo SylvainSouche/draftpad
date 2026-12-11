@@ -16,7 +16,7 @@ inline const QColor otherTab(0xb8, 0xb8, 0xc4);
 /// The hidden world's tint, over the background.
 inline const QColor hiddenWorld(0x3c, 0xa0, 0x5a, 0x28);
 /// What cannot be used now: icons of disabled commands.
-inline const QColor disabled(0xa8, 0xac, 0xb2);
+inline const QColor disabled(0x8c, 0x92, 0x9a);
 /// The frame: Origin and the axes.
 inline const QColor frame(0xd0, 0x20, 0x20);
 /// The interface's accent: what is current, checked or focused.

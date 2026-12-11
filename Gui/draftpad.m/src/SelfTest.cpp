@@ -22,6 +22,7 @@
 #include <QMenu>
 #include <QMouseEvent>
 #include <QPainter>
+#include <QPainterPath>
 #include <QTableWidget>
 #include <QTemporaryDir>
 #include <QToolBar>
@@ -38,6 +39,7 @@
 #include <QWheelEvent>
 
 #include <algorithm>
+#include <clocale>
 #include <cmath>
 #include <cstdio>
 
@@ -1427,6 +1429,22 @@ int runSelfTest(MainWindow &window, Core &core)
                         off.rgb() == palette::disabled.rgb();
             }
         check("icons: disabled ones drawn whole, in gray", whole);
+        // @impl 0f87-6b1b-d5e6-e931
+        // The same outlines under a French locale, whose decimal point is
+        // a comma: the path data's ".5" must still be a half.
+        const char *d = "M5 19l2.757 -7.351a1 1 0 0 1 .936 -.649h12.307";
+        QPainterPath inC = svgPath(d);
+        const std::string was = std::setlocale(LC_NUMERIC, nullptr);
+        const bool french = std::setlocale(LC_NUMERIC, "fr_FR.UTF-8") ||
+                            std::setlocale(LC_NUMERIC, "fr_FR.utf8") ||
+                            std::setlocale(LC_NUMERIC, "French_France");
+        QPainterPath inFrench = svgPath(d);
+        std::setlocale(LC_NUMERIC, was.c_str());
+        check("icons: read whatever the locale",
+              inC.elementCount() > 3 && inC == inFrench &&
+                  std::abs(inC.currentPosition().x() - 21.0) < 1e-9);
+        if (!french)
+            std::printf("note: no French locale here to test with\n");
     }
 
     // --- the local socket: a script changes the open drawing ---

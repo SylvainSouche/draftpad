@@ -57,9 +57,12 @@ position, the scale and the units.
 A click on Point, Line or Circle runs the command once, a double click
 keeps it on until Escape. A click snaps to a point, a vertex, a
 crossing or a curve under the mouse; shift snaps to the grid and, for
-a line, to multiples of 45 degrees. The wheel zooms; the middle
-button, or space with the left one, pans; F reframes, Shift+F zooms on
-the selection; Alt+Left and Alt+Right undo and redo view changes.
+a line, to multiples of 45 degrees. The wheel zooms. The middle button
+pans; while it is held, the left one held down zooms (drag down to zoom
+in, up to zoom out) and released pans again; releasing the middle one
+ends it. With space held the two swap: the left button pans and the
+middle one zooms. F reframes, Shift+F zooms on the selection; Alt+Left
+and Alt+Right undo and redo view changes.
 
 ### Constraints and annotations
 

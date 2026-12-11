@@ -5,9 +5,16 @@
 #include <dp/Error.h>
 #include <dp/Plugin.h>
 #include <dp/Registry.h>
+#include <dp/Serializer.h>
 #include <dp/Session.h>
 
+#include "legacy_drawings.h"
+
+#include <algorithm>
+#include <clocale>
 #include <cmath>
+#include <fstream>
+#include <map>
 #include <set>
 #include <numbers>
 
@@ -295,6 +302,107 @@ ATF_TEST_CASE_BODY(delete_cascade_and_save)
                         {{"path", "d.json"}, {"readOnly", true}});
     ATF_REQUIRE_EQ(ro["features"], 4);
     ATF_REQUIRE(near(other.at("B").x, 10));
+}
+
+// @impl 0f87-6b1b-e203-3d24
+// Drawings saved by each earlier generation of the file format open with
+// this code as the build that saved them saw them, in the C locale and
+// in a French one (decimal comma); saved again, they read the same.
+ATF_TEST_CASE_WITHOUT_HEAD(legacy_drawings);
+ATF_TEST_CASE_BODY(legacy_drawings)
+{
+    // A check that says which drawing and feature failed.
+    auto need = [](bool ok, const std::string &what) {
+        if (!ok)
+            ATF_FAIL(what);
+    };
+    // Opens a file, failing the test, not aborting it, if it cannot.
+    auto open = [&need](Fixture &fx, const std::string &path,
+                        const std::string &at) {
+        try {
+            fx.run("document.open", {{"path", path}});
+        } catch (const Error &e) {
+            need(false, at + ", " + path + " not opened: " + e.what());
+        }
+    };
+    auto features = [](Fixture &fx) {
+        json list = fx.run("feature.list");
+        return list.is_object() ? list["features"] : list;
+    };
+    const std::string was = std::setlocale(LC_NUMERIC, nullptr);
+    for (const char *locale : {"C", "fr_FR.UTF-8", "French_France"}) {
+        if (!std::setlocale(LC_NUMERIC, locale))
+            continue; // not on this system
+        for (const legacy::Drawing &d : legacy::drawings) {
+            const std::string at = std::string(d.commit) + ", " + locale;
+            std::ofstream(d.commit + std::string(".json"),
+                          std::ios::binary)
+                << d.file;
+            json expect = json::parse(d.expect);
+            json read;
+            {
+                Fixture fx;
+                open(fx, d.commit + std::string(".json"), at);
+                need(fx.session->document().unit() == "cm", at);
+                read = features(fx);
+                // What links the drawing, as the old file has it: the
+                // references, anchors, settings, layers and tabs.
+                const json file = json::parse(d.file);
+                const json now = documentToJson(fx.session->document());
+                std::map<std::string, json> byId;
+                for (const json &f : now["features"])
+                    byId[f["id"]] = f;
+                for (const json &f : file["features"]) {
+                    const std::string what = at + ", " + f.dump();
+                    need(byId.count(f["id"]) > 0, what);
+                    const json &n = byId[f["id"]];
+                    for (const char *k :
+                         {"type", "name", "refs", "anchors", "layer",
+                          "anonymous", "construction", "active", "hidden"})
+                        need(f.value(k, json()) == n.value(k, json()) ||
+                                 (std::string(k) == "layer" &&
+                                  !f.contains(k)),
+                             what + " " + k);
+                    const json props = f.value("props", json::object());
+                    for (const auto &[k, v] : props.items())
+                        need(n.value("props", json::object())
+                                     .value(k, json()) == v,
+                             what + " props." + k);
+                }
+                if (file.contains("tabs")) {
+                    need(now["tabs"] == file["tabs"], at + ", tabs");
+                    need(now["activeTab"] == file["activeTab"],
+                         at + ", active tab");
+                } else {
+                    need(now["tabs"].size() == 1, at + ", one tab");
+                }
+                fx.run("document.save",
+                       {{"path", d.commit + std::string("-again.json")}});
+            }
+            need(read.size() == expect.size(), at);
+            for (const json &e : expect) {
+                auto f = std::find_if(read.begin(), read.end(),
+                                      [&](const json &r) {
+                                          return r["id"] == e["id"];
+                                      });
+                const std::string what = at + ", " + e.dump();
+                need(f != read.end(), what);
+                for (const char *k : {"type", "name", "anonymous",
+                                      "construction", "active", "hidden"})
+                    if (e.contains(k))
+                        need((*f)[k] == e[k], what);
+                need((*f)["params"].size() == e["params"].size(), what);
+                for (std::size_t i = 0; i < e["params"].size(); ++i)
+                    need(near((*f)["params"][i].get<double>(),
+                                         e["params"][i].get<double>()),
+                                    what);
+            }
+            Fixture again;
+            open(again, d.commit + std::string("-again.json"), at);
+            need(features(again) == read, at);
+        }
+    }
+    std::setlocale(LC_NUMERIC, was.c_str());
 }
 
 ATF_TEST_CASE_WITHOUT_HEAD(last_input_gives_way);
@@ -1223,5 +1331,6 @@ ATF_INIT_TEST_CASES(tcs)
     ATF_ADD_TEST_CASE(tcs, geometry_before_guide);
     ATF_ADD_TEST_CASE(tcs, tools_listed);
     ATF_ADD_TEST_CASE(tcs, move_features);
+    ATF_ADD_TEST_CASE(tcs, legacy_drawings);
     ATF_ADD_TEST_CASE(tcs, uc_split_distance_vertical);
 }

@@ -983,6 +983,12 @@
     "status": "proposed",
     "type": "req"
   },
+  "drawings-older-builds-open": {
+    "active": true,
+    "id": "0f87-6b1b-e203-2d2b",
+    "status": "confirmed",
+    "type": "req"
+  },
   "drop-in-plugins": {
     "active": true,
     "id": "0f87-6b19-41c4-a4db",
@@ -1703,6 +1709,12 @@
     "status": "proposed",
     "type": "req"
   },
+  "icons-any-locale": {
+    "active": true,
+    "id": "0f87-6b1b-d5e6-89e5",
+    "status": "confirmed",
+    "type": "req"
+  },
   "id-64-bit-generation": {
     "active": true,
     "id": "0f87-6b19-1d0a-3db9",
@@ -2039,6 +2051,12 @@
     "status": "verified",
     "type": "impl"
   },
+  "impl-icons-any-locale": {
+    "active": true,
+    "id": "0f87-6b1b-d5e6-e931",
+    "status": "verified",
+    "type": "impl"
+  },
   "impl-icons-disabled": {
     "active": true,
     "id": "0f87-6b1a-e0b2-5aac",
@@ -2084,6 +2102,12 @@
   "impl-leases": {
     "active": true,
     "id": "0f87-6b19-952a-7acb",
+    "status": "verified",
+    "type": "impl"
+  },
+  "impl-legacy-drawings": {
+    "active": true,
+    "id": "0f87-6b1b-e203-3d24",
     "status": "verified",
     "type": "impl"
   },
@@ -3419,6 +3443,12 @@
     "status": "proposed",
     "type": "req"
   },
+  "schema-version-unchanged": {
+    "active": true,
+    "id": "0f87-6b1b-e203-3531",
+    "status": "recorded",
+    "type": "obs"
+  },
   "scripting-both": {
     "active": true,
     "id": "0f87-6b19-35ff-6396",
@@ -3869,6 +3899,12 @@
     "status": "passing",
     "type": "test"
   },
+  "test-gui-icons-any-locale": {
+    "active": true,
+    "id": "0f87-6b1b-d5e6-b31f",
+    "status": "passing",
+    "type": "test"
+  },
   "test-gui-icons-disabled": {
     "active": true,
     "id": "0f87-6b1a-e0b2-29fa",
@@ -3944,6 +3980,12 @@
   "test-input-candidates": {
     "active": true,
     "id": "0f87-6b19-b088-a0e8",
+    "status": "passing",
+    "type": "test"
+  },
+  "test-legacy-drawings": {
+    "active": true,
+    "id": "0f87-6b1b-e203-598f",
     "status": "passing",
     "type": "test"
   },
