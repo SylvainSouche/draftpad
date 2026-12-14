@@ -363,8 +363,8 @@ void Viewer::updatePrompt()
                    ? tr("Polyline: click its first point; drag for an "
                         "arc")
                    : tr("Polyline: click the next point, drag for an "
-                        "arc; double click the last one, Enter ends, "
-                        "the first point closes");
+                        "arc; double click the last one, or right click "
+                        "or Enter to end; the first point closes");
         break;
     case Tool::Split:
         what = target_.empty() ? tr("Split: click a line, circle or arc")

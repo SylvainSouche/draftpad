@@ -2207,6 +2207,12 @@
     "status": "verified",
     "type": "impl"
   },
+  "impl-polyline-end-right-click": {
+    "active": true,
+    "id": "0f87-6b1f-f7f9-6342",
+    "status": "verified",
+    "type": "impl"
+  },
   "impl-python-client": {
     "active": true,
     "id": "0f87-6b19-a31b-6838",
@@ -3215,6 +3221,12 @@
     "status": "recorded",
     "type": "obs"
   },
+  "polyline-end-right-click": {
+    "active": true,
+    "id": "0f87-6b1f-f7f0-badb",
+    "status": "proposed",
+    "type": "req"
+  },
   "polyline-input": {
     "active": true,
     "id": "0f87-6b19-1d7e-a957",
@@ -4112,6 +4124,12 @@
   "test-point-markers": {
     "active": true,
     "id": "0f87-6b1c-3f2d-5905",
+    "status": "passing",
+    "type": "test"
+  },
+  "test-polyline-endings": {
+    "active": true,
+    "id": "0f87-6b1f-f7f9-7bd1",
     "status": "passing",
     "type": "test"
   },

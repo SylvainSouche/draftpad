@@ -326,6 +326,13 @@ std::string Viewer::featureAt(QPointF screen)
 
 void Viewer::contextMenuEvent(QContextMenuEvent *e)
 {
+    // @impl 0f87-6b1f-f7f9-6342
+    // A right click ends a polyline at the last point made; nothing is
+    // added where it is.
+    if (tool_ == Tool::Polyline && !inputs_.empty()) {
+        complete();
+        return;
+    }
     std::string id = featureAt(e->pos());
     if (!id.empty())
         emit contextMenuAsked(id, e->globalPos());

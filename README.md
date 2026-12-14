@@ -56,8 +56,13 @@ position, the scale and the units.
 
 A click on Point, Line or Circle runs the command once, a double click
 keeps it on until Escape. A click snaps to a point, a vertex, a
-crossing or a curve under the mouse; shift snaps to the grid and, for
-a line, to multiples of 45 degrees. The wheel zooms. The middle button
+crossing or a curve under the mouse. Shift snaps to the grid; from
+the previous point of a line or a polyline, to whichever is nearest
+the mouse of a grid point and a multiple of 45 degrees (at a rounded
+length or on a grid line), and on a curve to where that direction
+meets it. A polyline is clicked point by point; a double click on the
+last point, a right click or Enter ends it at the last point made,
+a click on its first point closes it. The wheel zooms. The middle button
 pans; while it is held, the left one held down zooms (drag down to zoom
 in, up to zoom out) and released pans again; releasing the middle one
 ends it. With space held the two swap: the left button pans and the

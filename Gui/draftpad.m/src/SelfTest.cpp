@@ -22,6 +22,7 @@
 #include <QKeyEvent>
 #include <QLabel>
 #include <QMenu>
+#include <QContextMenuEvent>
 #include <QMouseEvent>
 #include <QPainter>
 #include <QPainterPath>
@@ -999,6 +1000,48 @@ int runSelfTest(MainWindow &window, Core &core)
     key(&v, Qt::Key_Return);
     check("polyline arc", ::count(core, "arc", false) == 2 &&
                               ::count(core, "tangent", false) == 1);
+    // @impl 0f87-6b1f-f7f9-6342
+    // Ended by a right click: at the last point made, nothing added
+    // where the right click is.
+    auto newestLine = [&]() -> const Shape * {
+        const Shape *found = nullptr;
+        for (const Shape &sh : core.shapes())
+            if (sh.type == "line")
+                found = &sh;
+        return found;
+    };
+    auto endsAt = [&](const Shape *l, QPointF p) {
+        return l && (QLineF(l->a, p).length() < 1e-6 ||
+                     QLineF(l->b, p).length() < 1e-6);
+    };
+    int polyLines = ::count(core, "line", false);
+    window.toolAction(Viewer::Tool::Polyline)->trigger();
+    click(&v, spot(80, 0));
+    click(&v, spot(90, 0));
+    click(&v, spot(90, 10));
+    {
+        QContextMenuEvent menu(QContextMenuEvent::Mouse,
+                               spot(100, 30).toPoint(),
+                               v.mapToGlobal(spot(100, 30).toPoint()));
+        QApplication::sendEvent(&v, &menu);
+    }
+    check("polyline ended by a right click",
+          ::count(core, "line", false) == polyLines + 2 &&
+              endsAt(newestLine(), {90, 10}) &&
+              !endsAt(newestLine(), {100, 30}));
+    // Ended by a double click: its point is the last.
+    polyLines = ::count(core, "line", false);
+    window.toolAction(Viewer::Tool::Polyline)->trigger();
+    click(&v, spot(80, -50));
+    click(&v, spot(90, -50));
+    click(&v, spot(95, -45));
+    mouse(&v, QEvent::MouseButtonDblClick, spot(95, -45), Qt::LeftButton,
+          Qt::LeftButton);
+    mouse(&v, QEvent::MouseButtonRelease, spot(95, -45), Qt::LeftButton,
+          Qt::NoButton);
+    check("polyline ended by a double click",
+          ::count(core, "line", false) == polyLines + 2 &&
+              endsAt(newestLine(), {95, -45}));
     // Split: the line, where to cut it, Enter.
     core.run("feature.create", {{"type", "line"},
                                 {"name", "S"},
