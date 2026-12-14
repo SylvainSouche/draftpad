@@ -140,6 +140,13 @@ const std::map<QString, Draw> &drawings()
              p.drawLine(QPointF(5, 20), QPointF(13, 4));
              p.drawLine(QPointF(11, 20), QPointF(19, 4));
          }},
+        // @impl 0f87-6b20-1a37-2adf
+        {"collinear",
+         [](QPainter &p, const QColor &) {
+             p.drawLine(QPointF(2, 21), QPointF(9, 14));
+             p.drawLine(QPointF(15, 8), QPointF(22, 1));
+             dot(p, {12, 11}, 1.5);
+         }},
         {"orthogonal",
          [](QPainter &p, const QColor &) {
              p.drawLine(QPointF(4, 19), QPointF(20, 19));

@@ -89,7 +89,7 @@ ATF_TEST_CASE_BODY(plugin_registers)
     Fixture fx;
     for (const char *t : {"point", "line", "circle", "arc", "guide",
                           "text", "coincident", "horizontal", "vertical",
-                          "parallel", "orthogonal", "tangent",
+                          "parallel", "orthogonal", "collinear", "tangent",
                           "symmetric", "curveParameter", "angle",
                           "distance", "dx", "dy", "length", "fixed"})
         ATF_REQUIRE(fx.registry.featureType(t) != nullptr);
@@ -1417,7 +1417,7 @@ ATF_TEST_CASE_BODY(tools_listed)
         constraints += t["group"] == "constraint";
         annotations += t["group"] == "annotation";
     }
-    ATF_REQUIRE_EQ(constraints, 14);
+    ATF_REQUIRE_EQ(constraints, 15);
     ATF_REQUIRE_EQ(annotations, 4); // x-y, length, angle, text
     // A form makes what it says: the x-y annotation is a fixed point
     // that does not constrain.
@@ -1618,6 +1618,44 @@ ATF_TEST_CASE_BODY(uc_split_distance_vertical)
                 near(atId(fx, p3).x, before3.x));
 }
 
+ATF_TEST_CASE_WITHOUT_HEAD(collinear_lines);
+ATF_TEST_CASE_BODY(collinear_lines)
+{
+    // Apart: both ends of the second go on the line through the first.
+    Fixture fx;
+    segment(fx, "L", "A", {0, 0}, "B", {10, 0});
+    segment(fx, "M", "C", {12, 1}, "D", {20, 3});
+    fx.create({{"type", "fixed"}, {"refs", {"A"}},
+               {"props", {{"x", 0}, {"y", 0}}}});
+    fx.create({{"type", "fixed"}, {"refs", {"B"}},
+               {"props", {{"x", 10}, {"y", 0}}}});
+    json r = fx.create({{"type", "collinear"}, {"refs", {"L", "M"}}});
+    ATF_REQUIRE(r["solve"]["converged"]);
+    ATF_REQUIRE_EQ(r["solve"]["dof"], 2);
+    ATF_REQUIRE(near(fx.at("C").y, 0) && near(fx.at("D").y, 0));
+
+    // Sharing an end point: one equation, not over-constrained.
+    Fixture g;
+    segment(g, "L", "A", {0, 0}, "B", {10, 0});
+    g.create({{"type", "point"}, {"name", "C"}, {"params", {18, 4}}});
+    g.create({{"type", "line"}, {"name", "M"}, {"refs", {"B", "C"}}});
+    g.create({{"type", "fixed"}, {"refs", {"A"}},
+              {"props", {{"x", 0}, {"y", 0}}}});
+    g.create({{"type", "fixed"}, {"refs", {"B"}},
+              {"props", {{"x", 10}, {"y", 0}}}});
+    r = g.create({{"type", "collinear"}, {"refs", {"L", "M"}}});
+    ATF_REQUIRE(r["solve"]["converged"]);
+    ATF_REQUIRE(r["state"] != "over");
+    ATF_REQUIRE_EQ(r["solve"]["dof"], 1);
+    ATF_REQUIRE(near(g.at("C").y, 0) && g.at("C").x > 10);
+
+    // Not a line: refused.
+    g.create({{"type", "point"}, {"name", "P"}, {"params", {3, 3}}});
+    ATF_REQUIRE(errorCode(g, "feature.create",
+                          {{"type", "collinear"}, {"refs", {"L", "P"}}}) !=
+                "none");
+}
+
 ATF_INIT_TEST_CASES(tcs)
 {
     ATF_ADD_TEST_CASE(tcs, cut_paste_between_tabs);
@@ -1658,4 +1696,5 @@ ATF_INIT_TEST_CASES(tcs)
     ATF_ADD_TEST_CASE(tcs, point_markers);
     ATF_ADD_TEST_CASE(tcs, snap_along_onto_curve);
     ATF_ADD_TEST_CASE(tcs, uc_split_distance_vertical);
+    ATF_ADD_TEST_CASE(tcs, collinear_lines);
 }

@@ -809,6 +809,17 @@ int runSelfTest(MainWindow &window, Core &core)
     check("parallel to the selected axis",
           par && par->data["refs"][0] == json({{"frame", "x-axis"}}));
     core.run("edit.undo");
+    // Collinear with the axis: the line's far end goes onto it.
+    core.setSelection({"frame:x-axis"});
+    window.toolAction("tool:collinear")->trigger();
+    click(&v, v.toScreen({-6, -4.5}));
+    const Shape *col = newest("collinear");
+    const Shape *onAxis = newest("line");
+    check("collinear with the selected axis",
+          col && col->data["refs"][0] == json({{"frame", "x-axis"}}) &&
+              onAxis && std::abs(onAxis->b.y()) < 1e-6 &&
+              std::abs(onAxis->b.x()) > 1);
+    core.run("edit.undo");
     core.run("edit.undo");
 
     // Delete: what nothing depends on goes at once.

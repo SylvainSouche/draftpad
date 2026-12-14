@@ -53,6 +53,10 @@ void registerTools(Registry &r)
     r.addTool(tool("orthogonal", "Orthogonal", "constraint",
                    "Two lines orthogonal",
                    {form({"line", "line"}, "orthogonal")}));
+    // @impl 0f87-6b20-1a37-2adf
+    r.addTool(tool("collinear", "Collinear", "constraint",
+                   "Two lines on one line",
+                   {form({"line", "line"}, "collinear")}));
     r.addTool(tool("horizontal", "Horizontal", "constraint",
                    "A line, or two points, horizontal",
                    {form({"line"}, "horizontal"), form(pp, "horizontal")}));

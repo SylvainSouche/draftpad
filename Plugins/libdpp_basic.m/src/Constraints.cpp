@@ -278,6 +278,43 @@ public:
     }
 };
 
+// @impl 0f87-6b20-1a37-2adf
+/// Two lines on one line: both ends of the second on the first. When
+/// they share an end point that one is on it already, and its distance
+/// has no gradient: the far end alone is the equation.
+class Collinear : public Simple {
+public:
+    std::string name() const override { return "collinear"; }
+    std::string description() const override
+    {
+        return "Puts two lines on one line";
+    }
+    void validate(const Feature &f, const Evaluator &ev) const override
+    {
+        expectRefs(f, 2, 2);
+        for (const Ref &r : f.refs)
+            if (ev.shape(r) != Shape::Line)
+                badFeature(f, "takes two lines");
+    }
+    int equationCount(const Feature &f, const Evaluator &ev) const override
+    {
+        return sharedEnd(f.refs[0], f.refs[1], ev) ? 1 : 2;
+    }
+    void residuals(const Feature &f, const Evaluator &ev,
+                   double *out) const override
+    {
+        Line a = ev.line(f.refs[0]), b = ev.line(f.refs[1]);
+        if (auto p = sharedEnd(f.refs[0], f.refs[1], ev)) {
+            Vec2 at = ev.point(*p);
+            Vec2 far = (b.p - at).norm() > (b.q - at).norm() ? b.p : b.q;
+            out[0] = signedDistance(far, a);
+            return;
+        }
+        out[0] = signedDistance(b.p, a);
+        out[1] = signedDistance(b.q, a);
+    }
+};
+
 // @impl 0f87-6b19-659b-6bf6
 class Symmetric : public Simple {
 public:
@@ -687,6 +724,8 @@ void registerConstraints(Registry &registry)
     // @impl 0f87-6b19-659b-6bf6
     registry.addFeatureType(std::make_unique<Relative>(false));
     registry.addFeatureType(std::make_unique<Tangent>());
+    // @impl 0f87-6b20-1a37-2adf
+    registry.addFeatureType(std::make_unique<Collinear>());
     registry.addFeatureType(std::make_unique<Symmetric>());
     registry.addFeatureType(std::make_unique<CurveParameter>());
     registry.addFeatureType(std::make_unique<Angle>());

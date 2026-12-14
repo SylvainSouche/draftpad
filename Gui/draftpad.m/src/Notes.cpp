@@ -486,9 +486,11 @@ void Viewer::drawNote(QPainter &p, const Shape &s,
         else if (auto a = pointOf(0), b = pointOf(1); a && b)
             label((*a + *b) / 2 + QPointF(0, -12), t);
     } else if (type == "parallel" || type == "orthogonal" ||
-               type == "tangent") {
+               type == "tangent" || type == "collinear") {
+        // @impl 0f87-6b20-1a37-2adf
         QString t = type == "parallel"     ? QString::fromUtf8("∥")
                     : type == "orthogonal" ? QString::fromUtf8("⊥")
+                    : type == "collinear"  ? QString::fromUtf8("—")
                                            : "T";
         picto(0, t);
         picto(1, t);

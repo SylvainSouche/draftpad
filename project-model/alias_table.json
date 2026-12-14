@@ -311,6 +311,12 @@
     "status": "proposed",
     "type": "req"
   },
+  "c-collinear": {
+    "active": true,
+    "id": "0f87-6b20-1a34-ce8c",
+    "status": "proposed",
+    "type": "req"
+  },
   "c-concentric": {
     "active": true,
     "id": "0f87-6b19-19ec-d48b",
@@ -1802,6 +1808,12 @@
   "impl-clipboard": {
     "active": true,
     "id": "0f87-6b19-72c5-d033",
+    "status": "verified",
+    "type": "impl"
+  },
+  "impl-collinear": {
+    "active": true,
+    "id": "0f87-6b20-1a37-2adf",
     "status": "verified",
     "type": "impl"
   },
@@ -3952,6 +3964,12 @@
     "id": "0687-6b16-c8d4-b94e",
     "status": "recorded",
     "type": "dec"
+  },
+  "test-collinear": {
+    "active": true,
+    "id": "0f87-6b20-1e51-11f0",
+    "status": "passing",
+    "type": "test"
   },
   "test-custom-attributes": {
     "active": true,
