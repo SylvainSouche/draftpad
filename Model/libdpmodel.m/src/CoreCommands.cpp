@@ -988,8 +988,11 @@ void addInputCommands(Registry &r)
         "input.snap",
         "Where a quantized input lands: at rounded to the grid of the "
         "base unit; or, from a previous point, along the nearest multiple "
-        "of the base angle, its length rounded to the base unit",
-        schema({{"at", kAny}, {"from", kAny}}, {"at"}), false,
+        "of the base angle at a rounded length or where it crosses a grid "
+        "line, or at a grid point, whichever is nearest (along tells which); "
+        "with on, a curve: where that direction meets it (on: true), else "
+        "as without",
+        schema({{"at", kAny}, {"from", kAny}, {"on", kAny}}, {"at"}), false,
         [](Session &s, const json &p) {
             const Quantization &q = s.quantization();
             const std::string &unit = s.document().unit();
@@ -1011,11 +1014,45 @@ void addInputCommands(Registry &r)
             double snapped = std::round(deg / q.angle) * q.angle;
             Vec2 u{std::cos(toRadians(snapped)),
                    std::sin(toRadians(snapped))};
-            double length = std::max(0.0, round(d.dot(u)));
-            Vec2 end = from + u * length;
+            // @impl 0f87-6b1f-f1df-5886
+            // Kept along that direction, onto the curve under the mouse.
+            if (p.contains("on"))
+                if (auto hit = rayOnCurve(s.document(),
+                                          refArg(s.document(), p.at("on")),
+                                          from, u, at))
+                    return json{{"at", {hit->x, hit->y}},
+                                {"angle", std::fmod(snapped + 360, 360)},
+                                {"length", (*hit - from).norm()},
+                                {"on", true}};
+            // @impl 0f87-6b1f-f1df-5886
+            // Whichever is nearest the mouse: along that direction at a
+            // rounded length or where it crosses a grid line, or a grid
+            // point; the direction kept when as near.
+            std::vector<Vec2> along{from + u * std::max(0.0, round(d.dot(u)))};
+            Vec2 foot = from + u * std::max(0.0, d.dot(u));
+            for (int axis : {0, 1}) {
+                double ua = axis == 0 ? u.x : u.y;
+                if (std::abs(ua) < 1e-9)
+                    continue;
+                double f = axis == 0 ? from.x : from.y;
+                double g = round(axis == 0 ? foot.x : foot.y);
+                for (double line : {g - step, g, g + step}) {
+                    double t = (line - f) / ua;
+                    if (t > 1e-9)
+                        along.push_back(from + u * t);
+                }
+            }
+            Vec2 end = along.front();
+            for (Vec2 c : along)
+                if ((c - at).norm() < (end - at).norm() - 1e-9)
+                    end = c;
+            Vec2 grid{round(at.x), round(at.y)};
+            if ((grid - at).norm() < (end - at).norm() - 1e-9)
+                return json{{"at", {grid.x, grid.y}}, {"along", false}};
             return json{{"at", {end.x, end.y}},
                         {"angle", std::fmod(snapped + 360, 360)},
-                        {"length", length}};
+                        {"length", (end - from).norm()},
+                        {"along", true}};
         }));
 }
 

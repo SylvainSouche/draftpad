@@ -932,6 +932,42 @@ ATF_TEST_CASE_BODY(feature_graphics)
 }
 
 // @impl 0f87-6b1c-3f2d-be22
+// @impl 0f87-6b1f-f1df-5886
+ATF_TEST_CASE_WITHOUT_HEAD(snap_along_onto_curve);
+ATF_TEST_CASE_BODY(snap_along_onto_curve)
+{
+    Fixture fx;
+    segment(fx, "V", "A", {10, -10}, "B", {10, 10});
+    segment(fx, "S", "C", {30, 1}, "D", {30, 10});
+    fx.create({{"type", "circle"}, {"name", "K"}, {"params", {50, 0, 5}}});
+    auto snap = [&](Vec2 at, const char *on) {
+        return fx.run("input.snap",
+                      {{"at", {at.x, at.y}}, {"from", {0, 0}}, {"on", on}});
+    };
+    auto at = [](const json &r, double x, double y) {
+        return std::abs(r["at"][0].get<double>() - x) < 1e-9 &&
+               std::abs(r["at"][1].get<double>() - y) < 1e-9;
+    };
+    // Horizontal kept: onto the line where y = 0, not where the mouse
+    // is on it.
+    json r = snap({9.8, 3}, "V");
+    ATF_REQUIRE(r.value("on", false) && at(r, 10, 0));
+    ATF_REQUIRE_EQ(r["angle"], 0.0);
+    // At 45 degrees.
+    r = snap({9.9, 9}, "V");
+    ATF_REQUIRE(r.value("on", false) && at(r, 10, 10));
+    // A circle: the meeting nearer the mouse.
+    ATF_REQUIRE(at(snap({45.2, 1}, "K"), 45, 0));
+    ATF_REQUIRE(at(snap({54.8, -1}, "K"), 55, 0));
+    // Missed (the segment does not reach y = 0): the plain quantized
+    // input, not on the curve; here the grid point is nearer.
+    r = snap({29.8, 1.5}, "S");
+    ATF_REQUIRE(!r.contains("on") && at(r, 30, 2));
+    // Behind the start: missed too.
+    r = snap({-9.8, 0.5}, "V");
+    ATF_REQUIRE(!r.contains("on"));
+}
+
 ATF_TEST_CASE_WITHOUT_HEAD(point_markers);
 ATF_TEST_CASE_BODY(point_markers)
 {
@@ -1620,5 +1656,6 @@ ATF_INIT_TEST_CASES(tcs)
     ATF_ADD_TEST_CASE(tcs, custom_attributes);
     ATF_ADD_TEST_CASE(tcs, feature_graphics);
     ATF_ADD_TEST_CASE(tcs, point_markers);
+    ATF_ADD_TEST_CASE(tcs, snap_along_onto_curve);
     ATF_ADD_TEST_CASE(tcs, uc_split_distance_vertical);
 }

@@ -1648,6 +1648,79 @@ int runSelfTest(MainWindow &window, Core &core)
         core.setSelection({});
     }
 
+    // --- shift kept on a curve: the end goes where the direction
+    // meets it ---
+    // @impl 0f87-6b1f-f1df-5886
+    {
+        v.setView({{620, 600}, 10}, false);
+        core.setSelection({});
+        auto lineFrom = [&](QPointF from, QPointF to,
+                            Qt::KeyboardModifiers mods) -> const Shape * {
+            v.setTool(Viewer::Tool::Select);
+            window.toolAction(Viewer::Tool::Line)->trigger();
+            click(&v, v.toScreen(from));
+            click(&v, v.toScreen(to), mods);
+            const Shape *found = nullptr;
+            for (const Shape &sh : core.shapes())
+                if (sh.type == "line")
+                    found = &sh;
+            return found;
+        };
+        auto near = [](QPointF a, QPointF b) {
+            return QLineF(a, b).length() < 1e-6;
+        };
+        const Shape *wall = lineFrom({640, 590}, {640, 615}, {});
+        const std::string wallId = wall ? wall->id : std::string();
+        // Shift, the mouse on the wall above the start's level: the
+        // end lands on the wall, level with the start.
+        const Shape *drawn =
+            lineFrom({610, 600}, {640.1, 603.5}, Qt::ShiftModifier);
+        check("shift on a line: horizontal, on it",
+              drawn && drawn->id != wallId &&
+                  near(drawn->b, {640, 600}),
+              drawn ? QString("end %1, %2")
+                          .arg(drawn->b.x())
+                          .arg(drawn->b.y())
+                    : QString("no line"));
+        // Its end point is anchored to the wall.
+        bool held = false;
+        if (drawn && drawn->data.contains("refs"))
+            if (const Shape *end =
+                    core.shape(drawn->data["refs"][1].get<std::string>()))
+                held = end->data.value("anchors", json::array())
+                           .dump()
+                           .find(wallId) != std::string::npos;
+        check("shift on a line: held on it", held,
+              drawn ? QString::fromStdString(drawn->data.dump())
+                    : QString());
+        // Without shift, the mouse's place on the wall, as before.
+        drawn = lineFrom({610, 598}, {640.1, 606}, {});
+        check("no shift on a line: where the mouse is",
+              drawn && std::abs(drawn->b.x() - 640) < 1e-6 &&
+                  std::abs(drawn->b.y() - 606) < 0.5);
+        // A polyline from off the grid: shift keeps the direction,
+        // to where it crosses a grid line, as the line tool does.
+        v.setTool(Viewer::Tool::Select);
+        window.toolAction(Viewer::Tool::Polyline)->trigger();
+        click(&v, v.toScreen({610.3, 580.2}));
+        click(&v, v.toScreen({619, 580.5}), Qt::ShiftModifier);
+        key(&v, Qt::Key_Return);
+        drawn = nullptr;
+        for (const Shape &sh : core.shapes())
+            if (sh.type == "line")
+                drawn = &sh;
+        check("shift in a polyline: from its last point",
+              drawn && (near(drawn->b, {619, 580.2}) ||
+                        near(drawn->a, {619, 580.2})),
+              drawn ? QString("%1, %2 to %3, %4")
+                          .arg(drawn->a.x())
+                          .arg(drawn->a.y())
+                          .arg(drawn->b.x())
+                          .arg(drawn->b.y())
+                    : QString("no line"));
+        v.setTool(Viewer::Tool::Select);
+    }
+
     // --- symbols: a point drawn as one, a marker annotation ---
     // @impl 0f87-6b1c-3f2d-be22
     {

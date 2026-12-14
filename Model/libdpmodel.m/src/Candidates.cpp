@@ -128,6 +128,30 @@ std::vector<Vec2> crossings(const Curve &a, const Curve &b)
 
 } // namespace
 
+// @impl 0f87-6b1f-f1df-5886
+std::optional<Vec2> rayOnCurve(const Document &doc, const Ref &curve,
+                               Vec2 from, Vec2 dir, Vec2 near)
+{
+    Evaluator ev(doc);
+    Curve k{curve.id, ev.shape(curve), {}, {}};
+    if (k.shape == Shape::Line)
+        k.line = ev.line(curve);
+    else if (k.shape == Shape::Circle)
+        k.circle = ev.circle(curve);
+    else
+        return std::nullopt;
+    Curve ray{0, Shape::Line, {}, {}};
+    ray.line.p = from;
+    ray.line.q = from + dir;
+    ray.line.infinite = true;
+    std::optional<Vec2> best;
+    for (Vec2 p : crossings(ray, k))
+        if ((p - from).dot(dir) > 1e-9 && onCurve(k, p) &&
+            (!best || (p - near).norm() < (*best - near).norm()))
+            best = p;
+    return best;
+}
+
 // @impl 0f87-6b1a-a49c-c727
 bool Showing::offers(const Document &doc, const Feature &f) const
 {

@@ -2225,6 +2225,12 @@
     "status": "verified",
     "type": "impl"
   },
+  "impl-shift-snap": {
+    "active": true,
+    "id": "0f87-6b1f-f1df-5886",
+    "status": "verified",
+    "type": "impl"
+  },
   "impl-solver": {
     "active": true,
     "id": "0f87-6b19-659a-32d5",
@@ -3383,6 +3389,18 @@
     "status": "recorded",
     "type": "dec"
   },
+  "quantize-nearest": {
+    "active": true,
+    "id": "0f87-6b1f-f1da-defc",
+    "status": "proposed",
+    "type": "req"
+  },
+  "quantize-onto-curve": {
+    "active": true,
+    "id": "0f87-6b1f-f1da-d955",
+    "status": "proposed",
+    "type": "req"
+  },
   "quantize-points": {
     "active": true,
     "id": "0687-6b17-e583-7a36",
@@ -4102,6 +4120,12 @@
     "id": "0f87-6b19-3f9d-f455",
     "status": "proposed",
     "type": "req"
+  },
+  "test-shift-snap": {
+    "active": true,
+    "id": "0f87-6b1f-f1df-b22a",
+    "status": "passing",
+    "type": "test"
   },
   "test-svg-reader": {
     "active": true,

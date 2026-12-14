@@ -753,8 +753,19 @@ ATF_TEST_CASE_BODY(input_quantization)
     ATF_REQUIRE(near(r["at"][0], 5) && near(r["at"][1], 15));
     // From a previous point: the nearest base angle, a rounded length.
     r = snap({{"at", {10, 9}}, {"from", {0, 0}}});
-    ATF_REQUIRE(near(r["angle"], 45) && near(r["length"], 15));
-    ATF_REQUIRE(near(r["at"][0], 15 / std::sqrt(2.0)));
+    ATF_REQUIRE(near(r["angle"], 45) && near(r["at"][0], 10) &&
+                near(r["at"][1], 10) && r["along"]);
+    // @impl 0f87-6b1f-f1df-5886
+    // From off the grid: along the direction where it crosses a grid
+    // line, at a rounded length, or a grid point, whichever is nearest.
+    r = snap({{"at", {9, 0.2}}, {"from", {0.3, 0.1}}});
+    ATF_REQUIRE(r["along"] && near(r["angle"], 0) && near(r["at"][0], 10) &&
+                near(r["at"][1], 0.1));
+    r = snap({{"at", {7.6, 7.4}}, {"from", {0.3, 0.1}}}); // 45, length 10
+    ATF_REQUIRE(r["along"] && near(r["at"][0], 0.3 + 10 / std::sqrt(2.0)) &&
+                near(r["length"], 10));
+    r = snap({{"at", {9.4, 4.6}}, {"from", {0.3, 0.1}}});
+    ATF_REQUIRE(!r["along"] && near(r["at"][0], 10) && near(r["at"][1], 5));
     s.execute("input.setQuantization", {{"angle", 30}});
     r = snap({{"at", {-10, 1}}, {"from", {0, 0}}});
     ATF_REQUIRE(near(r["angle"], 180) && near(r["at"][1], 0));

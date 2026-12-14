@@ -428,14 +428,37 @@ Viewer::Input Viewer::inputAt(QPointF s, bool quantize)
     look(s);
     // By default, the candidate with the fewest degrees of freedom.
     const Candidate &c = under_.candidates.front();
-    if (c.kind != Candidate::Kind::Free)
+    // The point a line or a polyline's next element starts from.
+    std::optional<QPointF> start;
+    if ((tool_ == Tool::Line || tool_ == Tool::Polyline) && !inputs_.empty())
+        start = tool_ == Tool::Polyline && !poly_.empty() ? poly_.back().to.at
+                                                          : inputs_[0].at;
+    const bool along = quantize && start;
+    // @impl 0f87-6b1f-f1df-5886
+    // On a curve, the quantized direction is kept: the end goes where
+    // it meets the curve; if it does not, the curve is let go.
+    if (along && c.kind == Candidate::Kind::On) {
+        const QPointF from = *start;
+        if (auto r = core_.run("input.snap", {{"at", {c.at.x(), c.at.y()}},
+                                              {"from", {from.x(), from.y()}},
+                                              {"on", c.input["on"]}});
+            r && r->value("on", false)) {
+            QPointF w((*r)["at"][0].get<double>(),
+                      (*r)["at"][1].get<double>());
+            return {w,
+                    {{"on", c.input["on"]}, {"at", {w.x(), w.y()}}},
+                    c.kind,
+                    c.anchors};
+        }
+    } else if (c.kind != Candidate::Kind::Free) {
         return {c.at, c.input, c.kind, c.anchors};
+    }
     QPointF w = c.at;
     if (quantize) {
         // The core decides where a quantized input lands.
         json p = {{"at", {w.x(), w.y()}}};
-        if (tool_ == Tool::Line && !inputs_.empty())
-            p["from"] = {inputs_[0].at.x(), inputs_[0].at.y()};
+        if (start)
+            p["from"] = {start->x(), start->y()};
         if (auto r = core_.run("input.snap", p))
             w = {(*r)["at"][0].get<double>(), (*r)["at"][1].get<double>()};
     }
