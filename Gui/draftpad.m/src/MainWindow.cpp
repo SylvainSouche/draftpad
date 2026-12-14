@@ -16,6 +16,7 @@
 #include <QComboBox>
 #include <QDialog>
 #include <QDialogButtonBox>
+#include <QDir>
 #include <QFileDialog>
 #include <QFileInfo>
 #include <QFormLayout>
@@ -472,6 +473,32 @@ void MainWindow::buildMenus()
             tr("Drawings (*.json);;All files (*)"));
         if (!path.isEmpty())
             openFile(path);
+    });
+    // @impl 0f87-6b20-1f08-9f13
+    // Open Recent: filled when it shows, so it is always the list as
+    // saved.
+    QMenu *recent = file->addMenu(tr("Open &Recent"));
+    recent->setObjectName("recent");
+    connect(recent, &QMenu::aboutToShow, this, [this, recent] {
+        recent->clear();
+        QStringList paths = recentFiles();
+        for (int i = 0; i < paths.size(); ++i) {
+            QString path = paths[i];
+            QString name = QFileInfo(path).fileName();
+            name.replace("&", "&&");
+            QAction *a = recent->addAction(
+                QString("&%1 %2").arg(i + 1).arg(name), this, [this, path] {
+                    if (!openFile(path) && !QFileInfo::exists(path))
+                        forgetRecentFile(path);
+                });
+            a->setToolTip(QDir::toNativeSeparators(path));
+            a->setStatusTip(QDir::toNativeSeparators(path));
+        }
+        if (paths.isEmpty())
+            recent->addAction(tr("No recent drawings"))->setEnabled(false);
+        recent->addSeparator();
+        recent->addAction(tr("&Clear Menu"), this, [] { clearRecentFiles(); })
+            ->setEnabled(!paths.isEmpty());
     });
     QAction *save = file->addAction(tr("&Save"), QKeySequence::Save, this,
                                     [this] { saveFile(); });
@@ -1774,6 +1801,7 @@ bool MainWindow::openFile(const QString &path)
     if (!core_.run("document.open", {{"path", path.toStdString()}}))
         return false;
     viewer_->reframe();
+    addRecentFile(path);
     return true;
 }
 
@@ -1790,6 +1818,7 @@ bool MainWindow::saveFile(const QString &path)
         p["path"] = path.toStdString();
     if (!core_.run("document.save", p))
         return false;
+    addRecentFile(core_.path());
     feedback_->setText(tr("Saved %1").arg(core_.path()));
     return true;
 }

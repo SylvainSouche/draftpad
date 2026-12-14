@@ -2237,6 +2237,12 @@
     "status": "verified",
     "type": "impl"
   },
+  "impl-recent-files": {
+    "active": true,
+    "id": "0f87-6b20-1f08-9f13",
+    "status": "verified",
+    "type": "impl"
+  },
   "impl-rpc-server": {
     "active": true,
     "id": "0f87-6b19-659a-3363",
@@ -2780,6 +2786,12 @@
   "menu-file": {
     "active": true,
     "id": "0f87-6b19-2f2e-351c",
+    "status": "proposed",
+    "type": "req"
+  },
+  "menu-file-recent": {
+    "active": true,
+    "id": "0f87-6b20-1f07-e88a",
     "status": "proposed",
     "type": "req"
   },
@@ -4148,6 +4160,12 @@
   "test-polyline-endings": {
     "active": true,
     "id": "0f87-6b1f-f7f9-7bd1",
+    "status": "passing",
+    "type": "test"
+  },
+  "test-recent-files": {
+    "active": true,
+    "id": "0f87-6b20-2315-4d52",
     "status": "passing",
     "type": "test"
   },

@@ -18,6 +18,7 @@
 #include <QDir>
 #include <QElapsedTimer>
 #include <QFile>
+#include <QFileInfo>
 #include <QImage>
 #include <QKeyEvent>
 #include <QLabel>
@@ -837,6 +838,45 @@ int runSelfTest(MainWindow &window, Core &core)
     core.run("document.new");
     window.openFile(path);
     check("reopened", core.shapes().size() == n && !core.modified());
+
+    // Open Recent: the last 5 drawings saved or opened, newest first.
+    clearRecentFiles();
+    auto drawing = [&](int i) {
+        return QFileInfo(QDir(dir.path()).filePath(
+                             QString("r%1.json").arg(i)))
+            .absoluteFilePath();
+    };
+    for (int i = 0; i < 6; ++i)
+        window.saveFile(drawing(i));
+    QStringList recent = recentFiles();
+    check("recent: the last 5 saved, newest first",
+          recent.size() == 5 && recent.front() == drawing(5) &&
+              !recent.contains(drawing(0)));
+    auto *recentMenu = window.findChild<QMenu *>("recent");
+    auto entry = [&](int k) -> QAction * {
+        if (!recentMenu)
+            return nullptr;
+        emit recentMenu->aboutToShow();
+        QList<QAction *> acts = recentMenu->actions();
+        return k < acts.size() ? acts[k] : nullptr;
+    };
+    QAction *third = entry(2);
+    check("recent: the menu lists them",
+          third && third->text() == "&3 r3.json");
+    if (third)
+        third->trigger();
+    check("recent: an entry opens it, and comes first",
+          core.path() == drawing(3) && recentFiles().front() == drawing(3));
+    // One whose file is gone leaves the list when chosen.
+    QFile::remove(drawing(1));
+    if (QAction *gone = entry(4); gone && gone->text() == "&5 r1.json")
+        gone->trigger();
+    check("recent: a missing drawing leaves the list",
+          recentFiles().size() == 4 && !recentFiles().contains(drawing(1)) &&
+              core.path() == drawing(3));
+    if (entry(0)) // Clear Menu comes last.
+        recentMenu->actions().back()->trigger();
+    check("recent: Clear Menu empties it", recentFiles().isEmpty());
 
     // The origin reference is drawn, red.
     v.setView({{0, 0}, 10}, false);

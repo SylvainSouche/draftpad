@@ -36,6 +36,17 @@ struct ViewSettings {
     void save() const;
 };
 
+// @impl 0f87-6b20-1f08-9f13
+/// The drawings last opened or saved, newest first, at most
+/// kRecentFiles, as absolute paths; kept between sessions.
+constexpr int kRecentFiles = 5;
+QStringList recentFiles();
+/// Puts a drawing first in the list.
+void addRecentFile(const QString &path);
+/// Takes a drawing out of the list (one that no longer opens).
+void forgetRecentFile(const QString &path);
+void clearRecentFiles();
+
 /// The length units offered, by system: metric (SI) and imperial.
 const QStringList &metricUnits();
 const QStringList &imperialUnits();

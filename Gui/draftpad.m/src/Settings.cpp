@@ -6,6 +6,7 @@
 #include <QComboBox>
 #include <QColorDialog>
 #include <QDialogButtonBox>
+#include <QFileInfo>
 #include <QFormLayout>
 #include <QPushButton>
 #include <QSettings>
@@ -78,6 +79,39 @@ void ViewSettings::save() const
     q.setValue("drawing/unit", unit);
     q.setValue("view/renderer", gpu ? "gpu" : "cpu");
 }
+
+// @impl 0f87-6b20-1f08-9f13
+namespace {
+const char *const kRecentKey = "files/recent";
+}
+
+QStringList recentFiles()
+{
+    QStringList v = QSettings().value(kRecentKey).toStringList();
+    while (v.size() > kRecentFiles)
+        v.removeLast();
+    return v;
+}
+
+void addRecentFile(const QString &path)
+{
+    QString full = QFileInfo(path).absoluteFilePath();
+    QStringList v = recentFiles();
+    v.removeAll(full);
+    v.prepend(full);
+    while (v.size() > kRecentFiles)
+        v.removeLast();
+    QSettings().setValue(kRecentKey, v);
+}
+
+void forgetRecentFile(const QString &path)
+{
+    QStringList v = recentFiles();
+    v.removeAll(QFileInfo(path).absoluteFilePath());
+    QSettings().setValue(kRecentKey, v);
+}
+
+void clearRecentFiles() { QSettings().remove(kRecentKey); }
 
 // @impl 0f87-6b1a-4b77-d8f3
 // Metric drawings take the usual ISO 5455 scales; drawings in inches

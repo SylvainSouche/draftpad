@@ -52,6 +52,9 @@ the parameter editor of the selected feature; the status bar shows
 what is under the mouse, what the command waits for, the mouse
 position, the scale and the units.
 
+File > Open Recent lists the last 5 drawings opened or saved, newest
+first; one whose file is gone leaves the list when chosen.
+
 ### Drawing
 
 A click on Point, Line or Circle runs the command once, a double click
