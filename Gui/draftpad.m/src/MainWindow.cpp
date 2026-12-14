@@ -513,6 +513,14 @@ void MainWindow::buildMenus()
         if (!path.isEmpty())
             saveFile(path);
     });
+    // @impl 0f87-6b20-2726-41f3
+    file->addSeparator();
+    file->addAction(tr("Export &PDF..."), this, [this] { askExportPdf(); })
+        ->setObjectName("exportPdf");
+    file->addAction(tr("&Print..."), QKeySequence::Print, this,
+                    [this] { printDrawing(); })
+        ->setObjectName("print");
+    file->addSeparator();
     file->addAction(tr("&Close"), QKeySequence::Close, this, [this] {
         if (letGo())
             core_.run("document.close");

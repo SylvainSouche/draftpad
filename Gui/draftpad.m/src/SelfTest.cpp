@@ -27,6 +27,9 @@
 #include <QMouseEvent>
 #include <QPainter>
 #include <QPainterPath>
+#include <QPageSize>
+#include <QPrinter>
+#include <QRegularExpression>
 #include <QTableWidget>
 #include <QTemporaryDir>
 #include <QToolBar>
@@ -1968,6 +1971,132 @@ int runSelfTest(MainWindow &window, Core &core)
               !style().contains("annotation") &&
                   style().value("point", "") == "svg");
         core.setSelection({});
+    }
+
+    // --- printing and PDF export ---
+    {
+        core.run("document.new", {{"unit", "mm"}});
+        auto line = [&](const char *name, QPointF a, QPointF b) {
+            json refs = {{a.x(), a.y()}, {b.x(), b.y()}};
+            core.run("feature.create",
+                     {{"type", "line"}, {"name", name}, {"refs", refs}});
+        };
+        line("W", {0, 0}, {100, 0});
+        line("H", {0, 0}, {0, 50});
+        core.run("feature.create",
+                 {{"type", "horizontal"}, {"refs", {"W"}}});
+        // Ink near a point of a page drawn in points, 2 points around.
+        auto inkNear = [](const QImage &img, QPointF at) {
+            for (int dx = -2; dx <= 2; ++dx)
+                for (int dy = -2; dy <= 2; ++dy) {
+                    QPoint q = at.toPoint() + QPoint(dx, dy);
+                    if (img.rect().contains(q) &&
+                        img.pixelColor(q).lightness() < 160)
+                        return true;
+                }
+            return false;
+        };
+        auto pageOf = [&](QSizeF size, std::optional<double> ratio) {
+            QImage img(size.toSize(), QImage::Format_ARGB32);
+            img.fill(Qt::white);
+            {
+                QPainter p(&img);
+                v.paintPage(p, size, ratio);
+            }
+            return img;
+        };
+        // At 1:2, 100 mm is 50 mm on paper: 141.7 points, centered on
+        // the drawing's middle (50, 25).
+        const double pt = 72 / 25.4;
+        QImage half = pageOf({300, 300}, 0.5);
+        double y = 150 + 25 * 0.5 * pt;
+        check("page at 1:2: the line its length on paper",
+              inkNear(half, {150 - 50 * 0.5 * pt + 4, y}) &&
+                  inkNear(half, {150 + 50 * 0.5 * pt - 4, y}) &&
+                  !inkNear(half, {150 - 50 * 0.5 * pt - 8, y}) &&
+                  !inkNear(half, {150 + 50 * 0.5 * pt + 8, y}));
+        // Fitted: 95% of the page's width.
+        QImage fitted = pageOf({400, 300}, std::nullopt);
+        double k = 0.95 * 4; // points per mm
+        y = 150 + 25 * k;
+        check("page fitted: the drawing fills it",
+              inkNear(fitted, {200 - 50 * k + 4, y}) &&
+                  inkNear(fitted, {200 + 50 * k - 4, y}) &&
+                  !inkNear(fitted, {200 - 50 * k - 8, y}));
+        // Black on white: no grid, frame, constraint or color.
+        bool gray = true;
+        for (int x = 0; x < fitted.width() && gray; ++x)
+            for (int yy = 0; yy < fitted.height() && gray; ++yy)
+                gray = fitted.pixelColor(x, yy).hsvSaturation() < 40;
+        check("page: black on white only", gray);
+
+        QTemporaryDir out;
+        auto pdfBox = [](const QString &path) -> QSizeF {
+            QFile f(path);
+            if (!f.open(QIODevice::ReadOnly))
+                return {};
+            QByteArray data = f.readAll();
+            if (!data.startsWith("%PDF"))
+                return {};
+            static const QRegularExpression box(
+                "/MediaBox \\[\\s*0\\s+0\\s+([0-9.]+)\\s+([0-9.]+)");
+            QRegularExpressionMatch m = box.match(QString::fromLatin1(data));
+            return m.hasMatch() ? QSizeF(m.captured(1).toDouble(),
+                                         m.captured(2).toDouble())
+                                : QSizeF();
+        };
+        auto near = [](QSizeF a, QSizeF b) {
+            return std::abs(a.width() - b.width()) < 1 &&
+                   std::abs(a.height() - b.height()) < 1;
+        };
+        QString a3 = QDir(out.path()).filePath("a3.pdf");
+        bool written = window.exportPdf(a3, QPageSize(QPageSize::A3),
+                                        QPageLayout::Landscape, 0.5);
+        check("export pdf: A3 landscape",
+              written && near(pdfBox(a3), {1190.55, 841.89}),
+              QString("%1 x %2")
+                  .arg(pdfBox(a3).width())
+                  .arg(pdfBox(a3).height()));
+
+        // The dialog: the largest scale that fits is offered first.
+        QString chosen = QDir(out.path()).filePath("chosen.pdf");
+        QString offered, fitsText;
+        window.pdfDialogShown = [&](QDialog &d) {
+            QTimer::singleShot(0, &d, [&] {
+                auto *paper = d.findChild<QComboBox *>("paper");
+                auto *scale = d.findChild<QComboBox *>("scale");
+                offered = scale->currentText(); // A4 landscape: 2:1
+                fitsText = d.findChild<QLabel *>("fits")->text();
+                paper->setCurrentIndex(
+                    paper->findData(int(QPageSize::Letter)));
+                d.findChild<QComboBox *>("orientation")
+                    ->setCurrentIndex(1); // portrait
+                d.findChild<QLineEdit *>("pdfPath")->setText(chosen);
+                d.accept();
+            });
+        };
+        window.findChild<QAction *>("exportPdf")->trigger();
+        window.pdfDialogShown = nullptr;
+        check("export pdf dialog: the largest scale that fits",
+              offered == "2:1" && fitsText.contains("200"), offered);
+        check("export pdf dialog: letter portrait written",
+              near(pdfBox(chosen), {612, 792}),
+              QString("%1 x %2")
+                  .arg(pdfBox(chosen).width())
+                  .arg(pdfBox(chosen).height()));
+
+        // Print: on a printer writing a PDF, fitted to its page.
+        QString printed = QDir(out.path()).filePath("printed.pdf");
+        QPrinter printer(QPrinter::HighResolution);
+        printer.setOutputFormat(QPrinter::PdfFormat);
+        printer.setOutputFileName(printed);
+        printer.setPageSize(QPageSize(QPageSize::A4));
+        check("print: fitted on the printer's page",
+              window.printTo(printer, std::nullopt) &&
+                  near(pdfBox(printed), {595.28, 841.89}),
+              QString("%1 x %2")
+                  .arg(pdfBox(printed).width())
+                  .arg(pdfBox(printed).height()));
     }
 
     // --- the local socket: a script changes the open drawing ---

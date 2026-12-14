@@ -7,6 +7,7 @@
 #include "Viewer.h"
 
 #include <QMainWindow>
+#include <QPageLayout>
 
 #include <nlohmann/json.hpp>
 
@@ -16,6 +17,8 @@
 #include <set>
 
 class QAction;
+class QPagedPaintDevice;
+class QPageSize;
 class QLabel;
 class QTabBar;
 class QTabWidget;
@@ -73,6 +76,16 @@ public:
     bool openFile(const QString &path);
     /// Saves, as a path if given.
     bool saveFile(const QString &path = QString());
+    // @impl 0f87-6b20-2726-41f3
+    /// Draws the drawing on a printer or a PDF writer: fitted to the
+    /// page, or at a scale (paper to real size).
+    bool printTo(QPagedPaintDevice &device, std::optional<double> ratio);
+    /// Writes the drawing to a PDF of one page at a scale.
+    bool exportPdf(const QString &path, const QPageSize &size,
+                   QPageLayout::Orientation orientation, double ratio);
+    /// Called with the Export PDF dialog before it shows (the self test
+    /// fills it in and closes it).
+    std::function<void(class QDialog &)> pdfDialogShown;
 
 protected:
     void closeEvent(QCloseEvent *) override;
@@ -80,6 +93,10 @@ protected:
 
 private:
     void buildMenus();
+    /// File > Print: the print dialog, then the drawing fitted.
+    void printDrawing();
+    /// File > Export PDF: paper, orientation, scale and file asked.
+    void askExportPdf();
     void refresh();
     void showParams();
     /// A parameter edited in the parameter editor.

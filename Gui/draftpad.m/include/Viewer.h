@@ -39,6 +39,10 @@ void drawPoint(QPainter &p, QPointF c, const QString &symbol, double size,
 
 } // namespace graphics
 
+/// The box of shapes, in drawing units: points, segments, circles and
+/// arcs; none when there is nothing to frame.
+std::optional<QRectF> shapesExtent(const std::vector<const Shape *> &shapes);
+
 struct ViewState {
     QPointF center;
     double scale = 4;
@@ -138,6 +142,18 @@ public:
     void update();
     /// Draws the whole view: either renderer calls it.
     void paintView(QPainter &p);
+    // @impl 0f87-6b20-2726-41f3
+    /// Draws the active tab's drawing on a page in points (the painter
+    /// set so that a unit is a point), black on white, without the
+    /// screen's aids (grid, rulers, frame, guides, constraints,
+    /// selection): fitted to the page, or at a scale (paper to real
+    /// size) centered on the drawing.
+    void paintPage(QPainter &p, QSizeF page, std::optional<double> ratio);
+    /// The box of the active tab's drawing as shown, in drawing units;
+    /// none when there is nothing.
+    std::optional<QRectF> drawingExtent() const;
+    /// Points per drawing unit on paper at 1:1.
+    double pointsPerUnit() const;
 
 signals:
     void toolChanged();
@@ -206,6 +222,10 @@ private:
     /// Moves what a drag takes, from where it began to a screen point.
     void dragTo(QPointF screen, bool snap = false);
     bool fit(const std::vector<const Shape *> &shapes);
+    /// The size drawn on: the page being printed, else the widget.
+    QSizeF area() const;
+    /// Set while a page is drawn (paintPage): its size, in points.
+    std::optional<QSizeF> page_;
     void recordView();
     void restoreCursor();
     void updatePrompt();

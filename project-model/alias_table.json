@@ -2225,6 +2225,12 @@
     "status": "verified",
     "type": "impl"
   },
+  "impl-print-pdf": {
+    "active": true,
+    "id": "0f87-6b20-2726-41f3",
+    "status": "verified",
+    "type": "impl"
+  },
   "impl-python-client": {
     "active": true,
     "id": "0f87-6b19-a31b-6838",
@@ -2340,8 +2346,14 @@
     "type": "impl"
   },
   "import-export-formats": {
-    "active": true,
+    "active": false,
     "id": "0f87-6b19-2e17-71a1",
+    "status": "superseded",
+    "type": "req"
+  },
+  "import-export-formats-v2": {
+    "active": true,
+    "id": "0f87-6b20-2721-7acb",
     "status": "deferred",
     "type": "req"
   },
@@ -2940,8 +2952,14 @@
     "type": "nreq"
   },
   "no-import-export-yet": {
-    "active": true,
+    "active": false,
     "id": "0f87-6b19-2e17-c61a",
+    "status": "superseded",
+    "type": "dec"
+  },
+  "no-import-export-yet-v2": {
+    "active": true,
+    "id": "0f87-6b20-2721-ae84",
     "status": "recorded",
     "type": "dec"
   },
@@ -3100,6 +3118,12 @@
     "id": "0f87-6b19-2f8d-11f9",
     "status": "recorded",
     "type": "dec"
+  },
+  "pdf-export-scale": {
+    "active": true,
+    "id": "0f87-6b20-2721-9434",
+    "status": "proposed",
+    "type": "req"
   },
   "pick-precedence": {
     "active": true,
@@ -3378,10 +3402,22 @@
     "type": "req"
   },
   "print-deferred": {
-    "active": true,
+    "active": false,
     "id": "0f87-6b19-2f2e-0e6c",
-    "status": "deferred",
+    "status": "superseded",
     "type": "req"
+  },
+  "print-fit-page": {
+    "active": true,
+    "id": "0f87-6b20-2721-8638",
+    "status": "proposed",
+    "type": "req"
+  },
+  "print-pdf-now": {
+    "active": true,
+    "id": "0f87-6b20-2721-9e8e",
+    "status": "recorded",
+    "type": "dec"
   },
   "private-working-model": {
     "active": true,
@@ -4160,6 +4196,12 @@
   "test-polyline-endings": {
     "active": true,
     "id": "0f87-6b1f-f7f9-7bd1",
+    "status": "passing",
+    "type": "test"
+  },
+  "test-print-pdf": {
+    "active": true,
+    "id": "0f87-6b20-2b54-0193",
     "status": "passing",
     "type": "test"
   },

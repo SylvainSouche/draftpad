@@ -342,6 +342,8 @@ void Viewer::contextMenuEvent(QContextMenuEvent *e)
 
 QColor Viewer::noteColor(const Shape &s) const
 {
+    if (page_) // @impl 0f87-6b20-2726-41f3
+        return Qt::black;
     if (core_.selected(s.id))
         return palette::selected;
     if (s.id == hoverId_)
@@ -375,7 +377,7 @@ void Viewer::drawNote(QPainter &p, const Shape &s,
     std::vector<json> frames;
     for (const json &r : f.value("refs", json::array()))
         frames.push_back(r.is_object() ? r.value("frame", "") : "");
-    bool chosen = core_.selected(s.id) || s.id == hoverId_;
+    bool chosen = !page_ && (core_.selected(s.id) || s.id == hoverId_);
     p.setPen(QPen(preview ? palette::hover : noteColor(s), chosen ? 2 : 1.2));
     p.setBrush(Qt::NoBrush);
     QFontMetricsF fm(p.font());

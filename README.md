@@ -54,6 +54,11 @@ position, the scale and the units.
 
 File > Open Recent lists the last 5 drawings opened or saved, newest
 first; one whose file is gone leaves the list when chosen.
+File > Print prints the active tab's drawing fitted to the page, black
+on white, without the grid, guides, constraints or selection. File >
+Export PDF writes it on one page of a standard paper size, landscape
+or portrait, at a drawing scale: the largest at which it fits is
+offered, and the dialog says whether the drawing fits.
 
 ### Drawing
 

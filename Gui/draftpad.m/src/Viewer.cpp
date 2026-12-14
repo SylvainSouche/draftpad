@@ -76,14 +76,16 @@ void Viewer::resizeEvent(QResizeEvent *e)
 
 QPointF Viewer::toWorld(QPointF s) const
 {
-    return {view_.center.x() + (s.x() - width() / 2.0) / view_.scale,
-            view_.center.y() - (s.y() - height() / 2.0) / view_.scale};
+    QSizeF a = area();
+    return {view_.center.x() + (s.x() - a.width() / 2.0) / view_.scale,
+            view_.center.y() - (s.y() - a.height() / 2.0) / view_.scale};
 }
 
 QPointF Viewer::toScreen(QPointF w) const
 {
-    return {width() / 2.0 + (w.x() - view_.center.x()) * view_.scale,
-            height() / 2.0 - (w.y() - view_.center.y()) * view_.scale};
+    QSizeF a = area();
+    return {a.width() / 2.0 + (w.x() - view_.center.x()) * view_.scale,
+            a.height() / 2.0 - (w.y() - view_.center.y()) * view_.scale};
 }
 
 // @impl 0f87-6b19-a995-19de
@@ -144,7 +146,7 @@ void Viewer::zoomAt(QPointF s, double factor, bool record)
     setView(v, record);
 }
 
-bool Viewer::fit(const std::vector<const Shape *> &shapes)
+std::optional<QRectF> shapesExtent(const std::vector<const Shape *> &shapes)
 {
     double x0 = 1e300, y0 = 1e300, x1 = -1e300, y1 = -1e300;
     auto add = [&](QPointF p) {
@@ -172,13 +174,22 @@ bool Viewer::fit(const std::vector<const Shape *> &shapes)
         }
     }
     if (x0 > x1)
+        return std::nullopt;
+    return QRectF(QPointF(x0, y0), QPointF(x1, y1));
+}
+
+bool Viewer::fit(const std::vector<const Shape *> &shapes)
+{
+    std::optional<QRectF> box = shapesExtent(shapes);
+    if (!box)
         return false;
     ViewState v;
-    double w = std::max(x1 - x0, 1e-3), h = std::max(y1 - y0, 1e-3);
-    v.center = {(x0 + x1) / 2, (y0 + y1) / 2};
+    double w = std::max(box->width(), 1e-3);
+    double h = std::max(box->height(), 1e-3);
+    v.center = box->center();
     v.scale = 0.85 * std::min(width() / w, height() / h);
     // A lone point is shown at the current zoom.
-    if (x1 - x0 < 1e-9 && y1 - y0 < 1e-9)
+    if (box->width() < 1e-9 && box->height() < 1e-9)
         v.scale = view_.scale;
     setView(v);
     return true;
@@ -1226,8 +1237,10 @@ void Viewer::drawShape(QPainter &p, const Shape &s, const QColor &color,
             double n = plane::length(d);
             if (n < 1e-9)
                 break;
-            double far = 4 * (width() + height()) +
-                         distance(a, QPointF(width(), height()) / 2);
+            QSizeF size = area();
+            double far = 4 * (size.width() + size.height()) +
+                         distance(a, QPointF(size.width(), size.height()) /
+                                         2);
             d /= n;
             a -= d * far;
             b = a + d * (2 * far);
