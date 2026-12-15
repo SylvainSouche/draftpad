@@ -482,7 +482,8 @@ QIcon dpIcon(const QString &k, IconStyle style)
 {
     // The annotation tools draw as the type they make.
     static const std::map<QString, QString> same = {
-        {"lengthNote", "length"}, {"angleNote", "angle"}};
+        {"lengthNote", "length"}, {"distanceNote", "distance"},
+        {"angleNote", "angle"}};
     QString key = same.count(k) ? same.at(k) : k;
     QColor color = style == IconStyle::Constraint   ? palette::constraint
                    : style == IconStyle::Full       ? palette::full

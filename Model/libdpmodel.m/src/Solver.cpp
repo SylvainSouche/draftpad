@@ -128,9 +128,12 @@ public:
             }
             // @impl 0f87-6b19-72c5-acc8
             // An anchor acts as the equivalent point-on-curve equation.
-            int n = f.active ? t.equationCount(f, ev) + anchorRows(f, ev)
-                             : 0;
+            int own = f.active ? t.equationCount(f, ev) : 0;
+            int n = f.active ? own + anchorRows(f, ev) : 0;
             if (n > 0) {
+                int implied = own > 0 ? t.impliedEquations(f, ev) : 0;
+                for (int e = 0; e < n; ++e)
+                    implied_.push_back(e >= own - implied && e < own);
                 eqs_.push_back({id, n});
                 m_ += n;
             }
@@ -148,6 +151,9 @@ public:
     {
         return Eigen::Map<const VectorXd>(weights_.data(), n());
     }
+
+    /// Whether equation row e may follow from the others.
+    bool implied(int e) const { return implied_[e]; }
 
     /// The constraint owning equation row e.
     Id eqOwner(int e) const
@@ -230,8 +236,47 @@ private:
     std::vector<std::pair<Id, std::size_t>> vars_;
     std::vector<double> weights_;
     std::vector<std::pair<Id, int>> eqs_;
+    std::vector<bool> implied_;
     int m_ = 0;
 };
+
+// @impl 0f87-6b21-165f-64bc
+/// The equation rows to analyse: all but the implied ones that follow
+/// from the rest, which are no over-constraint.
+std::vector<int> independentRows(const Problem &p, const MatrixXd &j)
+{
+    std::vector<int> rows, implied;
+    for (int e = 0; e < p.m(); ++e)
+        (p.implied(e) ? implied : rows).push_back(e);
+    if (implied.empty())
+        return rows;
+    // An orthonormal basis of what the rows kept so far determine.
+    std::vector<VectorXd> basis;
+    if (!rows.empty()) {
+        MatrixXd firm(rows.size(), p.n());
+        for (std::size_t k = 0; k < rows.size(); ++k)
+            firm.row(k) = j.row(rows[k]);
+        Eigen::BDCSVD<MatrixXd> svd(firm, Eigen::ComputeThinU |
+                                              Eigen::ComputeThinV);
+        const VectorXd &sv = svd.singularValues();
+        for (int k = 0; k < sv.size(); ++k)
+            if (sv[k] > 1e-8 * std::max(1.0, sv[0]))
+                basis.push_back(svd.matrixV().col(k));
+    }
+    for (int e : implied) {
+        VectorXd left = j.row(e).transpose();
+        const double size = left.norm();
+        for (const VectorXd &b : basis)
+            left -= b.dot(left) * b;
+        // Above the noise of differences taken numerically.
+        if (left.norm() <= 1e-6 * size || size == 0)
+            continue;
+        rows.push_back(e);
+        basis.push_back(left.normalized());
+    }
+    std::sort(rows.begin(), rows.end());
+    return rows;
+}
 
 double maxAbs(const VectorXd &v)
 {
@@ -247,7 +292,12 @@ void analyse(Problem &p, const Document &doc, const SolveOptions &opt,
     std::vector<bool> determined(p.n(), false);
     std::set<Id> over;
     if (p.n() > 0 && p.m() > 0) {
-        MatrixXd j = p.jacobian();
+        MatrixXd all = p.jacobian();
+        const std::vector<int> rows = independentRows(p, all);
+        const int m = static_cast<int>(rows.size());
+        MatrixXd j(m, p.n());
+        for (int e = 0; e < m; ++e)
+            j.row(e) = all.row(rows[e]);
         Eigen::BDCSVD<MatrixXd> svd(j, Eigen::ComputeFullU |
                                            Eigen::ComputeFullV);
         const VectorXd &sv = svd.singularValues();
@@ -259,10 +309,10 @@ void analyse(Problem &p, const Document &doc, const SolveOptions &opt,
         MatrixXd null = svd.matrixV().rightCols(p.n() - rank);
         for (int i = 0; i < p.n(); ++i)
             determined[i] = null.row(i).norm() < 1e-6;
-        MatrixXd leftNull = svd.matrixU().rightCols(p.m() - rank);
-        for (int e = 0; e < p.m(); ++e)
+        MatrixXd leftNull = svd.matrixU().rightCols(m - rank);
+        for (int e = 0; e < m; ++e)
             if (leftNull.row(e).norm() > 1e-6)
-                over.insert(p.eqOwner(e));
+                over.insert(p.eqOwner(rows[e]));
     } else {
         report.dof = p.n();
     }

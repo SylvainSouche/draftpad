@@ -1418,7 +1418,8 @@ ATF_TEST_CASE_BODY(tools_listed)
         annotations += t["group"] == "annotation";
     }
     ATF_REQUIRE_EQ(constraints, 15);
-    ATF_REQUIRE_EQ(annotations, 4); // x-y, length, angle, text
+    // x-y, length, distance, angle, text
+    ATF_REQUIRE_EQ(annotations, 5);
     // A form makes what it says: the x-y annotation is a fixed point
     // that does not constrain.
     fx.create({{"type", "point"}, {"name", "P"}, {"params", {1, 2}}});
@@ -1656,6 +1657,120 @@ ATF_TEST_CASE_BODY(collinear_lines)
                 "none");
 }
 
+/// The distance from a named point to the line through two others.
+static double offLine(Fixture &fx, const char *p, const char *a, const char *b)
+{
+    Vec2 u = fx.at(b) - fx.at(a);
+    return u.cross(fx.at(p) - fx.at(a)) / u.norm();
+}
+
+ATF_TEST_CASE_WITHOUT_HEAD(distance_between_lines);
+ATF_TEST_CASE_BODY(distance_between_lines)
+{
+    // Parallel and free: a new value moves one, still parallel.
+    {
+        Fixture fx;
+        segment(fx, "L", "A", {0, 0}, "B", {40, 10});
+        segment(fx, "M", "C", {0, 20}, "D", {60, 35});
+        json r = fx.create({{"type", "distance"}, {"name", "X"},
+                            {"refs", {"L", "M"}}});
+        ATF_REQUIRE_EQ(r["state"], "under");
+        ATF_REQUIRE_EQ(r["solve"]["dof"], 6);
+        r = fx.run("feature.set", {{"id", "X"}, {"props", {{"value", 30}}}});
+        ATF_REQUIRE(near(std::abs(offLine(fx, "C", "A", "B")), 30));
+        ATF_REQUIRE(near(std::abs(offLine(fx, "D", "A", "B")), 30));
+        // To zero: on one line.
+        fx.run("feature.set", {{"id", "X"}, {"props", {{"value", 0}}}});
+        ATF_REQUIRE(near(offLine(fx, "C", "A", "B"), 0));
+        ATF_REQUIRE(near(offLine(fx, "D", "A", "B"), 0));
+        ATF_REQUIRE_EQ(fx.run("feature.get", {{"id", "X"}})["state"],
+                       "under");
+        ATF_REQUIRE((fx.at("D") - fx.at("C")).norm() < 100);
+    }
+    // Whatever the values, the lines stay near where they were: no end
+    // is sent far away to look parallel.
+    {
+        Fixture fx;
+        segment(fx, "L", "A", {0, 0}, "B", {40, 10});
+        segment(fx, "M", "C", {0, 20}, "D", {60, 35});
+        fx.create({{"type", "distance"}, {"name", "X"},
+                   {"refs", {"L", "M"}}});
+        for (double value : {30.0, 0.0, 5.0, 0.0, 50.0, 1.0, 0.25, 80.0}) {
+            json r = fx.run("feature.set",
+                            {{"id", "X"}, {"props", {{"value", value}}}});
+            ATF_REQUIRE(r["solve"]["converged"]);
+            ATF_REQUIRE(near(std::abs(offLine(fx, "C", "A", "B")), value));
+            ATF_REQUIRE(near(std::abs(offLine(fx, "D", "A", "B")), value));
+            for (const char *p : {"A", "B", "C", "D"})
+                ATF_REQUIRE(fx.at(p).norm() < 300);
+        }
+    }
+    // A point and a line: to zero, and away from it again.
+    {
+        Fixture fx;
+        segment(fx, "L", "A", {0, 0}, "B", {40, 0});
+        fx.create({{"type", "point"}, {"name", "P"}, {"params", {10, -7}}});
+        fx.create({{"type", "distance"}, {"name", "X"},
+                   {"refs", {"P", "L"}}});
+        for (double value : {12.0, 0.0, 5.0, 0.0}) {
+            json r = fx.run("feature.set",
+                            {{"id", "X"}, {"props", {{"value", value}}}});
+            ATF_REQUIRE(r["solve"]["converged"]);
+            ATF_REQUIRE(near(std::abs(offLine(fx, "P", "A", "B")), value));
+            ATF_REQUIRE_EQ(r["solve"]["dof"], 5);
+            if (value == 12) // it stays on its side
+                ATF_REQUIRE(offLine(fx, "P", "A", "B") < 0);
+        }
+    }
+    // Already parallel by other constraints: not over-constrained, and
+    // a parallel added afterwards is not either; another distance is.
+    {
+        Fixture fx;
+        segment(fx, "L", "A", {0, 0}, "B", {40, 0});
+        segment(fx, "M", "C", {0, 20}, "D", {40, 20});
+        fx.create({{"type", "horizontal"}, {"refs", {"L"}}});
+        fx.create({{"type", "horizontal"}, {"refs", {"M"}}});
+        json r = fx.create({{"type", "distance"}, {"name", "X"},
+                            {"refs", {"L", "M"}}});
+        ATF_REQUIRE_EQ(r["state"], "under");
+        ATF_REQUIRE_EQ(r["solve"]["dof"], 5);
+        ATF_REQUIRE(r["solve"]["overConstraints"].empty());
+        fx.run("feature.set", {{"id", "X"}, {"props", {{"value", 35}}}});
+        ATF_REQUIRE(near(std::abs(fx.at("C").y - fx.at("A").y), 35));
+        ATF_REQUIRE(near(fx.at("C").y, fx.at("D").y));
+        r = fx.create({{"type", "distance"}, {"refs", {"L", "M"}}});
+        ATF_REQUIRE_EQ(r["state"], "over");
+    }
+    // Crossing: zero, which constrains nothing; a value makes them
+    // parallel, that far apart.
+    {
+        Fixture fx;
+        segment(fx, "L", "A", {0, 0}, "B", {40, 0});
+        segment(fx, "M", "C", {10, -10}, "D", {20, 15});
+        json r = fx.create({{"type", "distance"}, {"name", "X"},
+                            {"refs", {"L", "M"}}});
+        ATF_REQUIRE_EQ(r["measure"], 0);
+        ATF_REQUIRE_EQ(r["solve"]["dof"], 8);
+        ATF_REQUIRE(near(fx.at("C").x, 10) && near(fx.at("D").y, 15));
+        r = fx.run("feature.set", {{"id", "X"}, {"props", {{"value", 12}}}});
+        ATF_REQUIRE(near(std::abs(offLine(fx, "C", "A", "B")), 12));
+        ATF_REQUIRE(near(offLine(fx, "C", "A", "B"),
+                         offLine(fx, "D", "A", "B")));
+    }
+    // An axis is a line; as an annotation it only shows.
+    {
+        Fixture fx;
+        segment(fx, "M", "C", {0, 20}, "D", {40, 20});
+        json axis = {{"frame", "x-axis"}};
+        json r = fx.create({{"type", "distance"},
+                            {"refs", json::array({axis, "M"})},
+                            {"props", {{"constraint", false}}}});
+        ATF_REQUIRE_EQ(r["role"], "annotation");
+        ATF_REQUIRE(near(r["measure"], 20));
+        ATF_REQUIRE_EQ(r["solve"]["dof"], 4);
+    }
+}
+
 ATF_INIT_TEST_CASES(tcs)
 {
     ATF_ADD_TEST_CASE(tcs, cut_paste_between_tabs);
@@ -1697,4 +1812,5 @@ ATF_INIT_TEST_CASES(tcs)
     ATF_ADD_TEST_CASE(tcs, snap_along_onto_curve);
     ATF_ADD_TEST_CASE(tcs, uc_split_distance_vertical);
     ATF_ADD_TEST_CASE(tcs, collinear_lines);
+    ATF_ADD_TEST_CASE(tcs, distance_between_lines);
 }

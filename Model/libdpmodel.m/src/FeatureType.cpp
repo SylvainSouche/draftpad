@@ -87,6 +87,11 @@ int FeatureType::equationCount(const Feature &, const Evaluator &) const
     return 0;
 }
 
+int FeatureType::impliedEquations(const Feature &, const Evaluator &) const
+{
+    return 0;
+}
+
 void FeatureType::complete(Feature &, const Evaluator &) const {}
 
 void FeatureType::residuals(const Feature &, const Evaluator &,

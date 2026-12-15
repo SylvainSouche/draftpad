@@ -535,6 +535,21 @@ void Viewer::drawNote(QPainter &p, const Shape &s,
         else if (!a && b && l0)
             a = foot(*b, l0->first, l0->second);
         else if (!a && !b && l0 && l1) {
+            // @impl 0f87-6b21-165f-64bc
+            // Lines that cross: zero, where they do (extended).
+            QPointF da = l0->second - l0->first, db = l1->second - l1->first;
+            double den = da.x() * db.y() - da.y() * db.x();
+            if (std::abs(den) >
+                1e-6 * plane::length(da) * plane::length(db)) {
+                QPointF w = l1->first - l0->first;
+                QPointF o = l0->first +
+                            da * ((w.x() * db.y() - w.y() * db.x()) / den);
+                QPointF at = leader ? *leader : o + QPointF(0, -14);
+                if (leader)
+                    p.drawLine(o, at);
+                label(at, numberText(measured(0)));
+                return;
+            }
             a = l0->first;
             b = foot(*a, l1->first, l1->second);
         }

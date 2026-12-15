@@ -90,6 +90,9 @@ lines, circles), then, for a dimension, where its leader goes: until
 then the dimension follows the mouse, and shift snaps its leader.
 Collinear puts two lines on one line; when they share an end point,
 as two segments of a polyline do, it is enough that they are parallel.
+Distance takes points and lines. Between two lines it is the gap, and
+the constraint keeps them parallel; lines that cross, extended if need
+be, are at distance 0, until the constraint is given another value.
 
 ![A distance being placed: its leader follows the mouse](docs/images/leader.png)
 

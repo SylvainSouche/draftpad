@@ -74,7 +74,8 @@ void registerTools(Registry &r)
                    {form({"line", "line"}, "angle", on)}, true));
     r.addTool(tool("distance", "Distance", "constraint",
                    "The distance between two points, a point and a line, "
-                   "or two parallel lines; a last click places it",
+                   "or two lines, kept parallel (0 if they cross); a last "
+                   "click places it",
                    {form(pp, "distance", on),
                     form({"point", "line"}, "distance", on),
                     form({"line", "point"}, "distance", on),
@@ -118,6 +119,16 @@ void registerTools(Registry &r)
                     form({"circle"}, "length", off),
                     form(pp, "distance", off),
                     form({"point", "line"}, "distance", off)},
+                   true));
+    // @impl 0f87-6b21-165f-64bc
+    r.addTool(tool("distanceNote", "Distance", "annotation",
+                   "Shows the distance between two points, a point and a "
+                   "line, or two lines (0 if they cross); a last click "
+                   "places it",
+                   {form(pp, "distance", off),
+                    form({"point", "line"}, "distance", off),
+                    form({"line", "point"}, "distance", off),
+                    form({"line", "line"}, "distance", off)},
                    true));
     r.addTool(tool("angleNote", "Angle", "annotation",
                    "Shows the angle from a first line to a second; a last "

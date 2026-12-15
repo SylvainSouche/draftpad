@@ -1973,6 +1973,42 @@ int runSelfTest(MainWindow &window, Core &core)
         core.setSelection({});
     }
 
+    // --- distance between two lines ---
+    for (const char *tool : {"tool:distance", "tool:distanceNote"})
+        for (bool crossing : {false, true}) {
+            core.run("document.new", {{"unit", "mm"}});
+            auto line = [&](json refs) {
+                core.run("feature.create",
+                         {{"type", "line"}, {"refs", refs}});
+            };
+            line({{0, 0}, {40, 0}});
+            line({{0, 20}, {40, crossing ? 35 : 20}});
+            v.setView({{0, 10}, 6}, false);
+            window.toolAction(tool)->trigger();
+            click(&v, v.toScreen({13, 0}));
+            click(&v, v.toScreen({13, crossing ? 24.875 : 20}));
+            click(&v, v.toScreen({-20, 10}));
+            const Shape *made = newest("distance");
+            bool constraint = std::string(tool) == "tool:distance";
+            check(crossing ? "distance of two crossing lines: zero"
+                           : "distance of two parallel lines: their gap",
+                  made && made->data["refs"].size() == 2 &&
+                      made->role == (constraint ? "constraint"
+                                                : "annotation") &&
+                      std::abs(made->data.value("measure", -1.0) -
+                               (crossing ? 0 : 20)) < 1e-9,
+                  tool);
+            if (!made)
+                continue;
+            // Its note is picked where it is drawn: beside its leader.
+            const std::string id = made->id;
+            v.grab();
+            click(&v, v.toScreen({-20, 10}) +
+                          (crossing ? QPointF() : QPointF(-9, 0)));
+            check("distance of two lines: its note",
+                  core.selection() == std::vector<std::string>{id}, tool);
+        }
+
     // --- printing and PDF export ---
     {
         core.run("document.new", {{"unit", "mm"}});

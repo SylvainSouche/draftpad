@@ -109,6 +109,14 @@ public:
     virtual int equationCount(const Feature &f,
                               const Evaluator &ev) const;
 
+    // @impl 0f87-6b21-165f-64bc
+    /// How many of the last of those equations may follow from other
+    /// constraints without the drawing being over-constrained: the
+    /// distance between two lines keeps them parallel, whether or not
+    /// they are already. Zero by default.
+    virtual int impliedEquations(const Feature &f,
+                                 const Evaluator &ev) const;
+
     /// Writes the residuals of the feature's equations, each zero when
     /// satisfied, into out[0 .. equationCount(f) - 1].
     virtual void residuals(const Feature &f, const Evaluator &ev,

@@ -492,7 +492,8 @@ public:
     std::string description() const override
     {
         return "The distance between two points, a point and a line, or "
-               "two parallel lines";
+               "two lines: parallel, which the constraint keeps them, or "
+               "0 when they cross";
     }
     void validate(const Feature &f, const Evaluator &ev) const override
     {
@@ -511,13 +512,89 @@ public:
         bool pb = ev.shape(b) == Shape::Point;
         if (pa && pb)
             return (ev.point(b) - ev.point(a)).norm();
-        if (pa)
-            return std::abs(signedDistance(ev.point(a), ev.line(b)));
-        if (pb)
-            return std::abs(signedDistance(ev.point(b), ev.line(a)));
-        Line other = ev.line(b);
-        return std::abs(
-            signedDistance((other.p + other.q) * 0.5, ev.line(a)));
+        if (pa || pb)
+            return std::abs(gap(f, ev));
+        // @impl 0f87-6b21-165f-64bc
+        if (!parallel(f, ev))
+            return 0; // extended, they cross
+        return std::abs(gap(f, ev));
+    }
+    // @impl 0f87-6b21-165f-64bc
+    /// Notes that the lines crossed: their distance is zero as they
+    /// are, not a reason to put them on one line.
+    void complete(Feature &f, const Evaluator &ev) const override
+    {
+        Dimension::complete(f, ev);
+        f.props.erase("crossing");
+        if (lines(f, ev) && !parallel(f, ev) &&
+            f.props.value("value", 0.0) == 0)
+            f.props["crossing"] = true;
+    }
+    int equationCount(const Feature &f, const Evaluator &ev) const override
+    {
+        if (role(f) != Role::Constraint)
+            return 0;
+        if (!lines(f, ev))
+            return 1;
+        bool crossing = f.props.value("crossing", false) &&
+                        f.props.value("value", 0.0) == 0 &&
+                        !parallel(f, ev);
+        return crossing ? 0 : 2;
+    }
+    int impliedEquations(const Feature &f,
+                         const Evaluator &ev) const override
+    {
+        return lines(f, ev) ? 1 : 0; // parallel
+    }
+    void residuals(const Feature &f, const Evaluator &ev,
+                   double *out) const override
+    {
+        const bool points = ev.shape(f.refs[0]) == Shape::Point &&
+                            ev.shape(f.refs[1]) == Shape::Point;
+        if (points) {
+            Dimension::residuals(f, ev, out);
+            return;
+        }
+        // Signed, on the side it is: the gradient of an absolute value
+        // vanishes at zero, where it could then neither stay nor leave.
+        double value = f.props.value("value", 0.0), d = gap(f, ev);
+        if (value < 0)
+            out[0] = std::abs(d) - value; // no such distance
+        else if (value > 0 && d < -1e-3 * value)
+            out[0] = -d - value;
+        else
+            out[0] = d - value;
+        if (!lines(f, ev))
+            return;
+        // Parallel: both ends of the second as far from the first. As a
+        // length, not an angle, which an end sent to infinity makes as
+        // small as wanted.
+        Line b = ev.line(f.refs[1]);
+        out[1] = direction(ev.line(f.refs[0])).cross(b.q - b.p);
+    }
+
+private:
+    static bool lines(const Feature &f, const Evaluator &ev)
+    {
+        return ev.shape(f.refs[0]) == Shape::Line &&
+               ev.shape(f.refs[1]) == Shape::Line;
+    }
+    /// Parallel to a millionth, well over what the solver leaves.
+    static bool parallel(const Feature &f, const Evaluator &ev)
+    {
+        return std::abs(direction(ev.line(f.refs[0]))
+                            .cross(direction(ev.line(f.refs[1])))) < 1e-6;
+    }
+    /// From a line to a point, or to the middle of a second line:
+    /// signed.
+    static double gap(const Feature &f, const Evaluator &ev)
+    {
+        if (ev.shape(f.refs[0]) == Shape::Point)
+            return signedDistance(ev.point(f.refs[0]), ev.line(f.refs[1]));
+        if (ev.shape(f.refs[1]) == Shape::Point)
+            return signedDistance(ev.point(f.refs[1]), ev.line(f.refs[0]));
+        Line b = ev.line(f.refs[1]);
+        return signedDistance((b.p + b.q) * 0.5, ev.line(f.refs[0]));
     }
 };
 

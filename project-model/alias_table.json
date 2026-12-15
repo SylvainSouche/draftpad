@@ -35,6 +35,12 @@
     "status": "proposed",
     "type": "req"
   },
+  "annot-distance": {
+    "active": true,
+    "id": "0f87-6b21-165f-248d",
+    "status": "proposed",
+    "type": "req"
+  },
   "annot-length": {
     "active": true,
     "id": "0f87-6b19-175a-5afa",
@@ -920,6 +926,12 @@
   "distance-leader-placement": {
     "active": true,
     "id": "0f87-6b18-81d4-8349",
+    "status": "proposed",
+    "type": "req"
+  },
+  "distance-lines": {
+    "active": true,
+    "id": "0f87-6b21-165f-ee32",
     "status": "proposed",
     "type": "req"
   },
@@ -1868,6 +1880,12 @@
   "impl-delete-flow": {
     "active": true,
     "id": "0f87-6b19-9bac-eb49",
+    "status": "verified",
+    "type": "impl"
+  },
+  "impl-distance-lines": {
+    "active": true,
+    "id": "0f87-6b21-165f-64bc",
     "status": "verified",
     "type": "impl"
   },
@@ -4065,6 +4083,12 @@
     "active": true,
     "id": "0f87-6b19-9bac-35ab",
     "status": "proposed",
+    "type": "test"
+  },
+  "test-distance-lines": {
+    "active": true,
+    "id": "0f87-6b21-180a-5368",
+    "status": "passing",
     "type": "test"
   },
   "test-feature-graphics": {

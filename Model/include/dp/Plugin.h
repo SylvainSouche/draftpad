@@ -22,7 +22,7 @@ class Registry;
 /// The version of the plugin API. A plugin built for another version is
 /// refused.
 // @impl 0f87-6b19-659a-cacf
-#define DP_PLUGIN_API_VERSION 3
+#define DP_PLUGIN_API_VERSION 4
 
 /// @cond INTERNAL
 #define DP_ABI_STR2(x) #x
