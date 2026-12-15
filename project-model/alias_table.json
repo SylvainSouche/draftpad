@@ -2195,6 +2195,12 @@
     "status": "verified",
     "type": "impl"
   },
+  "impl-pdf-preview": {
+    "active": true,
+    "id": "0f87-6b20-2f1d-2aeb",
+    "status": "verified",
+    "type": "impl"
+  },
   "impl-pick-precedence": {
     "active": true,
     "id": "0f87-6b1a-81cd-394b",
@@ -2222,6 +2228,12 @@
   "impl-polyline-end-right-click": {
     "active": true,
     "id": "0f87-6b1f-f7f9-6342",
+    "status": "verified",
+    "type": "impl"
+  },
+  "impl-print-options": {
+    "active": true,
+    "id": "0f87-6b20-3048-c670",
     "status": "verified",
     "type": "impl"
   },
@@ -3119,6 +3131,12 @@
     "status": "recorded",
     "type": "dec"
   },
+  "pdf-export-preview": {
+    "active": true,
+    "id": "0f87-6b20-2f1d-1e7e",
+    "status": "proposed",
+    "type": "req"
+  },
   "pdf-export-scale": {
     "active": true,
     "id": "0f87-6b20-2721-9434",
@@ -3401,6 +3419,12 @@
     "status": "proposed",
     "type": "req"
   },
+  "print-constraints-choice": {
+    "active": true,
+    "id": "0f87-6b20-3048-ff9f",
+    "status": "proposed",
+    "type": "req"
+  },
   "print-deferred": {
     "active": false,
     "id": "0f87-6b19-2f2e-0e6c",
@@ -3410,6 +3434,12 @@
   "print-fit-page": {
     "active": true,
     "id": "0f87-6b20-2721-8638",
+    "status": "proposed",
+    "type": "req"
+  },
+  "print-orientation": {
+    "active": true,
+    "id": "0f87-6b20-3048-6eb6",
     "status": "proposed",
     "type": "req"
   },
@@ -4181,6 +4211,12 @@
     "status": "passing",
     "type": "test"
   },
+  "test-pdf-preview": {
+    "active": true,
+    "id": "0f87-6b20-33c0-9c02",
+    "status": "passing",
+    "type": "test"
+  },
   "test-pick-precedence": {
     "active": true,
     "id": "0f87-6b1a-81cd-3826",
@@ -4196,6 +4232,12 @@
   "test-polyline-endings": {
     "active": true,
     "id": "0f87-6b1f-f7f9-7bd1",
+    "status": "passing",
+    "type": "test"
+  },
+  "test-print-options": {
+    "active": true,
+    "id": "0f87-6b20-33c0-924c",
     "status": "passing",
     "type": "test"
   },

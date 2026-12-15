@@ -78,11 +78,19 @@ public:
     bool saveFile(const QString &path = QString());
     // @impl 0f87-6b20-2726-41f3
     /// Draws the drawing on a printer or a PDF writer: fitted to the
-    /// page, or at a scale (paper to real size).
-    bool printTo(QPagedPaintDevice &device, std::optional<double> ratio);
+    /// page, or at a scale (paper to real size); constraints drawn as
+    /// annotations if asked.
+    bool printTo(QPagedPaintDevice &device, std::optional<double> ratio,
+                 bool constraints = false);
     /// Writes the drawing to a PDF of one page at a scale.
     bool exportPdf(const QString &path, const QPageSize &size,
-                   QPageLayout::Orientation orientation, double ratio);
+                   QPageLayout::Orientation orientation, double ratio,
+                   bool constraints = false);
+    /// Called with the Print dialog before it shows (the self test).
+    std::function<void(class QDialog &)> printDialogShown;
+    /// When set, called in place of the system's print dialog (the self
+    /// test sends the print to a PDF); false cancels.
+    std::function<bool(class QPrinter &)> askPrinter;
     /// Called with the Export PDF dialog before it shows (the self test
     /// fills it in and closes it).
     std::function<void(class QDialog &)> pdfDialogShown;

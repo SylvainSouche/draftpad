@@ -1996,12 +1996,13 @@ int runSelfTest(MainWindow &window, Core &core)
                 }
             return false;
         };
-        auto pageOf = [&](QSizeF size, std::optional<double> ratio) {
+        auto pageOf = [&](QSizeF size, std::optional<double> ratio,
+                          bool constraints = false) {
             QImage img(size.toSize(), QImage::Format_ARGB32);
             img.fill(Qt::white);
             {
                 QPainter p(&img);
-                v.paintPage(p, size, ratio);
+                v.paintPage(p, size, ratio, constraints);
             }
             return img;
         };
@@ -2015,9 +2016,9 @@ int runSelfTest(MainWindow &window, Core &core)
                   inkNear(half, {150 + 50 * 0.5 * pt - 4, y}) &&
                   !inkNear(half, {150 - 50 * 0.5 * pt - 8, y}) &&
                   !inkNear(half, {150 + 50 * 0.5 * pt + 8, y}));
-        // Fitted: 95% of the page's width.
+        // Fitted: 92% of the page's width.
         QImage fitted = pageOf({400, 300}, std::nullopt);
-        double k = 0.95 * 4; // points per mm
+        double k = 0.92 * 4; // points per mm
         y = 150 + 25 * k;
         check("page fitted: the drawing fills it",
               inkNear(fitted, {200 - 50 * k + 4, y}) &&
@@ -2029,6 +2030,25 @@ int runSelfTest(MainWindow &window, Core &core)
             for (int yy = 0; yy < fitted.height() && gray; ++yy)
                 gray = fitted.pixelColor(x, yy).hsvSaturation() < 40;
         check("page: black on white only", gray);
+        // Constraints, when asked: the horizontal's mark, in black.
+        auto inkCount = [](const QImage &img) {
+            int n = 0;
+            for (int x = 0; x < img.width(); ++x)
+                for (int yy = 0; yy < img.height(); ++yy)
+                    n += img.pixelColor(x, yy).lightness() < 160;
+            return n;
+        };
+        QImage withConstraints = pageOf({400, 300}, std::nullopt, true);
+        bool grayToo = true;
+        for (int x = 0; x < withConstraints.width() && grayToo; ++x)
+            for (int yy = 0; yy < withConstraints.height() && grayToo; ++yy)
+                grayToo =
+                    withConstraints.pixelColor(x, yy).hsvSaturation() < 40;
+        check("page: constraints printed as annotations, in black",
+              inkCount(withConstraints) > inkCount(fitted) + 20 && grayToo,
+              QString("%1 against %2")
+                  .arg(inkCount(withConstraints))
+                  .arg(inkCount(fitted)));
 
         QTemporaryDir out;
         auto pdfBox = [](const QString &path) -> QSizeF {
@@ -2061,16 +2081,55 @@ int runSelfTest(MainWindow &window, Core &core)
         // The dialog: the largest scale that fits is offered first.
         QString chosen = QDir(out.path()).filePath("chosen.pdf");
         QString offered, fitsText;
+        // The preview: the page's box (white) and the drawing's (ink)
+        // in it, in pixels.
+        struct Seen {
+            QRect page, ink;
+        };
+        auto seen = [](QWidget *w) {
+            Seen r;
+            if (!w)
+                return r;
+            QImage img = w->grab().toImage();
+            int x0 = img.width(), y0 = img.height(), x1 = -1, y1 = -1;
+            for (int y = 0; y < img.height(); ++y)
+                for (int x = 0; x < img.width(); ++x)
+                    if (img.pixelColor(x, y).lightness() >= 250) {
+                        x0 = std::min(x0, x);
+                        y0 = std::min(y0, y);
+                        x1 = std::max(x1, x);
+                        y1 = std::max(y1, y);
+                    }
+            if (x1 < 0)
+                return r;
+            r.page = QRect(QPoint(x0, y0), QPoint(x1, y1));
+            int i0 = x1, j0 = y1, i1 = -1, j1 = -1;
+            for (int y = y0 + 2; y < y1 - 2; ++y)
+                for (int x = x0 + 2; x < x1 - 2; ++x)
+                    if (img.pixelColor(x, y).lightness() < 128) {
+                        i0 = std::min(i0, x);
+                        j0 = std::min(j0, y);
+                        i1 = std::max(i1, x);
+                        j1 = std::max(j1, y);
+                    }
+            if (i1 >= 0)
+                r.ink = QRect(QPoint(i0, j0), QPoint(i1, j1));
+            return r;
+        };
+        Seen landscape, portrait;
         window.pdfDialogShown = [&](QDialog &d) {
             QTimer::singleShot(0, &d, [&] {
                 auto *paper = d.findChild<QComboBox *>("paper");
                 auto *scale = d.findChild<QComboBox *>("scale");
+                auto *preview = d.findChild<QWidget *>("pagePreview");
                 offered = scale->currentText(); // A4 landscape: 2:1
                 fitsText = d.findChild<QLabel *>("fits")->text();
+                landscape = seen(preview);
                 paper->setCurrentIndex(
                     paper->findData(int(QPageSize::Letter)));
                 d.findChild<QComboBox *>("orientation")
                     ->setCurrentIndex(1); // portrait
+                portrait = seen(preview);
                 d.findChild<QLineEdit *>("pdfPath")->setText(chosen);
                 d.accept();
             });
@@ -2079,6 +2138,23 @@ int runSelfTest(MainWindow &window, Core &core)
         window.pdfDialogShown = nullptr;
         check("export pdf dialog: the largest scale that fits",
               offered == "2:1" && fitsText.contains("200"), offered);
+        // A4 landscape is 297 x 210 mm; at 2:1 the 100 mm line is 200
+        // of its 297 mm. Letter portrait is 612 x 792 points.
+        auto aspect = [](QRect r) {
+            return r.height() > 0 ? double(r.width()) / r.height() : 0;
+        };
+        check("export pdf preview: the page's shape and orientation",
+              std::abs(aspect(landscape.page) - 297.0 / 210) < 0.03 &&
+                  std::abs(aspect(portrait.page) - 612.0 / 792) < 0.03,
+              QString("%1, %2")
+                  .arg(aspect(landscape.page))
+                  .arg(aspect(portrait.page)));
+        double across = landscape.page.width() > 0
+                            ? double(landscape.ink.width()) /
+                                  landscape.page.width()
+                            : 0;
+        check("export pdf preview: the drawing at its scale",
+              std::abs(across - 200.0 / 297) < 0.03, QString::number(across));
         check("export pdf dialog: letter portrait written",
               near(pdfBox(chosen), {612, 792}),
               QString("%1 x %2")
@@ -2097,6 +2173,55 @@ int runSelfTest(MainWindow &window, Core &core)
               QString("%1 x %2")
                   .arg(pdfBox(printed).width())
                   .arg(pdfBox(printed).height()));
+
+        // File > Print: our dialog, landscape for this wide drawing, the
+        // constraints left out; the page printed is landscape.
+        QString viaMenu = QDir(out.path()).filePath("menu.pdf");
+        QString orientationOffered;
+        window.printDialogShown = [&](QDialog &d) {
+            QTimer::singleShot(0, &d, [&] {
+                orientationOffered =
+                    d.findChild<QComboBox *>("orientation")->currentText();
+                d.findChild<QComboBox *>("constraints")->setCurrentIndex(1);
+                d.accept();
+            });
+        };
+        window.askPrinter = [&](QPrinter &pr) {
+            pr.setOutputFormat(QPrinter::PdfFormat);
+            pr.setOutputFileName(viaMenu);
+            pr.setPageSize(QPageSize(QPageSize::A4));
+            return true;
+        };
+        window.findChild<QAction *>("print")->trigger();
+        window.printDialogShown = nullptr;
+        window.askPrinter = nullptr;
+        check("print dialog: landscape for a wide drawing, printed so",
+              orientationOffered == "Landscape" &&
+                  near(pdfBox(viaMenu), {841.89, 595.28}),
+              QString("%1, %2 x %3")
+                  .arg(orientationOffered)
+                  .arg(pdfBox(viaMenu).width())
+                  .arg(pdfBox(viaMenu).height()));
+        check("print dialog: the constraints choice remembered",
+              !QSettings().value("print/constraints", true).toBool());
+        QSettings().remove("print/constraints");
+
+        // A dimension placed away from what it measures: the page takes
+        // its leader in, a constraint's only when constraints print.
+        core.run("feature.create",
+                 {{"type", "length"},
+                  {"refs", {"H"}},
+                  {"props", {{"constraint", false}, {"leader", {-30, 25}}}}});
+        core.run("feature.create",
+                 {{"type", "length"},
+                  {"refs", {"W"}},
+                  {"props", {{"leader", {50, -40}}}}});
+        std::optional<QRectF> notes = v.drawingExtent(false);
+        std::optional<QRectF> all = v.drawingExtent(true);
+        check("page box: an annotation's leader in, a constraint's if asked",
+              notes && all && std::abs(notes->left() + 30) < 1e-9 &&
+                  std::abs(notes->top()) < 1e-9 &&
+                  std::abs(all->top() + 40) < 1e-9);
     }
 
     // --- the local socket: a script changes the open drawing ---

@@ -147,11 +147,14 @@ public:
     /// set so that a unit is a point), black on white, without the
     /// screen's aids (grid, rulers, frame, guides, constraints,
     /// selection): fitted to the page, or at a scale (paper to real
-    /// size) centered on the drawing.
-    void paintPage(QPainter &p, QSizeF page, std::optional<double> ratio);
-    /// The box of the active tab's drawing as shown, in drawing units;
-    /// none when there is nothing.
-    std::optional<QRectF> drawingExtent() const;
+    /// size) centered on the drawing. Constraints are drawn, black, as
+    /// annotations, when asked.
+    void paintPage(QPainter &p, QSizeF page, std::optional<double> ratio,
+                   bool constraints = false);
+    /// The box of the active tab's drawing as shown, in drawing units,
+    /// with the leaders of its annotations (and of its constraints, if
+    /// asked); none when there is nothing.
+    std::optional<QRectF> drawingExtent(bool constraints = false) const;
     /// Points per drawing unit on paper at 1:1.
     double pointsPerUnit() const;
 
