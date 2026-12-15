@@ -119,6 +119,80 @@ json propsArg(const Document &doc, const Feature &f, const json &arg)
     return props;
 }
 
+// @impl 0f87-6b21-2140-d6f3
+/// The props of a feature being changed. What an annotation measures is
+/// its value, not to be given; as it becomes a constraint, it holds
+/// what it measured unless it is given a value.
+json editedProps(const Document &doc, const Feature &f, const json &arg)
+{
+    Feature edited = f;
+    edited.props = propsArg(doc, f, arg);
+    const FeatureType &t = doc.typeOf(f);
+    if (t.role(f) != Role::Annotation)
+        return edited.props;
+    std::optional<double> measure;
+    try {
+        measure = t.measure(f, Evaluator(doc));
+    } catch (const Error &) {
+        // degenerate geometry: nothing to measure
+    }
+    if (!measure)
+        return edited.props;
+    if (t.role(edited) == Role::Annotation) {
+        if (arg.contains("value"))
+            throw Error("measured-value",
+                        f.name + " is an annotation: its value is what it "
+                                 "measures; make it a constraint to set it");
+    } else if (!arg.contains("value")) {
+        edited.props["value"] = *measure;
+    }
+    return edited.props;
+}
+
+/// Refuses the value just given to a constraint if it does not hold,
+/// saying what blocks it. @p before are the constraints that were
+/// already over-constrained.
+void requireValue(const Session &s, const Feature &f,
+                  const std::vector<Id> &before)
+{
+    const Document &doc = s.document();
+    if (s.lastSolve().converged)
+        return;
+    auto blocking = Solver::blocking(doc, f.id);
+    if (!blocking)
+        return;
+    // A value out of reach rather than in conflict, such as a side
+    // longer than the two others: what the solve could not reconcile.
+    if (blocking->empty())
+        for (Id id : s.lastSolve().overConstraints)
+            if (id != f.id &&
+                std::find(before.begin(), before.end(), id) == before.end())
+                blocking->push_back(id);
+    // The constraints by name; a point kept on something has none, and
+    // is told only when nothing else is in the way.
+    std::string names;
+    json ids = json::array();
+    const std::size_t shown = 4;
+    std::size_t named = 0;
+    for (Id id : *blocking) {
+        const Feature &b = doc.get(id);
+        ids.push_back(idToString(id));
+        if (b.anonymous || b.name.empty())
+            continue;
+        if (named++ < shown)
+            names += (names.empty() ? "" : ", ") + b.name;
+    }
+    if (named > shown)
+        names += " and " + std::to_string(named - shown) + " more";
+    if (named == 0 && !blocking->empty())
+        names = "what its points are attached to";
+    throw Error("value-blocked",
+                f.name + " keeps its value: " +
+                    (names.empty() ? std::string("the new one is impossible")
+                                   : "the new one conflicts with " + names),
+                {{"conflicts", ids}});
+}
+
 // @impl 0f87-6b1c-26e7-0de1
 /// Attributes given as [{name, type, value}].
 std::vector<Attribute> attributesArg(const Document &doc, const json &arg)
@@ -457,8 +531,11 @@ void addFeatureCommands(Registry &r)
         "feature.set",
         "Changes a feature's name, params, refs, props, flags or layer "
         "(within its tab); an anonymous point that is changed becomes a "
-        "real point",
+        "real point. The value of an annotation is what it measures and "
+        "is not set. strict refuses a value that the other constraints do "
+        "not allow, naming them, instead of keeping it unsatisfied",
         schema({{"id", kString},
+                {"strict", kBool},
                 {"name", kString},
                 {"params", kAny},
                 {"refs", {{"type", "array"}}},
@@ -492,7 +569,7 @@ void addFeatureCommands(Registry &r)
                 changed = true;
             }
             if (p.contains("props")) {
-                f.props = propsArg(doc, f, p.at("props"));
+                f.props = editedProps(doc, f, p.at("props"));
                 changed = true;
             }
             if (p.contains("params") || p.contains("refs")) {
@@ -519,7 +596,10 @@ void addFeatureCommands(Registry &r)
             // The rest follows what was edited, and an edited constraint
             // keeps what it does not measure.
             auto kept = doc.typeOf(f).kept(f, Evaluator(doc));
+            const std::vector<Id> before = s.lastSolve().overConstraints;
             s.solve({f.id}, {}, {kept.begin(), kept.end()});
+            if (p.value("strict", false))
+                requireValue(s, f, before);
             json j = describe(s, doc.get(f.id));
             j["solve"] = solveSummary(s);
             return j;

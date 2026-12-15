@@ -396,6 +396,7 @@ nlohmann::json Session::nestedCommand(const Command &command,
     Document &doc = document();
     Snapshot before = Snapshot::of(doc);
     bool solvedBefore = solved_;
+    const SolveReport reportBefore = lastSolve_;
     try {
         solved_ = false;
         nlohmann::json result = command.run(*this, p);
@@ -410,6 +411,7 @@ nlohmann::json Session::nestedCommand(const Command &command,
     } catch (...) {
         Operation::between({}, before, Snapshot::of(doc)).apply(doc, false);
         solved_ = solvedBefore;
+        lastSolve_ = reportBefore;
         throw;
     }
 }
@@ -477,6 +479,7 @@ nlohmann::json Session::execute(const std::string &name,
 
     Document &doc = document();
     Snapshot before = Snapshot::of(doc);
+    const SolveReport reportBefore = lastSolve_;
     nlohmann::json result;
     auto recording = macros_.find(client);
     std::optional<MacroRecorder> recorded;
@@ -489,6 +492,7 @@ nlohmann::json Session::execute(const std::string &name,
             solve();
     } catch (...) {
         Operation::between({}, before, Snapshot::of(doc)).apply(doc, false);
+        lastSolve_ = reportBefore; // of the drawing given back
         if (recorded) // forget what a failed script did
             recording->second = *recorded;
         throw;

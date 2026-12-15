@@ -1973,6 +1973,70 @@ int runSelfTest(MainWindow &window, Core &core)
         core.setSelection({});
     }
 
+    // --- values: an annotation's is not edited, a blocked one refused ---
+    {
+        core.run("document.new", {{"unit", "mm"}});
+        auto make = [&](json p) {
+            auto r = core.run("feature.create", p);
+            return r ? r->value("id", std::string()) : std::string();
+        };
+        auto row = [&](const char *name) -> QTableWidgetItem * {
+            for (int r = 0; r < params.rowCount(); ++r)
+                if (params.item(r, 0)->text() == name)
+                    return params.item(r, 1);
+            return nullptr;
+        };
+        auto measure = [&](const std::string &id) {
+            const Shape *s = core.shape(id);
+            return s ? s->data.value("measure", -1.0) : -1.0;
+        };
+        std::string line =
+            make({{"type", "line"}, {"refs", {{0, 0}, {40, 0}}}});
+        std::string note = make({{"type", "length"},
+                                 {"refs", {line}},
+                                 {"props", {{"constraint", false}}}});
+        core.setSelection({note});
+        check("annotation: its value is not edited",
+              !row("value") && row("measure") &&
+                  !(row("measure")->flags() & Qt::ItemIsEditable));
+        // The geometry moves on; made a constraint, it stays there.
+        core.run("feature.delete", {{"ids", {note}}});
+        std::string length =
+            make({{"type", "length"}, {"name", "Len"}, {"refs", {line}}});
+        note = make({{"type", "length"},
+                     {"refs", {line}},
+                     {"props", {{"constraint", false}}}});
+        core.setSelection({length});
+        row("value")->setText("60");
+        check("a constraint's value: edited",
+              std::abs(measure(length) - 60) < 1e-6 &&
+                  std::abs(measure(note) - 60) < 1e-6);
+        core.run("feature.delete", {{"ids", {length}}});
+        core.setSelection({note});
+        row("constraint")->setCheckState(Qt::Checked);
+        check("annotation made a constraint: from its measure",
+              std::abs(measure(note) - 60) < 1e-6 && row("value") &&
+                  std::abs(row("value")->text().toDouble() - 60) < 1e-6);
+        // A second length on the same line blocks the first.
+        std::string other =
+            make({{"type", "length"}, {"name", "Other"}, {"refs", {line}}});
+        core.setSelection({other});
+        row("value")->setText("70");
+        check("a blocked value: refused, its blocker named",
+              row("value") && row("value")->text() == "60" &&
+                  window.statusFeedback().text().contains(
+                      core.shape(note)->label()),
+              window.statusFeedback().text().toStdString().c_str());
+        // Nothing is left unsatisfied: the drawing still follows.
+        std::string free =
+            make({{"type", "line"}, {"refs", {{0, 20}, {30, 20}}}});
+        std::string last = make({{"type", "length"}, {"refs", {free}}});
+        core.setSelection({last});
+        row("value")->setText("35");
+        check("after a refused value, others still apply",
+              std::abs(measure(last) - 35) < 1e-6);
+    }
+
     // --- distance between two lines ---
     for (const char *tool : {"tool:distance", "tool:distanceNote"})
         for (bool crossing : {false, true}) {

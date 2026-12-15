@@ -1061,6 +1061,10 @@ void MainWindow::showParams()
                           ~Qt::ItemIsEditable);
             box->setForeground(QPalette().text());
             box->setCheckState(v.get<bool>() ? Qt::Checked : Qt::Unchecked);
+        } else if (k == "value" && s->role == "annotation" &&
+                   f.contains("measure")) {
+            // @impl 0f87-6b21-2140-d6f3
+            // What it measures, below: not a value to edit.
         } else if (k == "value" || k == "text") {
             row(key, valueText(v), "prop:" + key);
         } else {
@@ -1647,6 +1651,9 @@ void MainWindow::paramEdited(QTableWidgetItem *item)
         p["props"] = {{key, number && key == "value"
                                 ? json(v)
                                 : json(text.toStdString())}};
+        // @impl 0f87-6b21-2140-d6f3
+        // A value that cannot hold would stop every later change.
+        p["strict"] = true;
     } else if (edits == "name") {
         p["name"] = text.toStdString();
     } else {

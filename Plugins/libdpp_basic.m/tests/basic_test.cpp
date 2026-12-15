@@ -156,11 +156,11 @@ ATF_TEST_CASE_BODY(annotation_does_not_constrain)
     ATF_REQUIRE(near(fx.run("feature.get", {{"id", a["name"]}})
                          ["measure"],
                      10));
-    // Turned into a constraint, it holds its value.
+    // Turned into a constraint, it holds what it measures by then.
     fx.run("feature.set", {{"id", a["name"]},
                            {"props", {{"constraint", true}}}});
     fx.run("feature.set", {{"id", "B"}, {"params", {6, 0}}});
-    ATF_REQUIRE(near((fx.at("B") - fx.at("A")).norm(), 5));
+    ATF_REQUIRE(near((fx.at("B") - fx.at("A")).norm(), 10));
 }
 
 ATF_TEST_CASE_WITHOUT_HEAD(coincident_and_on_curve);
@@ -1771,6 +1771,92 @@ ATF_TEST_CASE_BODY(distance_between_lines)
     }
 }
 
+ATF_TEST_CASE_WITHOUT_HEAD(dimension_values);
+ATF_TEST_CASE_BODY(dimension_values)
+{
+    auto refused = [](Fixture &fx, const json &p) {
+        try {
+            fx.run("feature.set", p);
+        } catch (const Error &e) {
+            return std::pair<std::string, json>{e.code(), e.data()};
+        }
+        return std::pair<std::string, json>{};
+    };
+    // An annotation: not given a value, and none is kept from before.
+    {
+        Fixture fx;
+        segment(fx, "L", "A", {0, 0}, "B", {40, 0});
+        fx.create({{"type", "length"}, {"name", "N"}, {"refs", {"L"}},
+                   {"props", {{"constraint", false}}}});
+        ATF_REQUIRE_EQ(refused(fx, {{"id", "N"},
+                                    {"props", {{"value", 50}}}})
+                           .first,
+                       "measured-value");
+        fx.run("feature.set", {{"id", "B"}, {"params", {55, 0}}});
+        json r = fx.run("feature.set",
+                        {{"id", "N"}, {"props", {{"constraint", true}}}});
+        ATF_REQUIRE(near(r["props"]["value"], 55));
+        ATF_REQUIRE(near(fx.at("B").x, 55));
+        // Both at once: a constraint of that value.
+        fx.run("feature.set",
+               {{"id", "N"}, {"props", {{"constraint", false}}}});
+        r = fx.run("feature.set",
+                   {{"id", "N"},
+                    {"props", {{"constraint", true}, {"value", 30}}}});
+        ATF_REQUIRE(near(r["measure"], 30));
+    }
+    // A chain: the total is blocked by either part, not by what is
+    // elsewhere; refused, nothing changes, and the rest still solves.
+    {
+        Fixture fx;
+        segment(fx, "L", "A", {0, 0}, "B", {10, 0});
+        fx.create({{"type", "point"}, {"name", "C"}, {"params", {30, 0}}});
+        segment(fx, "M", "D", {0, 50}, "E", {20, 50});
+        for (const char *p : {"B", "C"})
+            fx.create({{"type", "dy"}, {"refs", {"A", p}}});
+        fx.create({{"type", "dx"}, {"name", "X1"}, {"refs", {"A", "B"}}});
+        fx.create({{"type", "dx"}, {"name", "X2"}, {"refs", {"B", "C"}}});
+        fx.create({{"type", "dx"}, {"name", "All"}, {"refs", {"A", "C"}}});
+        fx.create({{"type", "length"}, {"name", "Far"}, {"refs", {"M"}}});
+        json total = {{"id", "All"}, {"props", {{"value", 33}}}};
+        json strict = total;
+        strict["strict"] = true;
+        auto [code, data] = refused(fx, strict);
+        ATF_REQUIRE_EQ(code, "value-blocked");
+        json expected = json::array();
+        for (const char *x : {"X1", "X2"})
+            expected.push_back(fx.run("feature.get", {{"id", x}})["id"]);
+        ATF_REQUIRE_EQ(data["conflicts"], expected);
+        json r = fx.run("feature.get", {{"id", "All"}});
+        ATF_REQUIRE(near(r["props"]["value"], 30));
+        r = fx.run("feature.set", {{"id", "Far"}, {"strict", true},
+                                   {"props", {{"value", 25}}}});
+        ATF_REQUIRE(near(r["measure"], 25));
+        // Kept unsatisfied without strict; then it is what stops others.
+        r = fx.run("feature.set", total);
+        ATF_REQUIRE(!r["solve"]["converged"]);
+        data = refused(fx, {{"id", "Far"}, {"strict", true},
+                            {"props", {{"value", 22}}}})
+                   .second;
+        ATF_REQUIRE_EQ(data["conflicts"],
+                       json::array({fx.run("feature.get",
+                                           {{"id", "All"}})["id"]}));
+    }
+    // Out of reach: a side longer than the two others together.
+    {
+        Fixture fx;
+        segment(fx, "L", "A", {0, 0}, "B", {30, 0});
+        fx.create({{"type", "point"}, {"name", "C"}, {"params", {15, 20}}});
+        fx.create({{"type", "distance"}, {"refs", {"A", "C"}}});
+        fx.create({{"type", "distance"}, {"refs", {"B", "C"}}});
+        fx.create({{"type", "length"}, {"name", "N"}, {"refs", {"L"}}});
+        auto [code, data] = refused(fx, {{"id", "N"}, {"strict", true},
+                                         {"props", {{"value", 90}}}});
+        ATF_REQUIRE_EQ(code, "value-blocked");
+        ATF_REQUIRE_EQ(data["conflicts"].size(), 2);
+    }
+}
+
 ATF_INIT_TEST_CASES(tcs)
 {
     ATF_ADD_TEST_CASE(tcs, cut_paste_between_tabs);
@@ -1813,4 +1899,5 @@ ATF_INIT_TEST_CASES(tcs)
     ATF_ADD_TEST_CASE(tcs, uc_split_distance_vertical);
     ATF_ADD_TEST_CASE(tcs, collinear_lines);
     ATF_ADD_TEST_CASE(tcs, distance_between_lines);
+    ATF_ADD_TEST_CASE(tcs, dimension_values);
 }

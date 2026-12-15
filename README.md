@@ -100,7 +100,11 @@ Constraints are green. The constraints linked together turn orange, in
 the view and in the tree, once what they link has no degree of freedom
 left, and deep red when they cannot all hold. Annotations are gray.
 The Constraint check box, in the parameter editor or the right-click
-menu, turns a dimension into an annotation and back.
+menu, turns a dimension into an annotation and back. An annotation shows
+what it measures, which is not edited; made a constraint, it starts from
+that. A constraint's value is typed in the parameter editor; one that
+the other constraints do not allow is refused, and the status bar names
+those in the way.
 
 ### Selecting and dragging
 

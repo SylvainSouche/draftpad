@@ -74,6 +74,16 @@ public:
     static SolveReport analyze(const Document &doc,
                                const SolveOptions &opt = {});
 
+    // @impl 0f87-6b21-2140-d6f3
+    /// Why a constraint does not hold on the current geometry: the
+    /// constraints in conflict with it. Those that free it when any one
+    /// of them is removed, if there are; else all those it depends on;
+    /// else the others that do not hold either, which stop the solve.
+    /// Nothing when it holds.
+    static std::optional<std::vector<Id>>
+    blocking(const Document &doc, Id constraint,
+             const SolveOptions &opt = {});
+
 private:
     static bool solveOnce(Document &doc, const SolveOptions &opt,
                           const std::optional<std::set<Id>> &free,

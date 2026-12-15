@@ -503,4 +503,75 @@ SolveReport Solver::analyze(const Document &doc, const SolveOptions &opt)
     return report;
 }
 
+// @impl 0f87-6b21-2140-d6f3
+std::optional<std::vector<Id>>
+Solver::blocking(const Document &doc, Id constraint, const SolveOptions &opt)
+{
+    Problem p(const_cast<Document &>(doc), nullptr); // puts back, as above
+    const VectorXd r = p.residuals();
+    std::set<Id> unsatisfied;
+    for (int e = 0; e < p.m(); ++e)
+        if (std::abs(r[e]) > opt.tolerance)
+            unsatisfied.insert(p.eqOwner(e));
+    if (!unsatisfied.count(constraint))
+        return std::nullopt;
+    unsatisfied.erase(constraint);
+    const std::vector<Id> others(unsatisfied.begin(), unsatisfied.end());
+    if (p.n() == 0)
+        return others;
+
+    const MatrixXd all = p.jacobian();
+    const std::vector<int> rows = independentRows(p, all);
+    const int m = static_cast<int>(rows.size());
+    MatrixXd j(m, p.n());
+    for (int e = 0; e < m; ++e)
+        j.row(e) = all.row(rows[e]);
+    Eigen::BDCSVD<MatrixXd> svd(j, Eigen::ComputeFullU);
+    const VectorXd &sv = svd.singularValues();
+    const double cut = 1e-8 * std::max(1.0, sv.size() ? sv[0] : 0.0);
+    int rank = 0;
+    while (rank < sv.size() && sv[rank] > cut)
+        ++rank;
+    // The dependencies between the equations, one a column, and what
+    // the constraint asks that they do not allow.
+    const MatrixXd ties = svd.matrixU().rightCols(m - rank);
+    VectorXd wrong = VectorXd::Zero(m - rank);
+    std::map<Id, std::vector<int>> owned;
+    for (int e = 0; e < m; ++e) {
+        const Id owner = p.eqOwner(rows[e]);
+        owned[owner].push_back(e);
+        if (owner == constraint)
+            wrong += ties.row(e).transpose() * r[rows[e]];
+    }
+    const double size = wrong.norm();
+    if (size <= 1e-6 * maxAbs(r))
+        return others; // it depends on no other: they stop the solve
+    std::vector<Id> alone, linked;
+    for (const auto &[owner, own] : owned) {
+        if (owner == constraint)
+            continue;
+        // Without this constraint's rows, the dependencies left are
+        // those orthogonal to them: it frees the value if it takes all
+        // of what is wrong.
+        VectorXd left = wrong;
+        bool tied = false;
+        std::vector<VectorXd> basis;
+        for (int e : own) {
+            VectorXd row = ties.row(e).transpose();
+            tied = tied || std::abs(row.dot(wrong)) > 1e-6 * size;
+            for (const VectorXd &b : basis)
+                row -= b.dot(row) * b;
+            if (row.norm() <= 1e-6)
+                continue;
+            basis.push_back(row.normalized());
+            left -= basis.back().dot(left) * basis.back();
+        }
+        if (left.norm() <= 1e-5 * size)
+            alone.push_back(owner);
+        else if (tied)
+            linked.push_back(owner);
+    }
+    return alone.empty() ? linked : alone;
+}
+
 } // namespace dp
