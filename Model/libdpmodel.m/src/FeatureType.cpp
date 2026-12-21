@@ -117,6 +117,12 @@ void FeatureType::residuals(const Feature &, const Evaluator &,
 {
 }
 
+std::vector<Id> FeatureType::dependencies(const Feature &,
+                                          const Evaluator &) const
+{
+    return {};
+}
+
 std::optional<double> FeatureType::measure(const Feature &,
                                            const Evaluator &) const
 {

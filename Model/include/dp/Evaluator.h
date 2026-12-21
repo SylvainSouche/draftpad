@@ -22,6 +22,15 @@ public:
     /// An evaluator over the current state of a document.
     explicit Evaluator(const Document &doc) : doc_(doc) {}
 
+    // @impl 0f87-6b29-6dfd-c45d
+    /// An evaluator over the same document moved very little since
+    /// another one, which lasts longer: what that one keeps in
+    /// structure() holds here too.
+    Evaluator(const Document &doc, const Evaluator &near)
+        : doc_(doc), near_(near.near_ ? near.near_ : &near)
+    {
+    }
+
     /// The document evaluated.
     const Document &document() const { return doc_; }
 
@@ -58,9 +67,19 @@ public:
         return memo_[key];
     }
 
+    // @impl 0f87-6b29-6dfd-c45d
+    /// The same, for what does not change while things move very little,
+    /// such as which walls are near which.
+    std::shared_ptr<void> &structure(const std::string &key) const
+    {
+        return near_ ? near_->structure_[key] : structure_[key];
+    }
+
 private:
     const Document &doc_;
     mutable std::map<std::string, std::shared_ptr<void>> memo_;
+    mutable std::map<std::string, std::shared_ptr<void>> structure_;
+    const Evaluator *near_ = nullptr;
 };
 
 } // namespace dp

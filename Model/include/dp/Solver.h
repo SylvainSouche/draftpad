@@ -40,6 +40,12 @@ struct SolveOptions {
     /// constraint being created, last-given first. The geometry they are
     /// built on gives way with them.
     std::vector<Id> preferred;
+    // @impl 0f87-6b29-6dfd-c45d
+    /// Groups of linked constraints with up to this many variables and
+    /// equations are solved with dense matrices, larger ones with sparse
+    /// ones, whose cost grows about as the group does. The results are
+    /// the same; the tests compare them.
+    int denseLimit = 64;
 };
 
 /// What a solve found.
@@ -55,6 +61,9 @@ struct SolveReport {
 };
 
 /// Solves the constraints of a document.
+///
+/// Constraints that share no geometry are in separate groups, each
+/// solved and analysed by itself.
 ///
 /// The variables are the params of active geometry, the equations those
 /// of active constraints. Guides are never moved: their params are
@@ -83,11 +92,6 @@ public:
     static std::optional<std::vector<Id>>
     blocking(const Document &doc, Id constraint,
              const SolveOptions &opt = {});
-
-private:
-    static bool solveOnce(Document &doc, const SolveOptions &opt,
-                          const std::optional<std::set<Id>> &free,
-                          bool hold, int &iterations);
 };
 
 } // namespace dp

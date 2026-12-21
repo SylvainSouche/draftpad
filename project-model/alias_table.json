@@ -2375,6 +2375,12 @@
     "status": "verified",
     "type": "impl"
   },
+  "impl-solver-sparse": {
+    "active": true,
+    "id": "0f87-6b29-6dfd-c45d",
+    "status": "verified",
+    "type": "impl"
+  },
   "impl-symbols": {
     "active": true,
     "id": "0f87-6b1c-3f2d-be22",
@@ -2456,6 +2462,12 @@
   "impl-walls": {
     "active": true,
     "id": "0f87-6b22-88ef-7110",
+    "status": "verified",
+    "type": "impl"
+  },
+  "impl-walls-near": {
+    "active": true,
+    "id": "0f87-6b29-6dfd-a4af",
     "status": "verified",
     "type": "impl"
   },
@@ -3905,6 +3917,30 @@
     "status": "recorded",
     "type": "dec"
   },
+  "solver-scale-dense": {
+    "active": true,
+    "id": "0f87-6b29-69d4-1851",
+    "status": "recorded",
+    "type": "obs"
+  },
+  "solver-scale-measured": {
+    "active": true,
+    "id": "0f87-6b29-69d4-d9c1",
+    "status": "proposed",
+    "type": "req"
+  },
+  "solver-scale-sparse": {
+    "active": true,
+    "id": "0f87-6b29-735b-7741",
+    "status": "recorded",
+    "type": "obs"
+  },
+  "solver-scales": {
+    "active": true,
+    "id": "0f87-6b29-6dfd-9145",
+    "status": "proposed",
+    "type": "req"
+  },
   "split-at-clicked-locations": {
     "active": true,
     "id": "0f87-6b18-81d4-c34a",
@@ -4472,6 +4508,18 @@
   "test-shift-snap": {
     "active": true,
     "id": "0f87-6b1f-f1df-b22a",
+    "status": "passing",
+    "type": "test"
+  },
+  "test-solver-compare": {
+    "active": true,
+    "id": "0f87-6b29-735a-15d5",
+    "status": "passing",
+    "type": "test"
+  },
+  "test-solver-scale": {
+    "active": true,
+    "id": "0f87-6b29-69d4-ebb7",
     "status": "passing",
     "type": "test"
   },

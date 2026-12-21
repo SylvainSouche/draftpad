@@ -24,6 +24,7 @@
 #include <numbers>
 #include <optional>
 #include <set>
+#include <tuple>
 
 namespace dp::basic {
 
@@ -111,15 +112,14 @@ std::optional<Vec2> corner(const Arm &a, const Arm &b)
 }
 
 /// Works out a wall's corners at one end, among the other walls.
-void join(Wall &w, int end, const std::vector<Wall> &all)
+void join(Wall &w, int end, const std::vector<const Wall *> &all)
 {
     const Vec2 at = end ? w.q : w.p;
     const Arm own = end ? Arm{at, w.d * -1, w.right, w.left, w.length}
                         : Arm{at, w.d, w.left, w.right, w.length};
     std::vector<Arm> others;
-    for (const Wall &o : all) {
-        if (!w.active || !o.active || o.id == w.id || o.tab != w.tab)
-            continue;
+    for (const Wall *other : all) {
+        const Wall &o = *other;
         const double near = kMeets * std::max(w.width(), o.width());
         bool met = false;
         for (int e = 0; e < 2; ++e) {
@@ -171,78 +171,164 @@ void join(Wall &w, int end, const std::vector<Wall> &all)
     w.rightAt[end] = end ? l : r;
 }
 
-/// Every wall of a document, joined.
-// @impl 0f87-6b22-88ef-7110
-const std::map<Id, Wall> &walls(const Evaluator &ev)
+// @impl 0f87-6b29-6dfd-a4af
+/// What of the walls of a document does not change when things move very
+/// little: which there are, and which may meet which.
+struct WallIndex {
+    struct Entry {
+        std::vector<Id> near;     ///< The walls that may meet it.
+        std::vector<Id> openings; ///< In it, as they were made.
+    };
+    std::map<Id, Entry> walls;
+};
+
+/// A wall as its axis has it, neither joined nor with its openings.
+/// @throws dp::Error when its axis is no line of some length
+Wall wallAlone(const Evaluator &ev, const Feature &f)
 {
-    std::shared_ptr<void> &memo = ev.memo("basic.walls");
-    if (memo)
-        return *static_cast<const std::map<Id, Wall> *>(memo.get());
-    auto made = std::make_shared<std::map<Id, Wall>>();
-    memo = made; // empty meanwhile: an axis built on a face has none
-    const Document &doc = ev.document();
+    const Feature &axis = ev.feature(f.refs.at(0).id);
+    const Line l = ev.line(f.refs[0]);
+    Wall w;
+    w.id = f.id;
+    if (const Tab *tab = ev.document().tabOf(f))
+        w.tab = tab->id;
+    w.p = l.p;
+    w.q = l.q;
+    w.d = direction(l);
+    w.length = (l.q - l.p).norm();
+    w.ends = inputs(axis);
+    w.active = f.active;
+    const double width = f.props.at("width");
+    const std::string side = f.props.value("side", "center");
+    w.left = side == "center" ? width / 2 : side == "left" ? width : 0;
+    w.right = width - w.left;
+    if (w.ends.size() != 2)
+        throw Error("degenerate", "a wall is on a line with two ends");
+    return w;
+}
+
+const WallIndex &wallIndex(const Evaluator &ev)
+{
+    std::shared_ptr<void> &kept = ev.structure("basic.walls");
+    if (kept)
+        return *static_cast<const WallIndex *>(kept.get());
+    auto made = std::make_shared<WallIndex>();
+    kept = made; // empty meanwhile: an axis built on a face has none
     std::vector<Wall> all;
-    for (const auto &[id, f] : doc.features()) {
+    std::vector<std::pair<Id, Id>> openings;
+    for (const auto &[id, f] : ev.document().features()) {
+        if (f.type == "opening")
+            openings.emplace_back(f.refs.at(0).id, id);
         if (f.type != "wall")
             continue;
         try {
-            const Feature &axis = ev.feature(f.refs.at(0).id);
-            const Line l = ev.line(f.refs[0]);
-            Wall w;
-            w.id = id;
-            if (const Tab *tab = doc.tabOf(f))
-                w.tab = tab->id;
-            w.p = l.p;
-            w.q = l.q;
-            w.d = direction(l);
-            w.length = (l.q - l.p).norm();
-            w.ends = inputs(axis);
-            w.active = f.active;
-            const double width = f.props.at("width");
-            const std::string side = f.props.value("side", "center");
-            w.left = side == "center" ? width / 2 : side == "left" ? width
-                                                                   : 0;
-            w.right = width - w.left;
-            if (w.ends.size() == 2)
-                all.push_back(std::move(w));
+            all.push_back(wallAlone(ev, f));
         } catch (const Error &) {
             continue; // degenerate: no wall there
         }
     }
-    for (Wall &w : all) {
-        join(w, 0, all);
-        join(w, 1, all);
+    // A grid with cells no smaller than a wall is wide, each with the
+    // walls that go through it or next to it: what an end meets is in
+    // the end's own cell.
+    double total = 0, widest = 0;
+    for (const Wall &w : all) {
+        total += w.length;
+        widest = std::max(widest, w.width());
     }
-    for (Wall &w : all)
-        made->emplace(w.id, w);
-    // @impl 0f87-6b23-d30e-854b
-    for (const auto &[id, f] : doc.features()) {
-        if (f.type != "opening")
+    const double cell =
+        all.empty() ? 1 : std::max(2 * widest, total / all.size());
+    using Cell = std::tuple<Id, long long, long long>;
+    auto cellOf = [&](const Wall &w, Vec2 at) {
+        return Cell{w.tab, std::llround(at.x / cell),
+                    std::llround(at.y / cell)};
+    };
+    std::map<Cell, std::vector<const Wall *>> grid;
+    for (const Wall &w : all) {
+        if (!w.active)
             continue;
-        auto it = made->find(f.refs.at(0).id);
-        if (it == made->end() || f.active != it->second.active)
-            continue;
-        const double width = f.props.at("width"), at = f.params.at(0);
-        const double from = f.props.value("from", "start") == "end"
-                                ? it->second.length - at - width
-                                : at;
-        it->second.openings.push_back({id, from, from + width});
+        const int steps = int(w.length / (cell / 2)) + 1;
+        std::set<Cell> through;
+        for (int k = 0; k <= steps; ++k) {
+            const auto [tab, x, y] =
+                cellOf(w, w.p + (w.q - w.p) * (double(k) / steps));
+            for (int dx = -1; dx <= 1; ++dx)
+                for (int dy = -1; dy <= 1; ++dy)
+                    through.insert({tab, x + dx, y + dy});
+        }
+        for (const Cell &c : through)
+            grid[c].push_back(&w);
     }
-    for (auto &[id, w] : *made)
-        std::stable_sort(w.openings.begin(), w.openings.end(),
-                         [](const Opening &a, const Opening &b) {
-                             return a.from < b.from;
-                         });
+    for (const Wall &w : all) {
+        std::set<Id> near;
+        if (w.active)
+            for (Vec2 end : {w.p, w.q})
+                if (auto it = grid.find(cellOf(w, end)); it != grid.end())
+                    for (const Wall *o : it->second) {
+                        // As far as it matters: its strip, and as much
+                        // again.
+                        const double t = std::clamp((end - o->p).dot(o->d),
+                                                    0.0, o->length);
+                        if (o->id != w.id &&
+                            (end - (o->p + o->d * t)).norm() <=
+                                2 * (w.width() + o->width()))
+                            near.insert(o->id);
+                    }
+        made->walls[w.id].near.assign(near.begin(), near.end());
+    }
+    for (const auto &[wall, id] : openings)
+        if (auto it = made->walls.find(wall); it != made->walls.end())
+            it->second.openings.push_back(id);
     return *made;
 }
 
+/// The walls worked out so far, alone and joined.
+struct Walls {
+    std::map<Id, Wall> alone, joined;
+};
+
+/// A wall, joined to those it meets, with its openings.
+// @impl 0f87-6b22-88ef-7110
 const Wall &wallOf(const Evaluator &ev, Id id)
 {
-    const auto &all = walls(ev);
-    auto it = all.find(id);
-    if (it == all.end())
+    const auto &index = wallIndex(ev).walls;
+    const auto entry = index.find(id);
+    if (entry == index.end())
         throw Error("degenerate", "a wall has a line of some length");
-    return it->second;
+    std::shared_ptr<void> &memo = ev.memo("basic.walls");
+    if (!memo)
+        memo = std::make_shared<Walls>();
+    Walls &made = *static_cast<Walls *>(memo.get());
+    if (auto it = made.joined.find(id); it != made.joined.end())
+        return it->second;
+    auto alone = [&](Id which) -> const Wall & {
+        auto it = made.alone.find(which);
+        if (it == made.alone.end())
+            it = made.alone.emplace(which, wallAlone(ev, ev.feature(which)))
+                     .first;
+        return it->second;
+    };
+    Wall w = alone(id);
+    std::vector<const Wall *> near;
+    for (Id o : entry->second.near)
+        near.push_back(&alone(o));
+    join(w, 0, near);
+    join(w, 1, near);
+    // @impl 0f87-6b23-d30e-854b
+    for (Id opening : entry->second.openings) {
+        const Feature &f = ev.feature(opening);
+        if (f.active != w.active)
+            continue;
+        const double width = f.props.at("width"), at = f.params.at(0);
+        const double from = f.props.value("from", "start") == "end"
+                                ? w.length - at - width
+                                : at;
+        w.openings.push_back({opening, from, from + width});
+    }
+    std::stable_sort(w.openings.begin(), w.openings.end(),
+                     [](const Opening &a, const Opening &b) {
+                         return a.from < b.from;
+                     });
+    return made.joined.emplace(id, std::move(w)).first->second;
 }
 
 // @impl 0f87-6b22-88ef-7110
@@ -507,6 +593,20 @@ public:
                 f.props.value("side", "") == "left" ? "right" : "left";
     }
     Shape shape(const Feature &) const override { return Shape::Line; }
+    // @impl 0f87-6b29-6dfd-a4af
+    /// The walls its own one meets, and the openings it is between.
+    std::vector<Id> dependencies(const Feature &f,
+                                 const Evaluator &ev) const override
+    {
+        const auto &walls = wallIndex(ev).walls;
+        const auto it = walls.find(wallOfFace(ev, f));
+        if (it == walls.end())
+            return {};
+        std::vector<Id> v = it->second.near;
+        v.insert(v.end(), it->second.openings.begin(),
+                 it->second.openings.end());
+        return v;
+    }
     Line line(const Feature &f, const Evaluator &ev) const override
     {
         const Wall &w = wallOf(ev, wallOfFace(ev, f));

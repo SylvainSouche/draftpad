@@ -4,5 +4,13 @@ LIB=dpp_basic
 SHLIB_MAJOR=1
 CXXSTD=c++20
 LIBS=dpmodel
-TESTS_CXX=basic_test
+TESTS_CXX=basic_test solver_scale solver_compare
 .include "mk.lib.mk"
+
+# How the solver scales: `bmake scale`, or some sizes only, or other limits
+# `bmake scale SCALE_ARGS="--sizes 10 100 1000"`.
+SCALE_ARGS?=
+scale: all _build_tests
+	@python3 ${.CURDIR}/../../scripts/solver_scale.py \
+		${.CURDIR}/${BUILD_ROOT}/tests/solver_scale ${SCALE_ARGS}
+.PHONY: scale

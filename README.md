@@ -30,6 +30,14 @@ The build goes to `build/<os>-<arch>` (`macos-arm64`, `freebsd-amd64`);
 the examples below use the macOS one. The self test drives the window
 as a user would, headless, and prints one PASS or FAIL per check.
 
+`(cd Plugins/libdpp_basic.m && bmake scale)` measures how the constraint
+solver scales: time and peak memory for chains of 10 to 4000 constraints
+and for buildings of 1, 5 and 20 floors of 20 flats, solved already, after
+one dimension changes, and with every point off its place. `bmake scale
+SCALE_ARGS="--sizes 10 100 --floors 1"` runs some sizes only. A size over
+the limits (300 s and 4000 MB, --seconds and --memory) is estimated from
+the growth measured. `bmake test` runs them all too.
+
 Build without `-j`: a clean parallel build fails in bmake-it.
 
 On FreeBSD (tested on 15.1, amd64): `pkg install qt6-base eigen

@@ -160,6 +160,14 @@ public:
     /// The value a dimension measures on the current geometry.
     virtual std::optional<double> measure(const Feature &f,
                                           const Evaluator &ev) const;
+
+    // @impl 0f87-6b29-6dfd-c45d
+    /// The features its geometry depends on besides its inputs and
+    /// theirs, such as the walls that a face meets; those it may depend
+    /// on do no harm. None by default. The solver takes a constraint to
+    /// depend on nothing else.
+    virtual std::vector<Id> dependencies(const Feature &f,
+                                         const Evaluator &ev) const;
 };
 
 } // namespace dp
