@@ -479,11 +479,11 @@ void MacroRecorder::record(const std::string &command, const json &params,
         }
     }
     if (ids_.size() == known) {
-        lines_.push_back(call);
+        lines_.push_back({"", call});
         return;
     }
     ++results_;
-    lines_.push_back(var + " = " + call);
+    lines_.push_back({var, call});
 }
 
 void MacroRecorder::learn(const json &v, const std::string &path)
@@ -510,12 +510,67 @@ void MacroRecorder::learn(const json &v, const std::string &path)
     }
 }
 
+// @impl 0f87-6b29-60dd-22e2
+void MacroRecorder::seal(std::size_t from, std::uint64_t operation)
+{
+    for (std::size_t i = from; i < lines_.size(); ++i)
+        lines_[i].operation = operation;
+}
+
+void MacroRecorder::undone(std::uint64_t operation)
+{
+    std::vector<Line> kept;
+    Undone gone;
+    // Whether a text refers to the result of a line that is gone.
+    auto refers = [&](const std::string &text) {
+        for (const Line &g : gone.lines)
+            if (!g.result.empty() &&
+                text.find(g.result) != std::string::npos)
+                return true;
+        return false;
+    };
+    for (Line &line : lines_) {
+        // A copy of what is gone goes too: it is no operation itself.
+        bool goes = line.operation == operation || refers(line.call);
+        (goes ? gone.lines : kept).push_back(std::move(line));
+    }
+    lines_ = std::move(kept);
+    if (gone.lines.empty())
+        return;
+    // What was there before is called by its identifier again.
+    for (auto it = ids_.begin(); it != ids_.end();)
+        if (refers(it->second)) {
+            gone.ids.insert(*it);
+            it = ids_.erase(it);
+        } else {
+            ++it;
+        }
+    undone_[operation] = std::move(gone);
+}
+
+void MacroRecorder::redone(std::uint64_t operation)
+{
+    auto it = undone_.find(operation);
+    if (it == undone_.end())
+        return;
+    for (Line &line : it->second.lines)
+        lines_.push_back(std::move(line));
+    for (const auto &[id, name] : it->second.ids)
+        ids_[id] = name;
+    undone_.erase(it);
+}
+
 std::string MacroRecorder::script() const
 {
-    std::string out = results_ > 0 ? "local r = {}\n" : "";
-    for (const std::string &line : lines_)
-        out += line + "\n";
-    return out;
+    std::string head, out;
+    for (const Line &line : lines_) {
+        if (!line.result.empty()) {
+            head = "local r = {}\n";
+            out += line.result + " = ";
+        }
+        out += line.call + "\n";
+    }
+    return head + out;
 }
 
 } // namespace dp

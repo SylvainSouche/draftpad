@@ -176,6 +176,8 @@ public:
     /// Stops recording and returns the macro.
     /// @throws dp::Error "not-recording"
     std::string stopMacro();
+    /// The macro being recorded, or null.
+    const MacroRecorder *macro() const;
     /// @}
 
     /// Lets time pass: expires a lease that ran out. A server calls it
@@ -244,11 +246,15 @@ private:
     Branch *ownBranch();
     nlohmann::json nestedCommand(const Command &command,
                                  const nlohmann::json &params);
+    nlohmann::json runReading(const Command &command,
+                              const nlohmann::json &params);
     void expire();
     void grant(ClientId client, LeaseClass kind, LeaseScope scope);
     void grantNext();
     std::size_t negatives(const Branch &b) const;
     void changedMain();
+    /// Tells the macros that an operation was undone, or redone.
+    void tellMacros(std::uint64_t operation, bool undone);
     void notify(ClientId client, const std::string &method,
                 nlohmann::json params);
 
@@ -274,6 +280,7 @@ private:
     int depth_ = 0;       // commands running, one inside another
     bool readOnly_ = false;
     std::map<ClientId, MacroRecorder> macros_;
+    std::uint64_t operations_ = 0; // the serial of the last one
 };
 
 /// The JSON form of a solve report.

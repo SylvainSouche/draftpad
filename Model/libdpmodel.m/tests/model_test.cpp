@@ -736,6 +736,67 @@ ATF_TEST_CASE_BODY(lua_macros)
                    "{[\"a b\"] = dp.array{}, c = dp.null}");
 }
 
+ATF_TEST_CASE_WITHOUT_HEAD(macro_undo);
+ATF_TEST_CASE_BODY(macro_undo)
+{
+    auto reg = makeRegistry();
+    Session s(*reg);
+    s.execute("feature.create",
+              {{"type", "pt"}, {"name", "Z"}, {"params", {0, 0}}});
+    const std::string z = idToString(s.document().findByName("Z")->id);
+    auto status = [&] { return s.execute("macro.status", nullptr); };
+    ATF_REQUIRE_EQ(status()["recording"], false);
+    s.execute("macro.start", nullptr);
+    ATF_REQUIRE(status()["recording"].get<bool>());
+    ATF_REQUIRE_EQ(status()["script"], "");
+    // As a drag does: each step undoes the last. Z, which was there
+    // before, is not then called by the result of a step undone.
+    for (int i = 1; i <= 3; ++i) {
+        if (i > 1)
+            s.execute("edit.undo", nullptr);
+        s.execute("feature.set", {{"id", z}, {"params", {i, i}}});
+    }
+    const std::string dragged = status()["script"];
+    ATF_REQUIRE_EQ(dragged.find("undo"), std::string::npos);
+    ATF_REQUIRE_EQ(dragged.find("{1, 1}"), std::string::npos);
+    ATF_REQUIRE(dragged.find("{3, 3}") != std::string::npos);
+    ATF_REQUIRE(dragged.find("id = \"" + z + "\"") != std::string::npos);
+    // Setting what is so already is no change, and not recorded.
+    s.execute("feature.set", {{"id", z}, {"params", {3, 3}}});
+    ATF_REQUIRE_EQ(status()["script"], dragged);
+    // Everything a script did is undone and redone together.
+    s.execute("script.run",
+              {{"code", "dp.feature.create{type = 'pt', name = 'A'}"
+                        " dp.feature.create{type = 'pt', name = 'B'}"}});
+    const std::string both = status()["script"];
+    s.execute("edit.undo", nullptr);
+    ATF_REQUIRE_EQ(status()["script"], dragged);
+    s.execute("edit.redo", nullptr);
+    ATF_REQUIRE_EQ(status()["script"], both);
+    // The undo of what came before the recording leaves it as it is.
+    s.execute("edit.undo", nullptr);
+    s.execute("edit.undo", nullptr);
+    s.execute("edit.undo", nullptr);
+    ATF_REQUIRE_EQ(status()["script"], "");
+    s.execute("edit.redo", nullptr);
+    ATF_REQUIRE_EQ(status()["script"], "");
+    // A tab or layer made current is no operation, but says where new
+    // features go; a new drawing is nothing a macro can do.
+    std::string tab = s.execute("tab.list", nullptr)["tabs"][0]["id"];
+    s.execute("tab.create", nullptr);
+    json made = s.execute("layer.create", {{"tab", tab}});
+    s.execute("tab.activate", {{"tab", tab}});
+    s.execute("layer.setCurrent", {{"layer", made["layers"][1]["id"]}});
+    s.execute("feature.create", {{"type", "pt"}, {"name", "L"}});
+    std::string macro = status()["script"];
+    ATF_REQUIRE(macro.find("dp.tab.activate") != std::string::npos);
+    ATF_REQUIRE(macro.find("dp.layer.setCurrent") != std::string::npos);
+    s.execute("document.new", nullptr);
+    ATF_REQUIRE_EQ(status()["script"], macro);
+    s.execute("macro.stop", nullptr);
+    ATF_REQUIRE_EQ(status()["recording"], false);
+}
+
 ATF_TEST_CASE_WITHOUT_HEAD(input_quantization);
 ATF_TEST_CASE_BODY(input_quantization)
 {
@@ -1132,6 +1193,7 @@ ATF_INIT_TEST_CASES(tcs)
 #endif
     ATF_ADD_TEST_CASE(tcs, lua_scripts);
     ATF_ADD_TEST_CASE(tcs, lua_macros);
+    ATF_ADD_TEST_CASE(tcs, macro_undo);
     ATF_ADD_TEST_CASE(tcs, input_quantization);
     ATF_ADD_TEST_CASE(tcs, ids_unique_and_ordered);
     ATF_ADD_TEST_CASE(tcs, units);

@@ -7,6 +7,7 @@
 #include <dp/Feature.h>
 #include <dp/Id.h>
 
+#include <cstdint>
 #include <map>
 #include <optional>
 #include <string>
@@ -45,6 +46,7 @@ struct DP_API Operation {
     Tabs tabsAfter;                 ///< Tabs and layers after.
     Document::Focus focusBefore;    ///< Active tab, current layers before.
     Document::Focus focusAfter;     ///< And after.
+    std::uint64_t serial = 0;       ///< Its number in the session; 0: none.
 
     /// The changes from one state to another.
     static Operation between(std::string label, const Snapshot &before,

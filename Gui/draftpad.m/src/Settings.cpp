@@ -82,36 +82,39 @@ void ViewSettings::save() const
 
 // @impl 0f87-6b20-1f08-9f13
 namespace {
-const char *const kRecentKey = "files/recent";
-}
-
-QStringList recentFiles()
+QString recentKey(Recent kind)
 {
-    QStringList v = QSettings().value(kRecentKey).toStringList();
+    return kind == Recent::Macros ? "macros/recent" : "files/recent";
+}
+} // namespace
+
+QStringList recentFiles(Recent kind)
+{
+    QStringList v = QSettings().value(recentKey(kind)).toStringList();
     while (v.size() > kRecentFiles)
         v.removeLast();
     return v;
 }
 
-void addRecentFile(const QString &path)
+void addRecentFile(const QString &path, Recent kind)
 {
     QString full = QFileInfo(path).absoluteFilePath();
-    QStringList v = recentFiles();
+    QStringList v = recentFiles(kind);
     v.removeAll(full);
     v.prepend(full);
     while (v.size() > kRecentFiles)
         v.removeLast();
-    QSettings().setValue(kRecentKey, v);
+    QSettings().setValue(recentKey(kind), v);
 }
 
-void forgetRecentFile(const QString &path)
+void forgetRecentFile(const QString &path, Recent kind)
 {
-    QStringList v = recentFiles();
+    QStringList v = recentFiles(kind);
     v.removeAll(QFileInfo(path).absoluteFilePath());
-    QSettings().setValue(kRecentKey, v);
+    QSettings().setValue(recentKey(kind), v);
 }
 
-void clearRecentFiles() { QSettings().remove(kRecentKey); }
+void clearRecentFiles(Recent kind) { QSettings().remove(recentKey(kind)); }
 
 // @impl 0f87-6b1a-4b77-d8f3
 // Metric drawings take the usual ISO 5455 scales; drawings in inches

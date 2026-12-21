@@ -127,6 +127,13 @@ meets another, is red and says why.
 
 ### Constraints and annotations
 
+Macro > Start Recording records what you change, not what you look at,
+until Stop Recording saves it as a Lua file; the status bar says so
+meanwhile. What you undo is left out. Run Macro and Run Recent replay a
+file on the current drawing, as one undo step; one that fails changes
+nothing. A macro repeats the values recorded, and works on another
+drawing as far as what it uses was made by itself or is named there.
+
 The Constraints and Annotations toolbars and menus hold the tools the
 plugins describe (`tools.list`). Click what a tool takes (points,
 lines, circles), then, for a dimension, where its leader goes: until

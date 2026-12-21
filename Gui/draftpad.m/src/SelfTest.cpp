@@ -27,6 +27,7 @@
 #include <QKeyEvent>
 #include <QLabel>
 #include <QMenu>
+#include <QMessageBox>
 #include <QContextMenuEvent>
 #include <QMouseEvent>
 #include <QPainter>
@@ -887,6 +888,130 @@ int runSelfTest(MainWindow &window, Core &core)
     if (entry(0)) // Clear Menu comes last.
         recentMenu->actions().back()->trigger();
     check("recent: Clear Menu empties it", recentFiles().isEmpty());
+
+    // Macros: record a line drawn, a copy pasted, an undo and a drag;
+    // replay them on a new drawing.
+    {
+        clearRecentFiles(Recent::Macros);
+        auto action = [&](const char *name) {
+            return window.findChild<QAction *>(name);
+        };
+        auto *light = window.findChild<QLabel *>("recording");
+        QAction *record = action("recordMacro");
+        const QString file =
+            QFileInfo(QDir(dir.path()).filePath("m.lua")).absoluteFilePath();
+        auto told = [&] { // the message shown, closed
+            auto *box = window.findChild<QMessageBox *>("macroProblem");
+            const QString text = box ? box->informativeText() : QString();
+            delete box;
+            return text;
+        };
+        auto lines = [&] {
+            std::vector<QPointF> v;
+            for (const Shape &s : core.shapes())
+                if (s.type == "line") {
+                    v.push_back(s.a);
+                    v.push_back(s.b);
+                }
+            return v;
+        };
+        core.run("document.new");
+        v.setView({{0, 0}, 10}, false);
+        check("macro: not recording at first",
+              light->isHidden() && !action("discardMacro")->isEnabled() &&
+                  record->text() == "&Start Recording");
+        record->trigger();
+        check("macro: recording shows",
+              !light->isHidden() && action("discardMacro")->isEnabled() &&
+                  record->text() == "&Stop Recording...");
+        record->trigger();
+        check("macro: nothing recorded, no file asked",
+              light->isHidden() && recentFiles(Recent::Macros).isEmpty());
+        record->trigger();
+        window.toolAction(Viewer::Tool::Line)->trigger();
+        click(&v, v.toScreen({0, 0}));
+        click(&v, v.toScreen({10, 0}));
+        key(&v, Qt::Key_Escape);
+        key(&v, Qt::Key_Escape);
+        std::string line;
+        for (const Shape &s : core.shapes())
+            if (s.type == "line")
+                line = s.id;
+        core.setSelection({line});
+        action("copy")->trigger();
+        action("paste")->trigger();
+        core.run("feature.create",
+                 {{"type", "point"}, {"name", "Gone"}, {"params", {5, 5}}});
+        core.run("edit.undo");
+        core.setSelection({});
+        // One of the lines, by its middle.
+        mouse(&v, QEvent::MouseButtonPress, v.toScreen({5, 0}),
+              Qt::LeftButton, Qt::LeftButton);
+        for (int i = 1; i <= 4; ++i)
+            mouse(&v, QEvent::MouseMove, v.toScreen({5, i * 1.0}),
+                  Qt::NoButton, Qt::LeftButton);
+        mouse(&v, QEvent::MouseButtonRelease, v.toScreen({5, 4}),
+              Qt::LeftButton, Qt::NoButton);
+        const std::vector<QPointF> drawn = lines();
+        window.askMacroPath = [] { return QString(); };
+        record->trigger();
+        check("macro: canceled, still recording", !light->isHidden());
+        window.askMacroPath = [&] {
+            return QDir(dir.path()).filePath("none/m.lua");
+        };
+        record->trigger();
+        check("macro: not written, still recording",
+              !light->isHidden() && !told().isEmpty());
+        window.askMacroPath = [&] { return file; };
+        record->trigger();
+        QFile written(file);
+        const QByteArray text = written.open(QIODevice::ReadOnly)
+                                    ? written.readAll()
+                                    : QByteArray();
+        check("macro: saved, what was undone left out",
+              light->isHidden() && text.contains("dp.edit.paste") &&
+                  text.count("dp.feature.move") == 1 &&
+                  !text.contains("undo") && !text.contains("Gone"),
+              text);
+        core.run("document.new");
+        const bool ran = window.runMacro(file);
+        const std::vector<QPointF> again = lines();
+        bool same = ran && drawn.size() == 4 && again.size() == 4;
+        for (std::size_t i = 0; same && i < 4; ++i)
+            same = gap(drawn[i], again[i]) < 1e-6;
+        check("macro: replays on a new drawing", same, told() + text);
+        core.run("edit.undo");
+        check("macro: undone in one step",
+              core.shapes().empty() && !core.canUndo());
+        // The last run come first in Run Recent.
+        auto *recentMacros = window.findChild<QMenu *>("recentMacros");
+        emit recentMacros->aboutToShow();
+        check("macro: Run Recent lists it",
+              recentMacros->actions().front()->text() == "&1 m.lua" &&
+                  recentFiles().isEmpty());
+        recentMacros->actions().front()->trigger();
+        check("macro: Run Recent runs it", lines().size() == 4);
+        core.run("edit.undo");
+        // One that fails says why, and changes nothing.
+        QFile bad(QDir(dir.path()).filePath("bad.lua"));
+        if (bad.open(QIODevice::WriteOnly))
+            bad.write("dp.feature.create{type = 'point', params = {1, 2}}\n"
+                      "error('not here')\n");
+        bad.close();
+        const bool failed = !window.runMacro(bad.fileName());
+        const QString why = told();
+        check("macro: a failing one changes nothing, says why",
+              failed && core.shapes().empty() &&
+                  why.contains("not here") && why.contains("bad.lua:2"),
+              why);
+        record->trigger();
+        action("discardMacro")->trigger();
+        check("macro: discarded", light->isHidden());
+        window.askMacroPath = nullptr;
+        clearRecentFiles(Recent::Macros);
+        core.run("document.new"); // nothing unsaved to ask about
+        window.openFile(drawing(3));
+    }
 
     // The origin reference is drawn, red.
     v.setView({{0, 0}, 10}, false);

@@ -7,6 +7,7 @@
 
 #include <nlohmann/json.hpp>
 
+#include <cstdint>
 #include <map>
 #include <string>
 #include <vector>
@@ -76,13 +77,33 @@ public:
     void record(const std::string &command, const nlohmann::json &params,
                 const nlohmann::json &result, const Document &doc,
                 const std::vector<Id> &created);
-    /// The macro.
+    // @impl 0f87-6b29-60dd-22e2
+    /// The number of lines so far.
+    std::size_t size() const { return lines_.size(); }
+    /// Says that the lines from one on are what an operation did.
+    void seal(std::size_t from, std::uint64_t operation);
+    /// An operation was undone: its lines leave the macro; redone, they
+    /// come back. One the macro does not have changes nothing.
+    void undone(std::uint64_t operation);
+    void redone(std::uint64_t operation);
+    /// The macro, empty when nothing is recorded.
     std::string script() const;
 
 private:
     void learn(const nlohmann::json &v, const std::string &path);
 
-    std::vector<std::string> lines_;
+    struct Line {
+        std::string result; ///< The variable its result goes to, if any.
+        std::string call;
+        std::uint64_t operation = 0;
+    };
+    std::vector<Line> lines_;
+    /// What an undo took out: lines, and the names their results gave.
+    struct Undone {
+        std::vector<Line> lines;
+        std::map<std::string, std::string> ids;
+    };
+    std::map<std::uint64_t, Undone> undone_;
     std::map<std::string, std::string> ids_;
     int results_ = 0;
 };

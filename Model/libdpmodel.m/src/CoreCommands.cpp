@@ -1228,6 +1228,16 @@ void addScriptCommands(Registry &r)
             s.startMacro();
             return json::object();
         }));
+    // @impl 0f87-6b29-60dd-3a93
+    r.addCommand(std::make_unique<SimpleCommand>(
+        "macro.status",
+        "Whether this client's changes are being recorded, and the macro "
+        "so far, empty when nothing is recorded yet",
+        schema(json::object()), false, [](Session &s, const json &) {
+            const MacroRecorder *m = s.macro();
+            return json{{"recording", m != nullptr},
+                        {"script", m ? m->script() : std::string()}};
+        }));
     r.addCommand(std::make_unique<SimpleCommand>(
         "macro.stop",
         "Stops recording and returns the macro, a Lua script that "

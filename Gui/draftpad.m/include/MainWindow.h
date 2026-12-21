@@ -4,6 +4,7 @@
 /// drawing's tabs below it, and the status bar.
 #pragma once
 
+#include "Settings.h"
 #include "Viewer.h"
 
 #include <QMainWindow>
@@ -95,6 +96,18 @@ public:
     /// fills it in and closes it).
     std::function<void(class QDialog &)> pdfDialogShown;
 
+    // @impl 0f87-6b29-60dd-3a93
+    /// Records what the user changes, until stopMacro.
+    void startMacro();
+    /// Writes the macro recorded to a file, and ends the recording; if it
+    /// cannot be written, the recording goes on.
+    bool stopMacro(const QString &path);
+    /// Runs a macro file on the drawing, as one undo step.
+    bool runMacro(const QString &path);
+    /// When set, called in place of the file dialog of Stop Recording
+    /// (the self test); an empty path cancels.
+    std::function<QString()> askMacroPath;
+
 protected:
     void closeEvent(QCloseEvent *) override;
     bool eventFilter(QObject *watched, QEvent *event) override;
@@ -105,6 +118,20 @@ private:
     void printDrawing();
     /// File > Export PDF: paper, orientation, scale and file asked.
     void askExportPdf();
+    /// Fills a menu with the recent files of a kind each time it shows;
+    /// one whose file is gone leaves the list when chosen.
+    void fillRecent(class QMenu *menu, Recent kind, const QString &none,
+                    std::function<bool(const QString &)> open);
+    // The Macro menu (Macros.cpp).
+    void buildMacroMenu();
+    void showRecording();
+    /// Macro > Stop Recording: asks for the file. Whether it ended.
+    bool askStopMacro();
+    /// Tells of a macro that could not be saved or run.
+    void macroProblem(const QString &title, const QString &why);
+    /// Whether the user lets a macro being recorded go, if there is one
+    /// (saving it if asked).
+    bool letMacroGo();
     void refresh();
     void showParams();
     /// A parameter edited in the parameter editor.
@@ -188,6 +215,8 @@ private:
     void chooseAnnotation(bool fresh);
     QTableWidget *params_;
     QLabel *feedback_, *hovered_, *prompt_, *position_;
+    QLabel *recording_; ///< Shows while a macro is recorded.
+    QAction *record_ = nullptr, *discardMacro_ = nullptr;
     class QToolButton *units_;
     /// The scale, and a menu of the unit's usual scales.
     class QToolButton *scale_;

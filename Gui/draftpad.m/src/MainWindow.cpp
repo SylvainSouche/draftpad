@@ -224,6 +224,15 @@ MainWindow::MainWindow(Core &core, QWidget *parent)
     statusBar()->addWidget(feedback_, 2);
     statusBar()->addWidget(hovered_, 1);
     statusBar()->addWidget(prompt_, 3);
+    // @impl 0f87-6b29-60dd-3a93
+    recording_ = new QLabel(
+        "<span style='color:#d02020'>&#9679;</span> " +
+        tr("Recording macro"));
+    recording_->setObjectName("recording");
+    recording_->setToolTip(tr("What you change is being recorded: Macro > "
+                              "Stop Recording saves it"));
+    recording_->hide();
+    statusBar()->addPermanentWidget(recording_);
     statusBar()->addPermanentWidget(position_);
     statusBar()->addPermanentWidget(scale_);
     statusBar()->addPermanentWidget(units_);
@@ -445,27 +454,8 @@ void MainWindow::buildMenus()
     // saved.
     QMenu *recent = file->addMenu(tr("Open &Recent"));
     recent->setObjectName("recent");
-    connect(recent, &QMenu::aboutToShow, this, [this, recent] {
-        recent->clear();
-        QStringList paths = recentFiles();
-        for (int i = 0; i < paths.size(); ++i) {
-            QString path = paths[i];
-            QString name = QFileInfo(path).fileName();
-            name.replace("&", "&&");
-            QAction *a = recent->addAction(
-                QString("&%1 %2").arg(i + 1).arg(name), this, [this, path] {
-                    if (!openFile(path) && !QFileInfo::exists(path))
-                        forgetRecentFile(path);
-                });
-            a->setToolTip(QDir::toNativeSeparators(path));
-            a->setStatusTip(QDir::toNativeSeparators(path));
-        }
-        if (paths.isEmpty())
-            recent->addAction(tr("No recent drawings"))->setEnabled(false);
-        recent->addSeparator();
-        recent->addAction(tr("&Clear Menu"), this, [] { clearRecentFiles(); })
-            ->setEnabled(!paths.isEmpty());
-    });
+    fillRecent(recent, Recent::Drawings, tr("No recent drawings"),
+               [this](const QString &path) { return openFile(path); });
     QAction *save = file->addAction(tr("&Save"), QKeySequence::Save, this,
                                     [this] { saveFile(); });
     standard->addAction(withIcon(newFile, "new", tr("New drawing")));
@@ -839,6 +829,8 @@ void MainWindow::buildMenus()
         }
         menu->setEnabled(!menu->isEmpty());
     }
+
+    buildMacroMenu();
 
     QMenu *help = menuBar()->addMenu(tr("&Help"));
     help->addAction(dpIcon("help", IconStyle::Geometry),
@@ -2041,7 +2033,7 @@ bool MainWindow::letGo()
 
 void MainWindow::closeEvent(QCloseEvent *e)
 {
-    if (letGo())
+    if (letMacroGo() && letGo())
         e->accept();
     else
         e->ignore();

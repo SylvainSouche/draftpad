@@ -14,7 +14,7 @@ Operation Operation::between(std::string label, const Snapshot &before,
 {
     Operation op{std::move(label), before.unit, after.unit, {},
                  before.tabs,      after.tabs, before.focus,
-                 after.focus};
+                 after.focus,      0};
     auto b = before.features.begin();
     auto a = after.features.begin();
     while (b != before.features.end() || a != after.features.end()) {

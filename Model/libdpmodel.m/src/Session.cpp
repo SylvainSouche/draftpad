@@ -306,6 +306,7 @@ std::string Session::undo()
     if (!b) {
         std::string label = journal_.undo(doc_);
         changedMain();
+        tellMacros(journal_.at(journal_.done()).serial, true);
         return label;
     }
     if (!b->pending.empty() && !b->pending.back().negative) {
@@ -313,6 +314,7 @@ std::string Session::undo()
         b->pending.pop_back();
         e.op.apply(b->doc, false);
         b->undone.push_back(e);
+        tellMacros(e.op.serial, true);
         return e.op.label;
     }
     // Beyond the branch: a committed operation, undone by a negative
@@ -327,7 +329,23 @@ std::string Session::undo()
     op.apply(b->doc, false);
     b->pending.push_back({op, true});
     b->undone.push_back({op, true});
+    tellMacros(op.serial, true);
     return op.label;
+}
+
+// @impl 0f87-6b29-60dd-22e2
+void Session::tellMacros(std::uint64_t operation, bool undone)
+{
+    // An undo on a branch is seen by its own client only.
+    const bool own = ownBranch() != nullptr;
+    for (auto &[client, macro] : macros_) {
+        if (own && client != current_)
+            continue;
+        if (undone)
+            macro.undone(operation);
+        else
+            macro.redone(operation);
+    }
 }
 
 std::string Session::redo()
@@ -336,6 +354,7 @@ std::string Session::redo()
     if (!b) {
         std::string label = journal_.redo(doc_);
         changedMain();
+        tellMacros(journal_.at(journal_.done() - 1).serial, false);
         return label;
     }
     if (b->undone.empty())
@@ -344,6 +363,7 @@ std::string Session::redo()
     b->undone.pop_back();
     e.op.apply(b->doc, true);
     std::string label = e.op.label;
+    tellMacros(e.op.serial, false);
     if (e.negative)
         b->pending.pop_back(); // the negative operation on top
     else
@@ -387,7 +407,7 @@ nlohmann::json Session::nestedCommand(const Command &command,
             throw Error("not-in-script", name + " does not run inside a "
                                                 "script");
     if (!command.changesDrawing())
-        return command.run(*this, p);
+        return runReading(command, p);
     if (readOnly_)
         throw Error("read-only-script", "this script may only read");
     if (!command.modifiesModel())
@@ -417,6 +437,29 @@ nlohmann::json Session::nestedCommand(const Command &command,
 }
 
 void Session::startMacro() { macros_[current_] = MacroRecorder(); }
+
+const MacroRecorder *Session::macro() const
+{
+    auto it = macros_.find(current_);
+    return it == macros_.end() ? nullptr : &it->second;
+}
+
+// @impl 0f87-6b29-60dd-22e2
+// A command that changes nothing in the drawing. A macro keeps those
+// that its next lines depend on: what is copied, to be pasted, and the
+// tab and layer that new features go on.
+nlohmann::json Session::runReading(const Command &command,
+                                   const nlohmann::json &p)
+{
+    nlohmann::json result = command.run(*this, p);
+    auto macro = macros_.find(current_);
+    const std::string name = command.name();
+    if (macro != macros_.end() &&
+        (name == "edit.copy" || name == "tab.activate" ||
+         name == "layer.setCurrent"))
+        macro->second.record(name, p, result, document(), {});
+    return result;
+}
 
 std::string Session::stopMacro()
 {
@@ -455,7 +498,7 @@ nlohmann::json Session::execute(const std::string &name,
         return nestedCommand(*command, p);
     expire();
     if (!command->changesDrawing())
-        return command->run(*this, p);
+        return runReading(*command, p);
 
     // @impl 0f87-6b19-952a-7acb
     // Changing the drawing needs the lease; a free one is taken on the
@@ -467,15 +510,10 @@ nlohmann::json Session::execute(const std::string &name,
     }
     if (lease_->scope == LeaseScope::Gui)
         throw Error("no-lease", "the lease does not cover the model");
-    if (!command->modifiesModel()) {
-        Snapshot before = Snapshot::of(document());
-        nlohmann::json result = command->run(*this, p);
-        auto macro = macros_.find(client);
-        if (macro != macros_.end())
-            macro->second.record(name, p, result, document(),
-                                 createdBetween(before, document()));
-        return result;
-    }
+    // Undo and redo change what a macro has; the other commands on the
+    // history, new, open and close, do not run in a script.
+    if (!command->modifiesModel())
+        return command->run(*this, p);
 
     Document &doc = document();
     Snapshot before = Snapshot::of(doc);
@@ -504,8 +542,15 @@ nlohmann::json Session::execute(const std::string &name,
         macro->second.record(name, p, result, doc,
                              createdBetween(before, doc));
     Operation op = Operation::between(name, before, Snapshot::of(doc));
-    if (op.empty())
+    op.serial = ++operations_;
+    // @impl 0f87-6b29-60dd-22e2
+    if (op.empty()) {
+        if (recorded && macro != macros_.end()) // not a change
+            macro->second = std::move(*recorded);
         return result;
+    }
+    if (recorded && macro != macros_.end())
+        macro->second.seal(recorded->size(), op.serial);
     if (Branch *b = ownBranch()) {
         b->pending.push_back({std::move(op), false});
         b->undone.clear();
