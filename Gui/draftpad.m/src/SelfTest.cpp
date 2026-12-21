@@ -9,6 +9,8 @@
 #include "MainWindow.h"
 #include "Palette.h"
 #include "Plane.h"
+#include "Styles.h"
+#include "Walls.h"
 
 #include <dp/Session.h>
 #include <dp/Symbol.h>
@@ -19,6 +21,8 @@
 #include <QElapsedTimer>
 #include <QFile>
 #include <QFileInfo>
+#include <QFontDatabase>
+#include <QFontMetricsF>
 #include <QImage>
 #include <QKeyEvent>
 #include <QLabel>
@@ -35,15 +39,18 @@
 #include <QToolBar>
 #include <QTreeWidget>
 #include <QComboBox>
+#include <QColorDialog>
 #include <QCoreApplication>
 #include <QDialog>
 #include <QDialogButtonBox>
+#include <QDoubleSpinBox>
 #include <QSettings>
 #include <QListWidget>
 #include <QLineEdit>
 #include <QPushButton>
 #include <QToolButton>
 #include <QTabBar>
+#include <QTabWidget>
 #include <QTimer>
 #include <QTreeWidgetItemIterator>
 #include <QWheelEvent>
@@ -2037,6 +2044,121 @@ int runSelfTest(MainWindow &window, Core &core)
               std::abs(measure(last) - 35) < 1e-6);
     }
 
+    // --- editing in the cells: a change rebuilds the table ---
+    // Focus, which ends an edit, needs a window really shown: only where
+    // that shows nothing to the user.
+    if (QGuiApplication::platformName() == "offscreen") {
+        window.hide();
+        window.setAttribute(Qt::WA_DontShowOnScreen, false);
+        window.show();
+        window.activateWindow();
+        QApplication::processEvents();
+        static QStringList warnings;
+        static QtMessageHandler previous;
+        warnings.clear();
+        previous = qInstallMessageHandler(
+            [](QtMsgType t, const QMessageLogContext &c, const QString &m) {
+                if (m.contains("QAbstractItemView"))
+                    warnings << m;
+                previous(t, c, m);
+            });
+        for (const char *how :
+             {"return", "tab", "click", "refused", "outside"}) {
+            core.run("document.new", {{"unit", "mm"}});
+            auto line = core.run("feature.create",
+                                 {{"type", "line"},
+                                  {"refs", {{0, 0}, {40, 0}}}});
+            json length = {{"type", "length"}, {"refs", {(*line)["id"]}}};
+            auto made = core.run("feature.create", length);
+            const std::string id = (*made)["id"];
+            const bool refused = std::string(how) == "refused";
+            const bool outside = std::string(how) == "outside";
+            if (refused)
+                core.run("feature.create", length);
+            core.setSelection({id});
+            QTableWidgetItem *value = nullptr;
+            for (int r = 0; r < params.rowCount(); ++r)
+                if (params.item(r, 0)->text() == "value")
+                    value = params.item(r, 1);
+            params.setFocus();
+            params.setCurrentItem(value);
+            params.editItem(value);
+            QApplication::processEvents();
+            auto *editor = params.viewport()->findChild<QLineEdit *>();
+            check("cell editor: opens", editor && editor->hasFocus(), how);
+            if (!editor)
+                continue;
+            editor->setText("55");
+            auto key = [&](int k) {
+                QKeyEvent down(QEvent::KeyPress, k, Qt::NoModifier);
+                QApplication::sendEvent(editor, &down);
+            };
+            if (std::string(how) == "tab")
+                key(Qt::Key_Tab);
+            else if (std::string(how) == "click")
+                v.setFocus();
+            else if (outside) // a script changes the drawing meanwhile
+                core.run("feature.create",
+                         {{"type", "point"}, {"params", {5, 5}}});
+            else
+                key(Qt::Key_Return);
+            for (int i = 0; i < 5; ++i) {
+                QApplication::processEvents();
+                QApplication::sendPostedEvents(nullptr,
+                                               QEvent::DeferredDelete);
+            }
+            const Shape *s = core.shape(id);
+            QString shown;
+            for (int r = 0; r < params.rowCount(); ++r)
+                if (params.item(r, 0)->text() == "value")
+                    shown = params.item(r, 1)->text();
+            const double want = refused || outside ? 40 : 55;
+            check("cell editor: the value typed is taken, and shown",
+                  s && std::abs(s->data.value("measure", 0.0) - want) < 1e-6 &&
+                      std::abs(shown.toDouble() - want) < 1e-6,
+                  how);
+            check("cell editor: the table rebuilt after the edit",
+                  warnings.isEmpty(), how);
+            warnings.clear();
+        }
+        // The same for the name of a layer.
+        auto *tabs = window.findChild<QTabWidget *>();
+        for (QWidget *w = &window.layers(); w; w = w->parentWidget())
+            if (auto *t = qobject_cast<QTabWidget *>(w))
+                tabs = t;
+        const int page = tabs ? tabs->currentIndex() : 0;
+        for (int i = 0; tabs && i < tabs->count(); ++i)
+            if (tabs->widget(i)->isAncestorOf(&window.layers()))
+                tabs->setCurrentIndex(i);
+        QTreeWidget &layers = window.layers();
+        layers.setFocus();
+        layers.setCurrentItem(layers.topLevelItem(0), 1);
+        layers.editItem(layers.topLevelItem(0), 1);
+        QApplication::processEvents();
+        auto *name = layers.viewport()->findChild<QLineEdit *>();
+        check("layer name editor: opens", name && name->hasFocus());
+        if (name) {
+            name->setText("Walls");
+            QKeyEvent down(QEvent::KeyPress, Qt::Key_Return, Qt::NoModifier);
+            QApplication::sendEvent(name, &down);
+            for (int i = 0; i < 5; ++i) {
+                QApplication::processEvents();
+                QApplication::sendPostedEvents(nullptr,
+                                               QEvent::DeferredDelete);
+            }
+            check("layer name editor: the list rebuilt after the edit",
+                  layers.topLevelItem(0)->text(1) == "Walls" &&
+                      core.activeTab().layers.front().name == "Walls" &&
+                      warnings.isEmpty());
+        }
+        if (tabs)
+            tabs->setCurrentIndex(page);
+        qInstallMessageHandler(previous);
+        window.hide();
+        window.setAttribute(Qt::WA_DontShowOnScreen);
+        window.show();
+    }
+
     // --- distance between two lines ---
     for (const char *tool : {"tool:distance", "tool:distanceNote"})
         for (bool crossing : {false, true}) {
@@ -2072,6 +2194,603 @@ int runSelfTest(MainWindow &window, Core &core)
             check("distance of two lines: its note",
                   core.selection() == std::vector<std::string>{id}, tool);
         }
+
+    // --- the default styles, for the screen and for print ---
+    {
+        core.run("document.new", {{"unit", "mm"}});
+        auto make = [&](json p) {
+            return (*core.run("feature.create", p))["id"]
+                .get<std::string>();
+        };
+        std::string line =
+            make({{"type", "line"}, {"refs", {{-30, 0}, {30, 0}}}});
+        std::string own =
+            make({{"type", "line"}, {"refs", {{-30, -10}, {30, -10}}}});
+        core.run("feature.style",
+                 {{"ids", {own}},
+                  {"style", {{"color", "#00a000"}, {"width", 2}}}});
+        make({{"type", "circle"}, {"refs", {{0, 25}}}, {"params", {8}}});
+        make({{"type", "length"},
+              {"refs", {line}},
+              {"props", {{"constraint", false}, {"leader", {0, 12}}}}});
+        core.setSelection({});
+        v.setView({{0, 5}, 5}, false);
+        // The ink of a color across a level line, at x: its thickness.
+        auto across = [](const QImage &img, QPointF at, const QColor &c) {
+            int n = 0;
+            for (int dy = -12; dy <= 12; ++dy) {
+                const QPoint q = at.toPoint() + QPoint(0, dy);
+                if (!img.rect().contains(q))
+                    continue;
+                const QColor got = img.pixelColor(q);
+                n += std::abs(got.red() - c.red()) < 40 &&
+                     std::abs(got.green() - c.green()) < 40 &&
+                     std::abs(got.blue() - c.blue()) < 40;
+            }
+            return n;
+        };
+        auto seen = [&] { return v.grab().toImage(); };
+        auto page = [&] { // 1:1, the page's center on the drawing's
+            QImage img(400, 300, QImage::Format_ARGB32);
+            img.fill(Qt::white);
+            QPainter p(&img);
+            v.paintPage(p, img.size(), 1.0);
+            return img;
+        };
+        const QRectF box = *v.drawingExtent(false);
+        auto onPage = [&](QPointF w) {
+            const double k = 72 / 25.4;
+            return QPointF(200 + (w.x() - box.center().x()) * k,
+                           150 - (w.y() - box.center().y()) * k);
+        };
+        const QImage viewBefore = seen();
+        const Styles builtIn;
+
+        // Opens the dialog, as the menu does, and fills it in.
+        bool opened = false;
+        auto dialog = [&](const std::function<void(QDialog &)> &fill,
+                          bool accept) {
+            QTimer::singleShot(0, [&, accept] {
+                auto *d = qobject_cast<QDialog *>(
+                    QApplication::activeModalWidget());
+                opened = d && d->objectName() == "styles";
+                if (!d)
+                    return;
+                if (opened)
+                    fill(*d);
+                accept ? d->accept() : d->reject();
+            });
+            window.findChild<QAction *>("styles")->trigger();
+        };
+        auto number = [](QDialog &d, const char *name, double value) {
+            if (auto *b = d.findChild<QDoubleSpinBox *>(name))
+                b->setValue(value);
+        };
+        auto choose = [](QDialog &d, const char *name, const char *value) {
+            if (auto *b = d.findChild<QComboBox *>(name))
+                b->setCurrentIndex(b->findData(QString(value)));
+        };
+        auto color = [](QDialog &d, const char *name, const QColor &c) {
+            QTimer::singleShot(0, [c] {
+                if (auto *pick = qobject_cast<QColorDialog *>(
+                        QApplication::activeModalWidget())) {
+                    pick->setCurrentColor(c);
+                    pick->accept();
+                }
+            });
+            if (auto *b = d.findChild<QPushButton *>(name))
+                b->click();
+        };
+        const QColor blue(0, 0, 200), red(200, 0, 0);
+
+        // Cancelled: seen while it is open, then as it was.
+        int during = 0;
+        dialog(
+            [&](QDialog &d) {
+                color(d, "screen.line.color", blue);
+                number(d, "screen.line.width", 7);
+                during = across(seen(), v.toScreen({-20, 0}), blue);
+            },
+            false);
+        check("styles: the dialog opens from the menu", opened);
+        check("styles: seen at once in the view", during >= 6,
+              QString::number(during));
+        check("styles: cancelled, as they were",
+              Styles::current().screen == builtIn.screen &&
+                  seen() == viewBefore);
+
+        // Accepted: the screen's and print's, apart.
+        dialog(
+            [&](QDialog &d) {
+                color(d, "screen.line.color", blue);
+                number(d, "screen.line.width", 5);
+                color(d, "print.line.color", red);
+                number(d, "print.line.width", 2);
+                choose(d, "print.circle.line", "dash");
+            },
+            true);
+        const QImage view = seen(), paper = page();
+        int onScreen = across(view, v.toScreen({-20, 0}), blue);
+        int printed = across(paper, onPage({-20, 0}), red);
+        check("styles: the screen's, in pixels", onScreen >= 4 && onScreen <= 6,
+              QString::number(onScreen));
+        check("styles: print's, in millimeters", // 2 mm are 5.7 points
+              printed >= 5 && printed <= 7, QString::number(printed));
+        check("styles: each medium its own",
+              across(view, v.toScreen({-20, 0}), red) == 0 &&
+                  across(paper, onPage({-20, 0}), blue) == 0);
+        const QColor green(0, 0xa0, 0);
+        check("styles: a feature's own graphics win",
+              across(view, v.toScreen({-20, -10}), green) >= 1 &&
+                  across(view, v.toScreen({-20, -10}), blue) == 0 &&
+                  across(paper, onPage({-20, -10}), green) >= 1 &&
+                  across(paper, onPage({-20, -10}), red) == 0);
+        Styles reread;
+        reread.load();
+        check("styles: kept", reread.screen == Styles::current().screen &&
+                                  reread.print == Styles::current().print &&
+                                  reread.print != builtIn.print);
+
+        // The note's text: higher, more ink; other symbols for points.
+        auto differ = [](const QImage &a, const QImage &b, const QRect &in) {
+            int n = 0;
+            for (int x = in.left(); x <= in.right(); ++x)
+                for (int y = in.top(); y <= in.bottom(); ++y)
+                    n += a.rect().contains(x, y) &&
+                         a.pixel(x, y) != b.pixel(x, y);
+            return n;
+        };
+        dialog([&](QDialog &d) { number(d, "screen.annotation.text", 40); },
+               true);
+        const QPoint label = v.toScreen({0, 12}).toPoint();
+        check("styles: a note's text size",
+              differ(view, seen(), QRect(label - QPoint(40, 45),
+                                         QSize(80, 45))) > 300);
+        // Another font, the same height: for the family whose digits are
+        // the furthest from the interface's in width.
+        auto widthIn = [&](const QString &family) {
+            QFont f = v.font();
+            f.setFamily(family);
+            f.setPixelSize(40);
+            return QFontMetricsF(f).horizontalAdvance("60");
+        };
+        QString other;
+        double furthest = 0;
+        const double usual = widthIn(v.font().family());
+        for (const QString &family : QFontDatabase::families())
+            if (double d = std::abs(widthIn(family) - usual);
+                !QFontDatabase::isPrivateFamily(family) && d > furthest) {
+                furthest = d;
+                other = family;
+            }
+        const QByteArray family = other.toUtf8();
+        const QImage usualFont = seen(), usualPage = page();
+        dialog(
+            [&](QDialog &d) {
+                choose(d, "screen.annotation.font", family.constData());
+                choose(d, "print.annotation.font", family.constData());
+                number(d, "print.annotation.text", 10);
+            },
+            true);
+        // (Offscreen on Windows, Qt has no font but those of
+        // QT_QPA_FONTDIR: without, there is none to choose.)
+        check("styles: a note's font",
+              other.isEmpty() ||
+                  (Styles::current()
+                               .of(Medium::Screen, Entity::Annotation)
+                               .font == other &&
+                   differ(usualFont, seen(),
+                          QRect(label - QPoint(60, 50), QSize(120, 60))) > 50),
+              other.isEmpty() ? "no font to choose" : other);
+        const QPoint paperLabel = onPage({0, 12}).toPoint();
+        check("styles: a note's text in print",
+              differ(usualPage, page(),
+                     QRect(paperLabel - QPoint(30, 32), QSize(60, 32))) >
+                  100);
+        reread.load();
+        check("styles: the text's, kept",
+              reread.screen == Styles::current().screen &&
+                  reread.print == Styles::current().print);
+        make({{"type", "point"}, {"params", {20, 25}}});
+        const QImage cross = seen();
+        dialog(
+            [&](QDialog &d) {
+                choose(d, "screen.point.point", "square");
+                number(d, "screen.point.size", 20);
+            },
+            true);
+        const QPoint at = v.toScreen({20, 25}).toPoint();
+        check("styles: a point's symbol and size",
+              differ(cross, seen(), QRect(at - QPoint(11, 11),
+                                          QSize(23, 23))) > 60);
+        const QImage smallName = seen();
+        dialog([&](QDialog &d) { number(d, "screen.point.text", 40); },
+               true);
+        check("styles: a point's name's size",
+              differ(smallName, seen(), QRect(at + QPoint(12, -50),
+                                              QSize(60, 38))) > 100);
+
+        // Restore Defaults: the tab shown only.
+        dialog(
+            [&](QDialog &d) {
+                d.findChild<QTabWidget *>("media")->setCurrentIndex(1);
+                d.findChild<QDialogButtonBox *>()
+                    ->button(QDialogButtonBox::RestoreDefaults)
+                    ->click();
+            },
+            true);
+        check("styles: the built-in look back, for the tab shown",
+              Styles::current().print == builtIn.print &&
+                  Styles::current().screen != builtIn.screen &&
+                  page() != paper);
+        Styles::current() = Styles();
+        Styles::current().save();
+        check("styles: nothing saved for the built-in look",
+              QSettings().allKeys().filter("styles/").isEmpty());
+    }
+
+    // --- walls ---
+    {
+        core.run("document.new", {{"unit", "mm"}});
+        auto make = [&](json p) {
+            return (*core.run("feature.create", p))["id"]
+                .get<std::string>();
+        };
+        // A corner, and a partition against the first wall.
+        const std::string across =
+            make({{"type", "line"}, {"refs", {{-40, 0}, {40, 0}}}});
+        const std::string up = make(
+            {{"type", "line"},
+             {"refs", {"end(" + across + ")", {40, 50}}}});
+        const std::string partition =
+            make({{"type", "line"}, {"refs", {{0, 0}, {0, 50}}}});
+        core.setSelection({});
+        v.setView({{0, 20}, 5}, false);
+        bool asked = false, refused = false;
+        auto start = [&](const char *width, const char *side, bool accept) {
+            QTimer::singleShot(0, [&, width, side, accept] {
+                auto *d = qobject_cast<QDialog *>(
+                    QApplication::activeModalWidget());
+                asked = d && d->objectName() == "wall";
+                if (!asked) {
+                    if (d)
+                        d->reject();
+                    return;
+                }
+                auto *w = d->findChild<QLineEdit *>("wallWidth");
+                auto *ok = d->findChild<QDialogButtonBox *>()->button(
+                    QDialogButtonBox::Ok);
+                w->setText("wide");
+                refused = !ok->isEnabled();
+                w->setText(width);
+                auto *s = d->findChild<QComboBox *>("wallSide");
+                s->setCurrentIndex(s->findData(QString(side)));
+                accept && ok->isEnabled() ? d->accept() : d->reject();
+            });
+            window.findChild<QAction *>("wall")->trigger();
+        };
+        auto wallsMade = [&] {
+            std::vector<const Shape *> w;
+            for (const Shape &s : core.shapes())
+                if (s.type == "wall" && s.active)
+                    w.push_back(&s);
+            return w;
+        };
+        auto is = [](QColor got, QColor c) {
+            return std::abs(got.red() - c.red()) < 12 &&
+                   std::abs(got.green() - c.green()) < 12 &&
+                   std::abs(got.blue() - c.blue()) < 12;
+        };
+        auto seen = [&](QPointF w) {
+            return v.grab().toImage().pixelColor(v.toScreen(w).toPoint());
+        };
+        const QColor fill = Styles::current()
+                                .of(Medium::Screen, Entity::Wall)
+                                .fill;
+
+        start("1 cm", "center", false);
+        check("wall: asks for a width and a position", asked);
+        check("wall: what is no width is refused", refused);
+        check("wall: cancelled, Select stays",
+              v.tool() == Viewer::Tool::Select && wallsMade().empty() &&
+                  !window.findChild<QAction *>("wall")->isChecked());
+
+        // The lines selected, at once.
+        core.setSelection({across, up});
+        start("1 cm", "center", true);
+        check("wall: the lines selected become walls",
+              wallsMade().size() == 2 && v.tool() == Viewer::Tool::Select);
+        // Then by clicks, until Escape.
+        core.setSelection({});
+        start("10", "center", true);
+        const bool waits = v.tool() == Viewer::Tool::Wall;
+        click(&v, v.toScreen({0, 30}));
+        const bool goesOn = v.tool() == Viewer::Tool::Wall;
+        v.setTool(Viewer::Tool::Select);
+        check("wall: a line clicked becomes one",
+              waits && goesOn && wallsMade().size() == 3);
+        mouse(&v, QEvent::MouseMove, v.toScreen({-60, 40}), Qt::NoButton,
+              Qt::NoButton);
+
+        // Filled, joined, the line as construction.
+        check("wall: filled", is(seen({-20, 3}), fill) &&
+                                  is(seen({37, 20}), fill),
+              seen({-20, 3}).name());
+        check("wall: no line where two meet",
+              is(seen({42, 3}), fill) && is(seen({3, 5}), fill) &&
+                  !is(seen({-20, 5}), fill),
+              seen({42, 3}).name() + " " + seen({3, 5}).name());
+        const std::vector<std::vector<QLineF>> sides = [&] {
+            std::vector<QPolygonF> p;
+            for (const Shape *w : wallsMade())
+                p.insert(p.end(), w->areas.begin(), w->areas.end());
+            return walls::joined(p);
+        }();
+        double around = 0;
+        for (const auto &lines : sides)
+            for (const QLineF &l : lines)
+                around += l.length();
+        // The L's outside 85 + 55, inside 75 + 45, its ends 2 x 10; the
+        // partition takes 10 and adds 2 x 45 + 10.
+        check("wall: one outline around them",
+              std::abs(around - (140 + 120 + 20 - 10 + 100)) < 1e-3,
+              QString::number(around));
+        const Shape *line = core.shape(across);
+        check("wall: its line is drawn as construction",
+              line->active && !line->construction &&
+                  entityOf(*line) == Entity::Construction);
+
+        // A click on a face, or inside, selects the wall.
+        const std::string first = wallsMade()[0]->id;
+        for (QPointF at : {QPointF(-20, 5), QPointF(-20, 2.5)}) {
+            core.setSelection({});
+            click(&v, v.toScreen(at));
+            check("wall: selected by a click",
+                  core.selection() == std::vector<std::string>{first});
+        }
+        QTableWidget &table = window.params();
+        bool wide = false;
+        for (int r = 0; r < table.rowCount(); ++r)
+            if (table.item(r, 0) && table.item(r, 0)->text() == "width") {
+                table.item(r, 1)->setText("2 cm");
+                wide = true;
+                break;
+            }
+        check("wall: its width typed in the parameter editor",
+              wide && std::abs(core.shape(first)->areas[0].boundingRect()
+                                   .top() + 10) < 1e-6);
+        auto *side = window.findChild<QComboBox *>("sideBox");
+        if (side) {
+            side->setCurrentIndex(side->findData("right"));
+            emit side->activated(side->currentIndex());
+        }
+        check("wall: its position, from the list",
+              side && std::abs(core.shape(first)->areas[0].boundingRect()
+                                   .top() + 20) < 1e-6);
+        core.run("edit.undo");
+        core.run("edit.undo");
+
+        // A distance between two faces: the inside of the room.
+        core.setSelection({});
+        window.findChild<Viewer *>()->setFocus();
+        for (const json &t : core.tools())
+            if (t.value("name", "") == "distanceNote")
+                v.setPluginTool(t);
+        click(&v, v.toScreen({5, 30}));
+        click(&v, v.toScreen({35, 30}));
+        click(&v, v.toScreen({20, 40}));
+        double inside = 0;
+        for (const Shape &s : core.shapes())
+            if (s.type == "distance")
+                inside = s.data.value("measure", 0.0);
+        check("wall: measured from face to face",
+              std::abs(inside - 30) < 1e-6, QString::number(inside));
+
+        // On paper: the walls, without their lines.
+        QImage paper(400, 300, QImage::Format_ARGB32);
+        paper.fill(Qt::white);
+        {
+            QPainter p(&paper);
+            v.paintPage(p, paper.size(), 1.0);
+        }
+        const QRectF box = *v.drawingExtent(false);
+        auto onPage = [&](QPointF w) {
+            const double k = 72 / 25.4;
+            return paper.pixelColor(
+                QPointF(200 + (w.x() - box.center().x()) * k,
+                        150 - (w.y() - box.center().y()) * k)
+                    .toPoint());
+        };
+        const QColor grey =
+            Styles::current().of(Medium::Print, Entity::Wall).fill;
+        bool clean = true;
+        for (double x = -35; x < -10; x += 0.5)
+            clean = clean && is(onPage({x, 0}), grey);
+        check("wall: printed filled, without its line", clean,
+              onPage({-20, 0}).name());
+        QSettings().remove("wall");
+    }
+
+    // --- openings ---
+    {
+        core.run("document.new", {{"unit", "mm"}});
+        const std::string line =
+            (*core.run("feature.create",
+                       {{"type", "line"},
+                        {"refs", {{0, 0}, {100, 0}}}}))["id"];
+        core.run("geometry.wall", {{"ids", {line}}, {"width", 10}});
+        core.setSelection({});
+        v.setView({{50, 0}, 6}, false);
+        auto start = [&](const char *tool, const char *width, bool accept) {
+            bool asked = false;
+            QTimer::singleShot(0, [&] {
+                auto *d = qobject_cast<QDialog *>(
+                    QApplication::activeModalWidget());
+                asked = d && d->objectName() == "opening";
+                if (asked)
+                    d->findChild<QLineEdit *>("openingWidth")
+                        ->setText(width);
+                if (d)
+                    asked && accept ? d->accept() : d->reject();
+            });
+            window.findChild<QAction *>(tool)->trigger();
+            return asked;
+        };
+        auto openings = [&] {
+            std::vector<const Shape *> o;
+            for (const Shape &s : core.shapes())
+                if (s.isOpening() && s.active)
+                    o.push_back(&s);
+            return o;
+        };
+        auto wallAreas = [&] {
+            for (const Shape &s : core.shapes())
+                if (s.isWall())
+                    return s.areas.size();
+            return std::size_t(0);
+        };
+        auto over = [&](QPointF w) {
+            mouse(&v, QEvent::MouseMove, v.toScreen(w), Qt::NoButton,
+                  Qt::NoButton);
+        };
+        auto near = [](QPointF a, double x, double y) {
+            return std::hypot(a.x() - x, a.y() - y) < 1e-6;
+        };
+        check("opening: asks for a width; cancelled, Select stays",
+              start("door", "20", false) &&
+                  v.tool() == Viewer::Tool::Select && openings().empty());
+        // A door, on the side of the mouse; shown before the click.
+        start("door", "2 cm", true);
+        over({30, 3});
+        const QImage with = v.grab().toImage();
+        over({30, 60});
+        check("opening: shown where it would be",
+              with.pixelColor(v.toScreen({30, 3}).toPoint()) !=
+                  v.grab().toImage().pixelColor(
+                      v.toScreen({30, 3}).toPoint()));
+        click(&v, v.toScreen({30, 60}));
+        check("opening: nothing off the walls",
+              openings().empty() && v.tool() == Viewer::Tool::Door);
+        click(&v, v.toScreen({30, 3}));
+        check("opening: a door where clicked, the tool still on",
+              openings().size() == 1 && v.tool() == Viewer::Tool::Door &&
+                  openings()[0]->label() == "Door1" && wallAreas() == 2);
+        std::vector<QPolygonF> drawn = walls::symbol(*openings()[0]);
+        check("opening: its leaf and its arc, to that side",
+              drawn.size() == 2 && near(drawn[0].back(), 20, 25) &&
+                  near(drawn[1].back(), 40, 5));
+        start("window", "20", true);
+        click(&v, v.toScreen({75, -2}));
+        v.setTool(Viewer::Tool::Select);
+        check("opening: a window", openings().size() == 2 &&
+                                       wallAreas() == 3 &&
+                                       walls::symbol(*openings()[1]).size() ==
+                                           3);
+        over({50, 60});
+        const QImage seen = v.grab().toImage();
+        check("opening: the wall is open there",
+              seen.pixelColor(v.toScreen({30, 3}).toPoint()) !=
+                  seen.pixelColor(v.toScreen({50, 3}).toPoint()));
+
+        // Selected in the gap, on the line, by the arc; not the wall.
+        const std::string door = openings()[0]->id;
+        for (QPointF at : {QPointF(30, 3), QPointF(30, 0),
+                           QPointF(20 + 20 * std::sqrt(0.5),
+                                   5 + 20 * std::sqrt(0.5))}) {
+            core.setSelection({});
+            click(&v, v.toScreen(at));
+            check("opening: selected by a click",
+                  core.selection() == std::vector<std::string>{door},
+                  QString("%1,%2").arg(at.x()).arg(at.y()));
+        }
+        // Dragged along its wall.
+        mouse(&v, QEvent::MouseButtonPress, v.toScreen({30, 3}),
+              Qt::LeftButton, Qt::LeftButton);
+        for (double x : {33.0, 36.0})
+            mouse(&v, QEvent::MouseMove, v.toScreen({x, 9}), Qt::NoButton,
+                  Qt::LeftButton);
+        mouse(&v, QEvent::MouseButtonRelease, v.toScreen({36, 9}),
+              Qt::LeftButton, Qt::NoButton);
+        check("opening: slides in its wall",
+              std::abs(core.shape(door)->areas[0][0].x() - 26) < 0.2 &&
+                  std::abs(core.shape(line)->a.y()) < 1e-9,
+              QString::number(core.shape(door)->areas[0][0].x()));
+        core.run("feature.set", {{"id", door}, {"params", {20}}});
+
+        // The parameter editor.
+        core.setSelection({door});
+        auto pick = [&](const char *box, const char *value) {
+            auto *b = window.params().findChild<QComboBox *>(box);
+            if (!b || b->findData(value) < 0)
+                return false;
+            b->setCurrentIndex(b->findData(value));
+            emit b->activated(b->currentIndex());
+            QApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+            return true;
+        };
+        bool set = pick("hingeBox", "end") && pick("swingBox", "right");
+        drawn = walls::symbol(*core.shape(door));
+        check("opening: hinge and swing, from the lists",
+              set && near(drawn[0].back(), 40, -25) &&
+                  near(drawn[1].back(), 20, -5));
+        set = pick("fromBox", "end");
+        check("opening: measured from the other end, it stays",
+              set && near(core.shape(door)->areas[0][0], 20, -5) &&
+                  core.shape(door)->data["params"][0] == 60);
+        if (QMenu *menu = window.contextMenu(door)) {
+            if (auto *flip = menu->findChild<QAction *>("flip:swing"))
+                flip->trigger();
+            delete menu;
+        }
+        check("opening: flipped from its menu",
+              core.shape(door)->prop("swing") == "left");
+        core.setSelection({door});
+        QTableWidget &table = window.params();
+        for (int r = 0; r < table.rowCount(); ++r)
+            if (table.item(r, 0) && table.item(r, 0)->text() == "width") {
+                table.item(r, 1)->setText("9 cm");
+                break;
+            }
+        bool said = false;
+        for (int r = 0; r < table.rowCount(); ++r)
+            said = said || (table.item(r, 0) &&
+                            table.item(r, 0)->text() == "problem");
+        check("opening: too wide, it says so",
+              said && !core.shape(door)->problem.isEmpty());
+        core.run("edit.undo");
+        check("opening: and no more after",
+              core.shape(door)->problem.isEmpty());
+
+        // On paper: the door's leaf, and nothing in a plain opening.
+        core.run("feature.delete", {{"ids", {openings()[1]->id}}});
+        core.run("geometry.opening",
+                 {{"wall", line}, {"at", {75, 0}}, {"width", 20}});
+        QImage paper(400, 300, QImage::Format_ARGB32);
+        paper.fill(Qt::white);
+        {
+            QPainter p(&paper);
+            v.paintPage(p, paper.size(), 1.0);
+        }
+        const QRectF box = *v.drawingExtent(false);
+        auto dark = [&](QPointF w) {
+            const double k = 72 / 25.4;
+            const QPoint c(qRound(200 + (w.x() - box.center().x()) * k),
+                           qRound(150 - (w.y() - box.center().y()) * k));
+            int least = 255;
+            for (int dx = -1; dx <= 1; ++dx)
+                for (int dy = -1; dy <= 1; ++dy)
+                    least = std::min(
+                        least, paper.pixelColor(c + QPoint(dx, dy)).red());
+            return least;
+        };
+        check("opening: printed, a door with its leaf",
+              dark({40, 15}) < 160 && dark({75, 0}) == 255 &&
+                  dark({75, 5}) == 255 && dark({55, 0}) < 230,
+              QString("%1 %2 %3").arg(dark({40, 15})).arg(dark({75, 0}))
+                  .arg(dark({55, 0})));
+        core.setSelection({});
+        QSettings().remove("opening");
+    }
 
     // --- printing and PDF export ---
     {

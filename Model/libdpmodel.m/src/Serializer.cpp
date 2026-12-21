@@ -3,6 +3,10 @@
 #include <dp/Serializer.h>
 #include <dp/Id.h>
 
+#include <map>
+#include <set>
+#include <vector>
+
 namespace dp {
 
 // @impl 0f87-6b19-659a-330f
@@ -101,11 +105,44 @@ void documentFromJson(Document &doc, const nlohmann::json &j)
             j.value("symbols", nlohmann::json::object());
         for (const auto &[key, svg] : symbols.items())
             doc.defineSymbol(key, svg.get<std::string>());
-        // Added in file order, which is creation order, each one
-        // checked against the ones before it.
+        // @impl 0f87-6b23-d30e-72b4
+        // Added in file order, which is creation order, but after what
+        // it uses: an input may have been replaced by a newer one.
+        std::map<Id, Feature> left;
+        std::vector<Id> order;
         for (const nlohmann::json &fj :
-             j.value("features", nlohmann::json::array()))
-            doc.add(featureFromJson(fj));
+             j.value("features", nlohmann::json::array())) {
+            Feature f = featureFromJson(fj);
+            if (left.count(f.id))
+                throw Error("duplicate-id", "identifier already used: " +
+                                                idToString(f.id));
+            order.push_back(f.id);
+            left.emplace(f.id, std::move(f));
+        }
+        for (Id first : order) {
+            std::vector<Id> stack{first};
+            std::set<Id> waiting; // in a cycle, refused by add()
+            while (!stack.empty()) {
+                const Id id = stack.back();
+                auto it = left.find(id);
+                if (it == left.end()) {
+                    stack.pop_back();
+                    continue;
+                }
+                if (waiting.insert(id).second) {
+                    for (const auto *refs :
+                         {&it->second.refs, &it->second.anchors})
+                        for (const Ref &r : *refs)
+                            if (left.count(r.id))
+                                stack.push_back(r.id);
+                    if (stack.back() != id)
+                        continue;
+                }
+                stack.pop_back();
+                doc.add(std::move(it->second));
+                left.erase(it);
+            }
+        }
         for (const std::string &key : doc.usedSymbols())
             if (!doc.symbols().count(key))
                 throw Error("bad-file", "symbol " + key + " is used and "

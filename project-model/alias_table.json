@@ -815,6 +815,24 @@
     "status": "proposed",
     "type": "req"
   },
+  "default-styles": {
+    "active": true,
+    "id": "0f87-6b22-5a9a-dc4e",
+    "status": "proposed",
+    "type": "req"
+  },
+  "default-styles-fields": {
+    "active": true,
+    "id": "0f87-6b22-5a9a-ffa5",
+    "status": "proposed",
+    "type": "req"
+  },
+  "default-styles-text": {
+    "active": true,
+    "id": "0f87-6b22-7645-5f01",
+    "status": "proposed",
+    "type": "req"
+  },
   "default-ui-language": {
     "active": true,
     "id": "0f87-6b19-2383-4d7a",
@@ -1883,6 +1901,12 @@
     "status": "verified",
     "type": "impl"
   },
+  "impl-default-styles": {
+    "active": true,
+    "id": "0f87-6b22-5a9a-6a83",
+    "status": "verified",
+    "type": "impl"
+  },
   "impl-delete-anonymous": {
     "active": true,
     "id": "0f87-6b19-72c5-b1ca",
@@ -1934,6 +1958,12 @@
   "impl-duplicate": {
     "active": true,
     "id": "0f87-6b19-72c5-6944",
+    "status": "verified",
+    "type": "impl"
+  },
+  "impl-edit-then-rebuild": {
+    "active": true,
+    "id": "0f87-6b22-48d1-3d48",
     "status": "verified",
     "type": "impl"
   },
@@ -2159,6 +2189,12 @@
     "status": "verified",
     "type": "impl"
   },
+  "impl-inputs-any-order": {
+    "active": true,
+    "id": "0f87-6b23-d30e-72b4",
+    "status": "verified",
+    "type": "impl"
+  },
   "impl-journal": {
     "active": true,
     "id": "0f87-6b19-659a-8415",
@@ -2222,6 +2258,12 @@
   "impl-note-drag": {
     "active": true,
     "id": "0f87-6b1a-5053-1bf6",
+    "status": "verified",
+    "type": "impl"
+  },
+  "impl-openings": {
+    "active": true,
+    "id": "0f87-6b23-d30e-854b",
     "status": "verified",
     "type": "impl"
   },
@@ -2387,6 +2429,12 @@
     "status": "verified",
     "type": "impl"
   },
+  "impl-walls": {
+    "active": true,
+    "id": "0f87-6b22-88ef-7110",
+    "status": "verified",
+    "type": "impl"
+  },
   "impl-windows-port": {
     "active": true,
     "id": "0f87-6b1a-6395-9921",
@@ -2416,6 +2464,12 @@
     "id": "0687-6b17-c4a7-59ff",
     "status": "proposed",
     "type": "nreq"
+  },
+  "inputs-any-order": {
+    "active": true,
+    "id": "0f87-6b23-d30e-0592",
+    "status": "proposed",
+    "type": "req"
   },
   "inspect-under-model-lease": {
     "active": true,
@@ -3098,6 +3152,42 @@
   "object-multi-role": {
     "active": true,
     "id": "0687-6b16-cc60-c227",
+    "status": "proposed",
+    "type": "req"
+  },
+  "opening-cut": {
+    "active": true,
+    "id": "0f87-6b23-d30e-31c2",
+    "status": "proposed",
+    "type": "req"
+  },
+  "opening-look": {
+    "active": true,
+    "id": "0f87-6b23-d30e-1c66",
+    "status": "proposed",
+    "type": "req"
+  },
+  "opening-position": {
+    "active": true,
+    "id": "0f87-6b23-d30e-0172",
+    "status": "proposed",
+    "type": "req"
+  },
+  "opening-unfit": {
+    "active": true,
+    "id": "0f87-6b23-d30e-c19d",
+    "status": "proposed",
+    "type": "req"
+  },
+  "openings": {
+    "active": true,
+    "id": "0f87-6b23-d30e-6934",
+    "status": "proposed",
+    "type": "req"
+  },
+  "openings-split": {
+    "active": true,
+    "id": "0f87-6b23-d30e-1480",
     "status": "proposed",
     "type": "req"
   },
@@ -4097,6 +4187,12 @@
     "status": "passing",
     "type": "test"
   },
+  "test-default-styles": {
+    "active": true,
+    "id": "0f87-6b22-5c1d-45c5",
+    "status": "passing",
+    "type": "test"
+  },
   "test-delete-flow": {
     "active": true,
     "id": "0f87-6b19-9bac-35ab",
@@ -4112,6 +4208,12 @@
   "test-distance-lines": {
     "active": true,
     "id": "0f87-6b21-180a-5368",
+    "status": "passing",
+    "type": "test"
+  },
+  "test-edit-then-rebuild": {
+    "active": true,
+    "id": "0f87-6b22-49ab-29be",
     "status": "passing",
     "type": "test"
   },
@@ -4247,6 +4349,12 @@
     "status": "passing",
     "type": "test"
   },
+  "test-inputs-any-order": {
+    "active": true,
+    "id": "0f87-6b23-d63d-6bf2",
+    "status": "passing",
+    "type": "test"
+  },
   "test-legacy-drawings": {
     "active": true,
     "id": "0f87-6b1b-e203-598f",
@@ -4256,6 +4364,12 @@
   "test-move-features": {
     "active": true,
     "id": "0f87-6b19-dcd4-65f7",
+    "status": "passing",
+    "type": "test"
+  },
+  "test-openings": {
+    "active": true,
+    "id": "0f87-6b23-d63d-6f69",
     "status": "passing",
     "type": "test"
   },
@@ -4335,6 +4449,12 @@
     "active": true,
     "id": "0f87-6b19-72c6-e11c",
     "status": "proposed",
+    "type": "test"
+  },
+  "test-walls": {
+    "active": true,
+    "id": "0f87-6b22-8dc3-cf85",
+    "status": "passing",
     "type": "test"
   },
   "text-annotation-not-constraint": {
@@ -4688,6 +4808,48 @@
   "viewer-colors": {
     "active": true,
     "id": "0687-6b16-cc4a-a045",
+    "status": "proposed",
+    "type": "req"
+  },
+  "wall-axis-solved": {
+    "active": true,
+    "id": "0f87-6b22-88ee-aab5",
+    "status": "proposed",
+    "type": "req"
+  },
+  "wall-cut": {
+    "active": true,
+    "id": "0f87-6b22-88ef-f2a0",
+    "status": "proposed",
+    "type": "req"
+  },
+  "wall-faces": {
+    "active": true,
+    "id": "0f87-6b22-88ee-2bb1",
+    "status": "proposed",
+    "type": "req"
+  },
+  "wall-joints": {
+    "active": true,
+    "id": "0f87-6b22-88ee-c4c7",
+    "status": "proposed",
+    "type": "req"
+  },
+  "wall-look": {
+    "active": true,
+    "id": "0f87-6b22-88ed-13fe",
+    "status": "proposed",
+    "type": "req"
+  },
+  "wall-side": {
+    "active": true,
+    "id": "0f87-6b22-88ed-28c7",
+    "status": "proposed",
+    "type": "req"
+  },
+  "walls": {
+    "active": true,
+    "id": "0f87-6b22-88ed-ec8b",
     "status": "proposed",
     "type": "req"
   },

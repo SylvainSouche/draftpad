@@ -54,6 +54,19 @@ bool onCurve(const Curve &k, Vec2 p)
     return inSweep(k.circle, angleOf(p - k.circle.center));
 }
 
+/// Whether a place is inside a polygon.
+bool inside(const std::vector<Vec2> &polygon, Vec2 p)
+{
+    bool in = false;
+    for (std::size_t i = 0, n = polygon.size(); i < n; ++i) {
+        const Vec2 a = polygon[i], b = polygon[(i + 1) % n];
+        if ((a.y > p.y) != (b.y > p.y) &&
+            p.x < a.x + (b.x - a.x) * (p.y - a.y) / (b.y - a.y))
+            in = !in;
+    }
+    return in;
+}
+
 /// The nearest point of a curve, if the curve reaches there.
 std::optional<Vec2> nearest(const Curve &k, Vec2 p)
 {
@@ -190,7 +203,7 @@ json inputCandidates(const Document &doc, Vec2 at, double tol,
     // offered as the rest is, to snap and constrain to.
     std::vector<Curve> curves;
     std::set<std::string> guides;
-    std::map<std::string, int> dims; // what is under the mouse: 0, 1
+    std::map<std::string, int> dims; // what is under the mouse: 0, 1, 2
     for (const auto &[id, f] : doc.features()) {
         if (!f.active || !showing.offers(doc, f))
             continue;
@@ -229,8 +242,20 @@ json inputCandidates(const Document &doc, Vec2 at, double tol,
                 k.line = ev.line(ref);
             else if (shape == Shape::Circle)
                 k.circle = ev.circle(ref);
-            else
+            else {
+                // @impl 0f87-6b22-88ef-7110
+                // What covers the place, such as a wall: after all else.
+                const auto areas = t.areas(f, ev);
+                if (std::any_of(areas.begin(), areas.end(),
+                                [&](const auto &a) {
+                                    return inside(a, at);
+                                })) {
+                    hits.push_back(
+                        {{"id", idToString(id)}, {"distance", 0.0}});
+                    dims[idToString(id)] = 2;
+                }
                 continue;
+            }
             curves.push_back(k);
         } catch (const Error &) {
             continue; // degenerate geometry

@@ -10,6 +10,7 @@
 #include "MainWindow.h"
 #include "SelfTest.h"
 #include "Settings.h"
+#include "Styles.h"
 #include "Theme.h"
 
 #include <QApplication>
@@ -42,6 +43,7 @@ int main(int argc, char **argv)
     QTemporaryDir testSettings;
     if (!selfTest && shots.isEmpty()) {
         ViewSettings::current().load();
+        Styles::current().load();
     } else {
         QSettings::setDefaultFormat(QSettings::IniFormat);
         QSettings::setPath(QSettings::IniFormat, QSettings::UserScope,

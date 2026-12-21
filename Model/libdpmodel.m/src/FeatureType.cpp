@@ -70,6 +70,24 @@ Circle FeatureType::circle(const Feature &f, const Evaluator &) const
     notA(f, "a circle");
 }
 
+std::vector<std::vector<Vec2>> FeatureType::areas(const Feature &,
+                                                  const Evaluator &) const
+{
+    return {};
+}
+
+std::string FeatureType::problem(const Feature &, const Evaluator &) const
+{
+    return {};
+}
+
+bool FeatureType::drag(Feature &, Vec2, const Evaluator &) const
+{
+    return false;
+}
+
+bool FeatureType::isPart(const Feature &) const { return false; }
+
 std::vector<std::string> FeatureType::vertices(const Feature &) const
 {
     return {};

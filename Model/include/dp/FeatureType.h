@@ -90,6 +90,30 @@ public:
     /// The circle of a feature whose shape is Circle.
     virtual Circle circle(const Feature &f, const Evaluator &ev) const;
 
+    // @impl 0f87-6b22-88ef-7110
+    /// The areas a feature covers, such as a wall's stretches between
+    /// its openings: polygons, counterclockwise; none by default.
+    virtual std::vector<std::vector<Vec2>>
+    areas(const Feature &f, const Evaluator &ev) const;
+
+    /// Whether a feature is a part of its first input, as a face and an
+    /// opening are of their wall: it lasts as long as that does, whether
+    /// or not it is used, goes with it, and follows its layer and
+    /// whether it is hidden. Otherwise an anonymous feature goes when
+    /// nothing uses it any more.
+    virtual bool isPart(const Feature &f) const;
+
+    // @impl 0f87-6b23-d30e-854b
+    /// Why a feature that is valid cannot be what it says now, such as
+    /// an opening wider than its wall; empty when all is well.
+    virtual std::string problem(const Feature &f,
+                                const Evaluator &ev) const;
+
+    /// Moves a feature by its own params as far as it goes along a
+    /// displacement, as an opening slides in its wall; false, changing
+    /// nothing, when it moves by its inputs: the default.
+    virtual bool drag(Feature &f, Vec2 by, const Evaluator &ev) const;
+
     /// The names of the vertices of a feature, such as "center".
     virtual std::vector<std::string> vertices(const Feature &f) const;
 

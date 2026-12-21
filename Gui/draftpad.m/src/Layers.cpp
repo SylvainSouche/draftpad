@@ -224,6 +224,7 @@ QWidget *MainWindow::buildLayers()
                 else
                     refreshLayers();
             });
+    watchEdits(layers_);
     connect(layers_, &QWidget::customContextMenuRequested, this,
             [this](QPoint at) {
                 if (QTreeWidgetItem *item = layers_->itemAt(at))
@@ -262,6 +263,8 @@ QWidget *MainWindow::buildLayers()
 
 void MainWindow::refreshLayers()
 {
+    if (putOff(layers_, &MainWindow::refreshLayers))
+        return;
     syncing_ = true;
     layers_->clear();
     for (const LayerInfo &l : core_.activeTab().layers) {
@@ -388,7 +391,12 @@ void MainWindow::fillTree()
         auto *item = new QTreeWidgetItem(
             parent,
             {s.name.isEmpty() ? QString::fromStdString(s.id) : s.name});
-        item->setIcon(0, dpIcon(s.type, style));
+        // @impl 0f87-6b23-d30e-854b
+        // A door's is not a plain opening's.
+        item->setIcon(0, dpIcon(s.isOpening()
+                                    ? QString::fromStdString(s.prop("kind"))
+                                    : s.type,
+                                style));
         item->setToolTip(0, s.type);
         item->setData(0, Qt::UserRole, QString::fromStdString(s.id));
         item->setData(0, Qt::UserRole + 1, s.type);
@@ -483,7 +491,11 @@ void MainWindow::fillTree()
             style = core_.overConstrained(s.id) ? IconStyle::Over
                     : core_.groupFull(s.id)     ? IconStyle::Full
                                                 : IconStyle::Constraint;
+        if (!s.problem.isEmpty()) // an opening that does not fit
+            style = IconStyle::Over;
         QTreeWidgetItem *item = add(parentOf(s), s, style);
+        if (!s.problem.isEmpty())
+            item->setToolTip(0, s.problem);
         if (!s.active || !core_.shown(s))
             item->setForeground(0, Qt::gray);
         // @impl 0f87-6b1c-26e7-1d6e

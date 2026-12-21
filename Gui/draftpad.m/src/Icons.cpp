@@ -125,6 +125,20 @@ const std::map<QString, Draw> &drawings()
              p.drawPolyline(QPolygonF({QPointF(3, 19), QPointF(9, 6),
                                        QPointF(15, 17), QPointF(21, 5)}));
          }},
+        // @impl 0f87-6b22-5a9a-6a83
+        {"styles", // lines of several widths and patterns
+         [](QPainter &p, const QColor &) {
+             QPen pen = p.pen();
+             const double width = pen.widthF();
+             pen.setWidthF(2 * width);
+             p.setPen(pen);
+             p.drawLine(QPointF(4, 6), QPointF(20, 6));
+             pen.setWidthF(width);
+             p.setPen(pen);
+             p.drawLine(QPointF(4, 12), QPointF(20, 12));
+             for (double x : {4.0, 10.0, 16.0})
+                 p.drawLine(QPointF(x, 18), QPointF(x + 3.5, 18));
+         }},
         {"text",
          [](QPainter &p, const QColor &) {
              letter(p, QRectF(2, 2, 20, 20), "T", 16);
@@ -231,6 +245,37 @@ const std::map<QString, Draw> &drawings()
              p.drawLine(QPointF(14, 11), QPointF(21, 7));
              dot(p, {10, 13});
              dot(p, {14, 11});
+         }},
+        // @impl 0f87-6b22-88ef-7110
+        {"wall", // two walls meeting, the line dashed between the faces
+         [](QPainter &p, const QColor &c) {
+             p.drawPolyline(QPolygonF({QPointF(3, 5), QPointF(20, 5),
+                                       QPointF(20, 21)}));
+             p.drawPolyline(QPolygonF({QPointF(3, 13), QPointF(12, 13),
+                                       QPointF(12, 21)}));
+             QColor faint = c;
+             faint.setAlpha(120);
+             p.setPen(QPen(faint, 1.2, Qt::DashLine));
+             p.drawPolyline(QPolygonF({QPointF(3, 9), QPointF(16, 9),
+                                       QPointF(16, 21)}));
+         }},
+        // @impl 0f87-6b23-d30e-854b
+        {"opening", // a wall, and the gap in it
+         [](QPainter &p, const QColor &) {
+             p.drawRect(QRectF(2, 8, 5, 8));
+             p.drawRect(QRectF(17, 8, 5, 8));
+         }},
+        {"door", // its leaf open, and the arc it swings
+         [](QPainter &p, const QColor &) {
+             p.drawPolyline(QPolygonF({QPointF(2, 17), QPointF(6, 17),
+                                       QPointF(6, 5)}));
+             p.drawLine(QPointF(18, 17), QPointF(22, 17));
+             p.drawArc(QRectF(-6, 5, 24, 24), 0, 90 * 16);
+         }},
+        {"window", // the wall's two faces, the glass between
+         [](QPainter &p, const QColor &) {
+             p.drawRect(QRectF(3, 8, 18, 8));
+             p.drawLine(QPointF(3, 12), QPointF(21, 12));
          }},
         {"cut",
          [](QPainter &p, const QColor &c) {

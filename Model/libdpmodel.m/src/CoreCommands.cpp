@@ -13,6 +13,7 @@
 #include <dp/Session.h>
 
 #include <algorithm>
+#include <functional>
 #include <set>
 
 namespace dp {
@@ -33,7 +34,8 @@ const json kBool = {{"type", "boolean"}};
 const json kAny = json::object();
 const json kStrings = {{"type", "array"}, {"items", kString}};
 
-json describe(const Session &s, const Feature &f)
+// Several features described at one time share an evaluator.
+json describe(const Session &s, const Feature &f, const Evaluator &ev)
 {
     const Document &doc = s.document();
     const FeatureType &t = doc.typeOf(f);
@@ -48,7 +50,6 @@ json describe(const Session &s, const Feature &f)
     auto st = s.lastSolve().states.find(f.id);
     if (st != s.lastSolve().states.end())
         j["state"] = dofStateName(st->second);
-    Evaluator ev(doc);
     try {
         if (auto m = t.measure(f, ev))
             j["measure"] = *m;
@@ -59,10 +60,45 @@ json describe(const Session &s, const Feature &f)
         }
         if (!vertices.empty())
             j["vertices"] = vertices;
+        // @impl 0f87-6b22-88ef-7110
+        json areas = json::array();
+        for (const std::vector<Vec2> &a : t.areas(f, ev)) {
+            json polygon = json::array();
+            for (Vec2 p : a)
+                polygon.push_back({p.x, p.y});
+            areas.push_back(std::move(polygon));
+        }
+        if (!areas.empty())
+            j["areas"] = areas;
+        // @impl 0f87-6b23-d30e-854b
+        if (std::string why = t.problem(f, ev); f.active && !why.empty())
+            j["problem"] = why;
     } catch (const Error &) {
         // degenerate geometry: nothing to measure
     }
     return j;
+}
+
+json describe(const Session &s, const Feature &f)
+{
+    return describe(s, f, Evaluator(s.document()));
+}
+
+// @impl 0f87-6b22-88ef-7110
+/// The parts of a feature, as the faces of a wall, go where it goes:
+/// on its layer, hidden and active with it.
+void followParts(Document &doc, const Feature &f)
+{
+    for (Id id : doc.dependents(f.id)) {
+        Feature part = doc.get(id);
+        if (!doc.typeOf(part).isPart(part))
+            continue;
+        part.layer = f.layer;
+        part.hidden = f.hidden;
+        part.active = f.active;
+        doc.replace(part);
+        followParts(doc, part);
+    }
 }
 
 json solveSummary(const Session &s)
@@ -458,6 +494,7 @@ void addFeatureCommands(Registry &r)
         schema({{"type", kString}, {"role", kString}}), false,
         [](Session &s, const json &p) {
             const Document &doc = s.document();
+            const Evaluator ev(doc);
             json list = json::array();
             for (const auto &[id, f] : doc.features()) {
                 if (p.contains("type") && p.at("type") != f.type)
@@ -465,7 +502,7 @@ void addFeatureCommands(Registry &r)
                 const char *role = roleName(doc.typeOf(f).role(f));
                 if (p.contains("role") && p.at("role") != role)
                     continue;
-                list.push_back(describe(s, f));
+                list.push_back(describe(s, f, ev));
             }
             return list;
         }));
@@ -495,13 +532,26 @@ void addFeatureCommands(Registry &r)
                 f.params[1] += dy;
                 doc.replace(f);
             };
-            for (const json &arg : required(p, "ids")) {
-                const Feature &f = doc.get(featureArg(doc, arg));
+            std::set<Id> asked;
+            for (const json &arg : required(p, "ids"))
+                asked.insert(featureArg(doc, arg));
+            std::function<void(Id)> move = [&](Id id) {
+                const Feature &f = doc.get(id);
+                // @impl 0f87-6b23-d30e-854b
+                // An opening slides in its wall; moved with it, it goes
+                // where it goes.
+                Feature slid = f;
+                if (doc.typeOf(f).drag(slid, {dx, dy}, Evaluator(doc))) {
+                    if (!asked.count(f.refs.at(0).id) &&
+                        moved.insert(id).second)
+                        doc.replace(slid);
+                    return;
+                }
                 if (f.type == "point") {
                     movePoint(f.id);
                 } else if (f.type == "guide") {
                     if (!moved.insert(f.id).second)
-                        continue;
+                        return;
                     Feature g = f;
                     g.params[0] += g.props.value("orientation", "") ==
                                            "vertical"
@@ -509,14 +559,21 @@ void addFeatureCommands(Registry &r)
                                        : dy;
                     doc.replace(g);
                 } else {
+                    // @impl 0f87-6b22-88ef-7110
+                    // A wall moves with its line, a face with its wall.
+                    const bool built =
+                        doc.typeOf(f).isPart(f) ||
+                        !doc.typeOf(f).areas(f, Evaluator(doc)).empty();
                     for (const Ref &r : f.refs)
                         if (r.vertex.empty() && r.id != 0)
                             if (const Feature *q = doc.find(r.id);
-                                q && q->type == "point")
-                                movePoint(q->id);
-                    moved.insert(f.id);
+                                q && (built || q->type == "point"))
+                                move(q->id);
+                    moved.insert(id);
                 }
-            }
+            };
+            for (Id id : asked)
+                move(id);
             s.solve(moved);
             json ids = json::array();
             for (Id id : moved)
@@ -592,6 +649,7 @@ void addFeatureCommands(Registry &r)
                     f.name = doc.uniqueName(f.type);
             }
             doc.replace(f);
+            followParts(doc, f);
             // @impl 0f87-6b19-659a-5e4b
             // The rest follows what was edited, and an edited constraint
             // keeps what it does not measure.
@@ -635,7 +693,8 @@ void addFeatureCommands(Registry &r)
                 for (const Ref &r : f.refs)
                     if (r.id != 0 && doc.get(r.id).anonymous)
                         points.insert(r.id);
-                doc.replace(std::move(f));
+                doc.replace(f);
+                followParts(doc, f);
             }
             for (Id id : points) {
                 Feature pt = doc.get(id);

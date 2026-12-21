@@ -85,6 +85,10 @@ bool Viewer::picksFeatures() const
     case Tool::Relimit:
         return target_.empty() || cutter_.empty();
     case Tool::Symmetry:
+    case Tool::Wall:
+    case Tool::Opening:
+    case Tool::Door:
+    case Tool::Window:
         return true;
     default:
         return false;
@@ -101,6 +105,33 @@ std::string Viewer::curveAt(QPointF screen)
              s->kind == Shape::Kind::Circle || s->kind == Shape::Kind::Arc))
             return id;
     return std::string();
+}
+
+// @impl 0f87-6b22-88ef-7110
+std::string Viewer::wallLineAt(QPointF screen)
+{
+    look(screen);
+    for (const std::string &id : under_.features)
+        if (const Shape *s = core_.shape(id);
+            s && core_.onActiveTab(*s) && !s->infinite &&
+            (s->kind == Shape::Kind::Line || s->isWall() || s->isOpening())) {
+            // By a part of it: the wall, also for an opening's side.
+            while (s && !s->owner.empty())
+                s = core_.shape(s->owner);
+            return s ? s->id : id;
+        }
+    return std::string();
+}
+
+std::vector<std::string> Viewer::selectedForWalls() const
+{
+    std::vector<std::string> ids;
+    for (const std::string &id : core_.selectedFeatures())
+        if (const Shape *s = core_.shape(id);
+            s && s->active && !s->infinite &&
+            (s->kind == Shape::Kind::Line || s->isWall()))
+            ids.push_back(id);
+    return ids;
 }
 
 std::string Viewer::cutterAt(QPointF screen)
@@ -245,6 +276,25 @@ void Viewer::complete()
 void Viewer::clickOperation(QPointF screen)
 {
     switch (tool_) {
+    case Tool::Wall:
+        if (const std::string id = wallLineAt(screen); !id.empty()) {
+            makeWalls({id});
+            finish();
+        } else {
+            emit prompt(tr("Wall: click a line"));
+        }
+        break;
+    // @impl 0f87-6b23-d30e-854b
+    case Tool::Opening:
+    case Tool::Door:
+    case Tool::Window:
+        if (const json asked = openingAsked(screen, shift_);
+            asked.is_null()) {
+            emit prompt(tr("Click a wall: Wall makes walls of lines"));
+        } else if (core_.run("geometry.opening", asked)) {
+            finish();
+        }
+        break;
     case Tool::Split:
         // The line or circle, then where to cut it.
         if (target_.empty()) {

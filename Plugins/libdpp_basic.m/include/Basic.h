@@ -2,6 +2,7 @@
 /// Private declarations of the basic plugin.
 #pragma once
 
+#include <dp/Document.h>
 #include <dp/Error.h>
 #include <dp/Evaluator.h>
 #include <dp/FeatureType.h>
@@ -28,6 +29,28 @@ void expectRefs(const Feature &f, std::size_t min, std::size_t max);
 
 /// Registers the geometric operations and copy commands.
 void registerOperations(Registry &registry);
+
+/// Registers the walls and openings: their types and commands.
+void registerWalls(Registry &registry);
+
+/// The line a wall or a face of one is on, or the feature itself.
+Id axisOf(const Document &doc, Id id);
+
+/// The wall on a line, active or not as it is; none if it has none.
+const Feature *wallOn(const Document &doc, Id line);
+
+/// Adds a wall on a line, and its faces, like a wall given: its width,
+/// side and graphics. It is on the line's layer, hidden as it is.
+Id addWall(Document &doc, Id line, const Feature &like);
+
+/// Puts the openings of a wall on the walls made of its line's parts,
+/// each on the one it is on.
+/// @throws dp::Error "opening-there" when one is on two
+void shareOpenings(Document &doc, Id wall, const std::vector<Id> &parts);
+
+/// Adds an opening like one given, in the same wall, moved by some
+/// displacement along it.
+Id addOpeningLike(Document &doc, Id opening, Vec2 by);
 
 /// The position of a feature's first geometric input: 1 when its first
 /// input is the operation that produced it (props.operation), else 0.

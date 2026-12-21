@@ -109,6 +109,18 @@ private:
     void showParams();
     /// A parameter edited in the parameter editor.
     void paramEdited(class QTableWidgetItem *item);
+    // @impl 0f87-6b22-88ef-7110
+    /// The Wall command: asks for a width and a side, then makes walls of
+    /// the lines selected, or of those clicked until Escape.
+    void startWalls();
+    // @impl 0f87-6b23-d30e-854b
+    /// Opening, Door or Window: asks for a width, then puts one in each
+    /// wall clicked until Escape.
+    void startOpenings(Viewer::Tool tool, const std::string &kind);
+    /// Sets an opening's "kind", "from", "hinge" or "swing"; measured
+    /// from the wall's other end, it stays where it is.
+    void setOpening(const std::string &id, const std::string &key,
+                    const std::string &value);
     /// Deletes the selection, asking about what depends on it.
     void deleteSelection();
     /// Runs a deleting command (feature.delete, edit.cut, tab.delete,
@@ -122,6 +134,12 @@ private:
     QWidget *buildLayers();
     void refreshSheets();
     void refreshLayers();
+    /// Makes a view tell when a cell's editor applies what was typed:
+    /// the editor is still at work on the cell, which must stay.
+    void watchEdits(class QAbstractItemView *view);
+    /// Whether an editor of the view is applying what was typed: its
+    /// rebuild is then put off until the editor has closed.
+    bool putOff(class QAbstractItemView *view, void (MainWindow::*rebuild)());
     /// Fills the tree: the frame, then a folder per tab, a folder per
     /// layer in it, its features in them.
     void fillTree();
@@ -188,5 +206,6 @@ private:
     QAction *hideShow_ = nullptr;
     QAction *duplicate_ = nullptr;
     bool syncing_ = false; ///< tree or editor being filled by code
+    class QAbstractItemView *editing_ = nullptr; ///< see watchEdits
     bool replacing_ = false; ///< the viewer's picker is replaceInput's
 };

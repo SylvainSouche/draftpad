@@ -1,5 +1,6 @@
-// Printing and PDF export: the drawing on paper, black on white,
-// without what only helps on the screen.
+// Printing and PDF export: the drawing on paper, in the print styles
+// (black on white unless changed), without what only helps on the
+// screen.
 #include "MainWindow.h"
 #include "Settings.h"
 #include "Viewer.h"
@@ -29,6 +30,8 @@
 
 #include <algorithm>
 #include <functional>
+#include <set>
+#include <string>
 #include <utility>
 
 // @impl 0f87-6b20-2726-41f3
@@ -150,7 +153,8 @@ std::optional<QRectF> Viewer::drawingExtent(bool constraints) const
     const std::vector<const Shape *> order = shownOnTab(core_);
     std::vector<const Shape *> geometry;
     for (const Shape *s : order)
-        if (s->role == "geometry" && s->kind != Shape::Kind::Guide)
+        if (s->role == "geometry" && s->kind != Shape::Kind::Guide &&
+            !s->axis)
             geometry.push_back(s);
     std::optional<QRectF> box = shapesExtent(geometry);
     // A dimension's leader may be away from what it measures: the page
@@ -202,22 +206,29 @@ void Viewer::paintPage(QPainter &p, QSizeF page, std::optional<double> ratio,
     p.save();
     p.setRenderHint(QPainter::Antialiasing);
     p.setClipRect(QRectF(QPointF(), page));
-    // Geometry, points over the rest; its own color, else black, and
-    // construction gray. No guides; constraints if asked, as
-    // annotations.
+    // Geometry, points over the rest, in the print styles. No guides;
+    // constraints if asked, as annotations.
+    // @impl 0f87-6b22-88ef-7110
+    // Walls without their lines, nor the points only those are on.
+    drawWalls(p, order);
+    drawOpenings(p, order);
+    std::set<std::string> ofAxes, ofOthers;
+    for (const Shape *s : order)
+        if (s->role == "geometry")
+            for (const nlohmann::json &r :
+                 s->data.value("refs", nlohmann::json::array()))
+                if (r.is_string())
+                    (s->axis ? ofAxes : ofOthers).insert(r);
     for (int pass = 1; pass <= 2; ++pass)
         for (const Shape *s : order) {
+            if (s->axis || s->face ||
+                (s->anonymous && ofAxes.count(s->id) &&
+                 !ofOthers.count(s->id)))
+                continue;
             if (s->role != "geometry" || s->kind == Shape::Kind::Guide ||
                 (s->kind == Shape::Kind::Point) != (pass == 2))
                 continue;
-            QColor color = s->graphics.color.isValid() ? s->graphics.color
-                           : s->construction ? QColor(Qt::gray)
-                                             : QColor(Qt::black);
-            double width = s->graphics.width > 0 &&
-                                   s->kind != Shape::Kind::Point
-                               ? s->graphics.width
-                               : graphics::kLineWidth;
-            drawShape(p, *s, color, width);
+            drawShape(p, *s, lookOf(*s));
         }
     for (const Shape *s : order)
         if (s->role == "annotation" ||

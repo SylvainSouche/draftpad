@@ -55,7 +55,7 @@ position, the scale and the units.
 File > Open Recent lists the last 5 drawings opened or saved, newest
 first; one whose file is gone leaves the list when chosen.
 File > Print prints the active tab's drawing fitted to the page, black
-on white, without the grid, guides or selection: its dialog shows the
+on white unless the print styles say otherwise, without the grid, guides or selection: its dialog shows the
 page, landscape or portrait (as suits the drawing), then the system's
 print dialog chooses printer and paper. File > Export PDF writes it on
 one page of a standard paper size, landscape or portrait, at a drawing
@@ -81,6 +81,49 @@ in, up to zoom out) and released pans again; releasing the middle one
 ends it. With space held the two swap: the left button pans and the
 middle one zooms. F reframes, Shift+F zooms on the selection; Alt+Left
 and Alt+Right undo and redo view changes.
+
+### Walls
+
+Wall, in the Operations toolbar and the Geometry menu, turns lines into
+walls. It asks for a width (`20 cm`; without a unit, in the drawing's)
+and a position: centered on the line, or all on its left or on its
+right, going from its start to its end. With lines selected, they become
+walls at once; otherwise, click them one by one until Escape.
+
+The line stays, drawn as construction geometry, with the two faces of
+the wall on either side. It is not flagged as construction, though: it
+goes on following its constraints, and the wall follows it. Walls that
+meet at their ends, at a T or by crossing are joined, and filled as one.
+Faces and their corners are snapped to, constrained and measured as any
+line: a distance between two faces is the inside of a room, and as a
+constraint it moves the walls.
+
+A click on a wall selects it; its width and its position are in the
+parameter editor, and Wall on the walls selected changes them all. Split,
+Cut and Relimit on a wall give walls. Deleting a wall leaves its line.
+Printed, walls are without their lines. Only straight lines become
+walls, not arcs.
+
+### Openings, doors and windows
+
+Opening, Door and Window, next to Wall, ask for a width, then put one in
+each wall clicked, until Escape; it is shown under the mouse first, red
+where there is no room. A door opens on the side of the wall the mouse
+is on; shift hinges it at its other side.
+
+An opening is a layer over a split of its wall: the wall is in two
+stretches there, each with its own faces, and closes again when the
+opening is deleted. The sides of an opening are lines to snap to,
+measure from and constrain: a distance constraint from a corner to a
+side places the door. Otherwise it keeps its distance to the end of the
+wall it is the nearest to; drag it to slide it along. Moved, turned or
+made thicker, the wall takes its openings with it; cut, each stays on
+its part.
+
+The parameter editor has its width, its position and the end that is
+measured from, its kind (a door can become a window), and a door's hinge
+and swing, also in its context menu. One that no longer fits its wall, or
+meets another, is red and says why.
 
 ### Constraints and annotations
 
@@ -135,6 +178,16 @@ width, and for a point its symbol (cross, plus, small or big dot,
 circle, square) and size; Default goes back to the usual look. With
 several features selected, the editor shows only their graphics and
 sets them on all.
+
+View > Styles edits that usual look, for each kind of entity: points,
+lines, circles, arcs, walls (their fill too), doors, windows,
+construction geometry, guides, annotations and constraints (with the
+colors of the fully and the over-constrained ones). Its Screen tab is for the view, in pixels, its Print tab for
+printing and PDF, in millimeters: color, line pattern and width, a
+point's symbol and size, the font and the height of the text of notes
+and of points' names. The view follows while the dialog is open; Cancel
+puts everything back, Restore Defaults gives the tab shown its built-in
+look. A feature's own graphics win over these styles. They are the user's settings, not part of the drawing.
 
 ![Pipe selected: its graphics and attributes in the parameter editor,
 listed under it in the tree](docs/images/attributes.png)

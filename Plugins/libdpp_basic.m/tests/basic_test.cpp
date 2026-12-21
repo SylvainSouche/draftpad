@@ -1857,6 +1857,436 @@ ATF_TEST_CASE_BODY(dimension_values)
     }
 }
 
+namespace {
+
+/// The faces of a wall: left, then right.
+std::pair<json, json> facesOf(Fixture &fx, const std::string &wall)
+{
+    const json w = fx.run("feature.get", {{"id", wall}});
+    json left, right;
+    for (const json &f : fx.run("feature.list", {{"type", "face"}}))
+        if (f["refs"][0] == w["id"])
+            (f["props"]["side"] == "left" ? left : right) = f;
+    return {left, right};
+}
+
+bool at(const json &feature, const char *vertex, double x, double y)
+{
+    const json &v = feature["vertices"][vertex];
+    return near(v[0], x) && near(v[1], y);
+}
+
+} // namespace
+
+ATF_TEST_CASE_WITHOUT_HEAD(walls_corners);
+ATF_TEST_CASE_BODY(walls_corners)
+{
+    // Two walls of different widths at a right angle: mitred.
+    Fixture fx;
+    segment(fx, "L", "A", {0, 0}, "B", {100, 0});
+    fx.create({{"type", "point"}, {"name", "C"}, {"params", {100, 80}}});
+    fx.create({{"type", "line"}, {"name", "M"}, {"refs", {"B", "C"}}});
+    json made = fx.run("geometry.wall", {{"ids", {"L"}}, {"width", 20}});
+    ATF_REQUIRE_EQ(made["walls"].size(), 1);
+    ATF_REQUIRE_EQ(made["walls"][0]["name"], "Wall1");
+    auto [l, r] = facesOf(fx, "Wall1"); // alone: square ends
+    ATF_REQUIRE(at(l, "start", 0, 10) && at(l, "end", 100, 10));
+    ATF_REQUIRE(at(r, "start", 0, -10) && at(r, "end", 100, -10));
+    fx.run("geometry.wall", {{"ids", {"M"}}, {"width", "1 cm"}});
+    std::tie(l, r) = facesOf(fx, "Wall1");
+    ATF_REQUIRE(at(l, "end", 95, 10) && at(r, "end", 105, -10));
+    std::tie(l, r) = facesOf(fx, "Wall2");
+    ATF_REQUIRE(at(l, "start", 95, 10) && at(r, "start", 105, -10));
+    ATF_REQUIRE(at(l, "end", 95, 80) && at(r, "end", 105, 80));
+    // The line stays, still an ordinary one to the solver.
+    const json line = fx.run("feature.get", {{"id", "L"}});
+    ATF_REQUIRE(line.value("active", true));
+    ATF_REQUIRE(!line.value("construction", false));
+    // Again, it is changed, not added; by a face of it too.
+    fx.run("geometry.wall",
+           {{"ids", {l["id"]}}, {"width", 30}, {"side", "left"}});
+    ATF_REQUIRE_EQ(fx.run("feature.list", {{"type", "wall"}}).size(), 2);
+    std::tie(l, r) = facesOf(fx, "Wall2");
+    ATF_REQUIRE(at(l, "end", 70, 80) && at(r, "end", 100, 80));
+    // Refused: no line, no width, no such side.
+    ATF_REQUIRE_EQ(errorCode(fx, "geometry.wall", {{"ids", {"A"}}}),
+                   "bad-feature");
+    ATF_REQUIRE_EQ(errorCode(fx, "geometry.wall",
+                             {{"ids", {"L"}}, {"width", 0}}),
+                   "bad-feature");
+    ATF_REQUIRE_EQ(errorCode(fx, "geometry.wall",
+                             {{"ids", {"L"}}, {"side", "top"}}),
+                   "bad-feature");
+    // The default width: 200 mm, whatever the unit.
+    Fixture metres;
+    metres.run("document.new", {{"unit", "m"}});
+    segment(metres, "L", "A", {0, 0}, "B", {10, 0});
+    metres.run("geometry.wall", {{"ids", {"L"}}});
+    ATF_REQUIRE(near(
+        metres.run("feature.get", {{"id", "Wall1"}})["props"]["width"],
+        0.2));
+}
+
+ATF_TEST_CASE_WITHOUT_HEAD(walls_joints);
+ATF_TEST_CASE_BODY(walls_joints)
+{
+    // A T: the partition stops at the near face; a wall in line goes on
+    // without a corner, whatever the widths.
+    Fixture fx;
+    segment(fx, "L", "A", {0, 0}, "B", {100, 0});
+    segment(fx, "T", "C", {50, 0}, "D", {50, 60});
+    fx.create({{"type", "point"}, {"name", "E"}, {"params", {200, 0}}});
+    fx.create({{"type", "line"}, {"name", "N"}, {"refs", {"B", "E"}}});
+    fx.run("geometry.wall", {{"ids", {"L", "T"}}, {"width", 20}});
+    fx.run("geometry.wall", {{"ids", {"N"}}, {"width", 10}});
+    auto [l, r] = facesOf(fx, "Wall1");
+    ATF_REQUIRE(at(l, "start", 0, 10) && at(l, "end", 100, 10));
+    std::tie(l, r) = facesOf(fx, "Wall2");
+    ATF_REQUIRE(at(l, "start", 40, 10) && at(r, "start", 60, 10));
+    std::tie(l, r) = facesOf(fx, "Wall3");
+    ATF_REQUIRE(at(l, "start", 100, 5) && at(r, "start", 100, -5));
+    // Its line from the other wall's face: the same.
+    fx.run("feature.set", {{"id", "C"}, {"params", {50, 10}}});
+    std::tie(l, r) = facesOf(fx, "Wall2");
+    ATF_REQUIRE(at(l, "start", 40, 10) && at(r, "start", 60, 10));
+    // Inside a wall: it is found there, after its faces and its line.
+    json hits = fx.run("input.candidates",
+                       {{"at", {20, 5}}, {"tolerance", 1}})["features"];
+    ATF_REQUIRE_EQ(hits.size(), 1);
+    ATF_REQUIRE_EQ(hits[0]["id"],
+                   fx.run("feature.get", {{"id", "Wall1"}})["id"]);
+    // On another tab, no joint.
+    Fixture two;
+    segment(two, "L", "A", {0, 0}, "B", {100, 0});
+    two.run("geometry.wall", {{"ids", {"L"}}, {"width", 20}});
+    two.run("tab.create");
+    segment(two, "M", "C", {100, 0}, "D", {100, 50});
+    two.run("geometry.wall", {{"ids", {"M"}}, {"width", 20}});
+    std::tie(l, r) = facesOf(two, "Wall1");
+    ATF_REQUIRE(at(l, "end", 100, 10) && at(r, "end", 100, -10));
+}
+
+ATF_TEST_CASE_WITHOUT_HEAD(walls_driven);
+ATF_TEST_CASE_BODY(walls_driven)
+{
+    // A room: its inside is measured, and driven, from face to face.
+    Fixture fx;
+    for (auto [n, x, y] : {std::tuple{"A", 0.0, 0.0}, {"B", 400.0, 0.0},
+                           {"C", 400.0, 300.0}, {"D", 0.0, 300.0}})
+        fx.create({{"type", "point"}, {"name", n}, {"params", {x, y}}});
+    for (auto [n, a, b] : {std::tuple{"AB", "A", "B"}, {"BC", "B", "C"},
+                           {"CD", "C", "D"}, {"DA", "D", "A"}})
+        fx.create({{"type", "line"}, {"name", n}, {"refs", {a, b}}});
+    for (const char *n : {"AB", "CD"})
+        fx.create({{"type", "horizontal"}, {"refs", {n}}});
+    for (const char *n : {"BC", "DA"})
+        fx.create({{"type", "vertical"}, {"refs", {n}}});
+    fx.create({{"type", "fixed"}, {"refs", {"A"}}});
+    fx.run("geometry.wall",
+           {{"ids", {"AB", "BC", "CD", "DA"}}, {"width", 20}});
+    // Counterclockwise: the left faces are the inside.
+    const json in = facesOf(fx, "Wall2").first["id"],
+               out = facesOf(fx, "Wall4").first["id"],
+               floor = facesOf(fx, "Wall1").first["id"];
+    json d = fx.create({{"type", "distance"}, {"name", "Room"},
+                        {"refs", {in, out}},
+                        {"props", {{"constraint", true}}}});
+    ATF_REQUIRE(near(d["measure"], 380));
+    fx.run("feature.set", {{"id", "Room"}, {"strict", true},
+                           {"props", {{"value", 500}}}});
+    ATF_REQUIRE(near(fx.at("B").x, 520) && near(fx.at("C").x, 520));
+    ATF_REQUIRE(near(fx.at("A").x, 0));
+    d = fx.create({{"type", "length"}, {"name", "Inside"},
+                   {"refs", {floor}}, {"props", {{"constraint", false}}}});
+    ATF_REQUIRE(near(d["measure"], 500));
+    // A wider wall: the inside stays, the line gives way.
+    fx.run("feature.set", {{"id", "Wall2"}, {"props", {{"width", 60}}}});
+    ATF_REQUIRE(near(fx.at("B").x, 540));
+    // The last use of a face gone, the face stays; its wall gone, it
+    // goes, and the line stays.
+    fx.run("feature.delete", {{"ids", {"Room"}}});
+    fx.run("feature.delete", {{"ids", {"Inside"}}});
+    ATF_REQUIRE_EQ(fx.run("feature.list", {{"type", "face"}}).size(), 8);
+    fx.run("feature.delete", {{"ids", {"Wall2"}}});
+    ATF_REQUIRE_EQ(fx.run("feature.list", {{"type", "face"}}).size(), 6);
+    ATF_REQUIRE(fx.session->document().findByName("BC") != nullptr);
+    fx.run("edit.undo");
+    // Moved, its line moves; hidden, its faces are.
+    fx.run("feature.delete", {{"ids", {"AB"}}, {"cascade", true}});
+    fx.run("feature.move", {{"ids", {"Wall2"}}, {"by", {10, 0}}});
+    ATF_REQUIRE(near(fx.at("B").x, 550));
+    fx.run("feature.hide", {{"ids", {"Wall2"}}});
+    ATF_REQUIRE(facesOf(fx, "Wall2").first.value("hidden", false));
+    // Saved and read again.
+    const json saved = documentToJson(fx.session->document());
+    Fixture again;
+    documentFromJson(again.session->document(), saved);
+    ATF_REQUIRE(documentToJson(again.session->document()) == saved);
+}
+
+ATF_TEST_CASE_WITHOUT_HEAD(walls_cut_and_copied);
+ATF_TEST_CASE_BODY(walls_cut_and_copied)
+{
+    Fixture fx;
+    segment(fx, "L", "A", {0, 0}, "B", {100, 0});
+    fx.run("geometry.wall",
+           {{"ids", {"L"}}, {"width", 20}, {"side", "left"}});
+    // A face of it split: its line is, and the parts are walls.
+    const json face = facesOf(fx, "Wall1").first["id"];
+    json cut = fx.run("geometry.split",
+                      {{"id", face}, {"at", {{30, 20}, {60, 20}}}});
+    ATF_REQUIRE_EQ(cut["parts"].size(), 3);
+    json walls = json::array();
+    for (const json &w : fx.run("feature.list", {{"type", "wall"}}))
+        if (w.value("active", true))
+            walls.push_back(w);
+    ATF_REQUIRE_EQ(walls.size(), 3);
+    for (const json &w : walls) {
+        ATF_REQUIRE(near(w["props"]["width"], 20));
+        ATF_REQUIRE_EQ(w["props"]["side"], "left");
+    }
+    auto [l, r] = facesOf(fx, walls[1]["id"]);
+    ATF_REQUIRE(at(l, "start", 30, 20) && at(r, "end", 60, 0));
+    // A door: the middle wall and its line deleted.
+    fx.run("feature.delete",
+           {{"ids", {walls[1]["id"], cut["parts"][1]["id"]}}});
+    std::tie(l, r) = facesOf(fx, walls[2]["id"]);
+    ATF_REQUIRE(at(l, "start", 60, 20));
+    // Copied with its faces; mirrored, on the other side.
+    json dup = fx.run("edit.duplicate", {{"ids", {walls[0]["id"]}},
+                                         {"offset", {0, 50}}});
+    int faces = 0;
+    std::string copy;
+    for (const json &f : dup["created"]) {
+        faces += f["type"] == "face";
+        if (f["type"] == "wall")
+            copy = f["id"];
+    }
+    ATF_REQUIRE_EQ(faces, 2);
+    std::tie(l, r) = facesOf(fx, copy);
+    ATF_REQUIRE(at(l, "start", 0, 70) && at(r, "end", 30, 50));
+    json mirror = fx.run("geometry.symmetry",
+                         {{"ids", {walls[0]["id"]}},
+                          {"about", {{"frame", "x-axis"}}}});
+    for (const json &f : mirror["created"])
+        if (f["type"] == "wall")
+            copy = f["id"];
+    ATF_REQUIRE_EQ(fx.run("feature.get", {{"id", copy}})["props"]["side"],
+                   "right");
+    std::tie(l, r) = facesOf(fx, copy);
+    ATF_REQUIRE(at(r, "start", 0, -20));
+}
+
+ATF_TEST_CASE_WITHOUT_HEAD(openings_split_their_wall);
+ATF_TEST_CASE_BODY(openings_split_their_wall)
+{
+    Fixture fx;
+    segment(fx, "L", "A", {0, 0}, "B", {1000, 0});
+    fx.run("geometry.wall", {{"ids", {"L"}}, {"width", 20}});
+    auto get = [&](const std::string &id) {
+        return fx.run("feature.get", {{"id", id}});
+    };
+    auto partsOf = [&](const std::string &of, const char *type) {
+        std::map<std::string, json> m;
+        const std::string id = get(of)["id"];
+        for (const json &f : fx.run("feature.list", {{"type", type}}))
+            if (f["refs"][0] == id)
+                m[f["props"]["side"]] = f;
+        return m;
+    };
+    ATF_REQUIRE_EQ(get("Wall1")["areas"].size(), 1);
+    json door = fx.run("geometry.opening", {{"wall", "L"},
+                                            {"at", {200, 3}},
+                                            {"kind", "door"},
+                                            {"width", 90}});
+    ATF_REQUIRE_EQ(door["name"], "Door1");
+    ATF_REQUIRE_EQ(door["from"], "start");
+    ATF_REQUIRE(near(door["position"], 155));
+    // By a face; nearer the other end; a unit.
+    json window = fx.run("geometry.opening",
+                         {{"wall", partsOf("Wall1", "face")["left"]["id"]},
+                          {"at", {700, 10}},
+                          {"kind", "window"},
+                          {"width", "10 cm"}});
+    ATF_REQUIRE_EQ(window["from"], "end");
+    ATF_REQUIRE(near(window["position"], 250));
+    // Three stretches, each with its faces; the sides are lines.
+    ATF_REQUIRE_EQ(get("Wall1")["areas"].size(), 3);
+    auto first = partsOf("Wall1", "face"), second = partsOf("Door1", "face"),
+         third = partsOf("Window1", "face");
+    ATF_REQUIRE(at(first["left"], "start", 0, 10) &&
+                at(first["left"], "end", 155, 10));
+    ATF_REQUIRE(at(second["right"], "start", 245, -10) &&
+                at(second["right"], "end", 650, -10));
+    ATF_REQUIRE(at(third["left"], "start", 750, 10) &&
+                at(third["left"], "end", 1000, 10));
+    auto sides = partsOf("Door1", "jamb");
+    ATF_REQUIRE(at(sides["start"], "start", 155, -10) &&
+                at(sides["end"], "end", 245, 10));
+    // The wall longer: each keeps to its end.
+    fx.run("feature.set", {{"id", "B"}, {"params", {1100, 0}}});
+    ATF_REQUIRE(at(partsOf("Door1", "jamb")["start"], "end", 155, 10));
+    ATF_REQUIRE(at(partsOf("Window1", "jamb")["end"], "end", 850, 10));
+    // Thicker, they go through it.
+    fx.run("feature.set", {{"id", "Wall1"}, {"props", {{"width", 40}}}});
+    ATF_REQUIRE(at(partsOf("Door1", "jamb")["start"], "end", 155, 20));
+    // Its side constrained: the door goes, not the wall.
+    json d = fx.create({{"type", "distance"}, {"name", "D"},
+                        {"refs", {"A", partsOf("Door1", "jamb")["start"]
+                                           ["id"]}},
+                        {"props", {{"constraint", true}, {"value", 300}}}});
+    ATF_REQUIRE(d["solve"]["converged"]);
+    ATF_REQUIRE(near(get("Door1")["params"][0], 300));
+    ATF_REQUIRE(near(fx.at("B").x, 1100) && near(fx.at("A").x, 0));
+    fx.run("feature.set", {{"id", "D"}, {"strict", true},
+                           {"props", {{"value", 400}}}});
+    ATF_REQUIRE(near(get("Door1")["params"][0], 400));
+    // Deleted, the wall is whole again there.
+    fx.run("feature.delete", {{"ids", {"D"}}});
+    ATF_REQUIRE_EQ(partsOf("Door1", "jamb").size(), 2);
+    fx.run("feature.delete", {{"ids", {"Door1"}}});
+    ATF_REQUIRE_EQ(get("Wall1")["areas"].size(), 2);
+    ATF_REQUIRE(at(partsOf("Wall1", "face")["left"], "end", 750, 20));
+    ATF_REQUIRE_EQ(fx.run("feature.list", {{"type", "jamb"}}).size(), 2);
+    // The wall deleted, its openings go with it.
+    fx.run("feature.delete", {{"ids", {"Wall1"}}});
+    ATF_REQUIRE_EQ(fx.run("feature.list").size(), 3);
+}
+
+ATF_TEST_CASE_WITHOUT_HEAD(openings_fit_and_slide);
+ATF_TEST_CASE_BODY(openings_fit_and_slide)
+{
+    Fixture fx;
+    segment(fx, "L", "A", {0, 0}, "B", {500, 0});
+    fx.create({{"type", "point"}, {"name", "C"}, {"params", {500, 300}}});
+    fx.create({{"type", "line"}, {"name", "M"}, {"refs", {"B", "C"}}});
+    fx.run("geometry.wall", {{"ids", {"L", "M"}}, {"width", 20}});
+    auto open = [&](double x, double w) {
+        return json{{"wall", "L"}, {"at", {x, 0}}, {"width", w}};
+    };
+    auto get = [&](const std::string &id) {
+        return fx.run("feature.get", {{"id", id}});
+    };
+    // Where it would be, without making it.
+    json would = fx.run("geometry.openingAt", open(499, 100));
+    ATF_REQUIRE(near(would["area"][0][0], 390) &&
+                near(would["area"][2][0], 490) &&
+                near(would["area"][2][1], 10));
+    ATF_REQUIRE(!would.contains("problem"));
+    ATF_REQUIRE(
+        fx.run("geometry.openingAt", open(100, 600)).contains("problem"));
+    ATF_REQUIRE_EQ(fx.run("feature.list", {{"type", "opening"}}).size(), 0);
+    // As near as it fits: clear of the corner's inside.
+    json o = fx.run("geometry.opening", open(499, 100));
+    ATF_REQUIRE_EQ(o["name"], "Opening1");
+    ATF_REQUIRE(near(o["position"], 10) && o["from"] == "end");
+    // No room: too wide, over another; nothing is left of it.
+    ATF_REQUIRE_EQ(errorCode(fx, "geometry.opening", open(100, 600)),
+                   "no-room");
+    ATF_REQUIRE_EQ(errorCode(fx, "geometry.opening", open(420, 50)),
+                   "no-room");
+    ATF_REQUIRE_EQ(fx.run("feature.list", {{"type", "opening"}}).size(), 1);
+    fx.create({{"type", "point"}, {"name", "E"}, {"params", {0, 900}}});
+    fx.create({{"type", "line"}, {"name", "N"}, {"refs", {"A", "E"}}});
+    ATF_REQUIRE_EQ(errorCode(fx, "geometry.opening",
+                             {{"wall", "N"}, {"at", {0, 0}}}),
+                   "no-wall");
+    // Dragged along, and no further than the wall.
+    fx.run("feature.move", {{"ids", {"Opening1"}}, {"by", {-200, 70}}});
+    ATF_REQUIRE(near(get("Opening1")["params"][0], 190));
+    ATF_REQUIRE_EQ(get("Opening1")["props"]["from"], "start");
+    ATF_REQUIRE(near(fx.at("A").y, 0) && near(fx.at("B").y, 0));
+    fx.run("feature.move", {{"ids", {"Opening1"}}, {"by", {-900, 0}}});
+    ATF_REQUIRE(near(get("Opening1")["params"][0], 0));
+    // Another like it, in the same wall.
+    json dup = fx.run("edit.duplicate", {{"ids", {"Opening1"}},
+                                         {"offset", {30, 0}}});
+    ATF_REQUIRE_EQ(dup["created"][0]["name"], "Opening2");
+    ATF_REQUIRE_EQ(get("Opening2").value("problem", ""), "");
+    ATF_REQUIRE_EQ(errorCode(fx, "edit.copy", {{"ids", {"Opening2"}}}),
+                   "needs-wall");
+    // The wall too short: said, and all is well again after.
+    fx.run("feature.set", {{"id", "Opening2"}, {"params", {260}}});
+    fx.run("feature.set", {{"id", "B"}, {"params", {300, 0}}});
+    ATF_REQUIRE(get("Opening2").contains("problem"));
+    ATF_REQUIRE(!get("Opening1").contains("problem"));
+    fx.run("edit.undo");
+    ATF_REQUIRE(!get("Opening2").contains("problem"));
+    fx.run("feature.set", {{"id", "Opening2"}, {"params", {50}}});
+    ATF_REQUIRE_EQ(get("Opening2")["problem"], "Opening2 meets Opening1");
+}
+
+ATF_TEST_CASE_WITHOUT_HEAD(openings_cut_copied_saved);
+ATF_TEST_CASE_BODY(openings_cut_copied_saved)
+{
+    Fixture fx;
+    segment(fx, "L", "A", {0, 0}, "B", {1000, 0});
+    fx.run("geometry.wall", {{"ids", {"L"}}, {"width", 20}});
+    for (double x : {200.0, 800.0})
+        fx.run("geometry.opening", {{"wall", "L"}, {"at", {x, 0}},
+                                    {"kind", "door"}, {"width", 100}});
+    auto get = [&](const std::string &id) {
+        return fx.run("feature.get", {{"id", id}});
+    };
+    const json before = get("Door2")["areas"];
+    ATF_REQUIRE_EQ(errorCode(fx, "geometry.split",
+                             {{"id", "L"}, {"at", {{210, 0}}}}),
+                   "opening-there");
+    fx.run("geometry.split", {{"id", "L"}, {"at", {{500, 0}}}});
+    // Each on its part, where it was.
+    ATF_REQUIRE(get("Door1")["refs"][0] != get("Door2")["refs"][0]);
+    ATF_REQUIRE(get("Door2").value("active", true));
+    for (int i = 0; i < 4; ++i)
+        for (int k = 0; k < 2; ++k)
+            ATF_REQUIRE(near(get("Door2")["areas"][0][i][k],
+                             before[0][i][k]));
+    // Now older than their walls: saved, and read again.
+    const json saved = documentToJson(fx.session->document());
+    Fixture again;
+    documentFromJson(again.session->document(), saved);
+    ATF_REQUIRE(documentToJson(again.session->document()) == saved);
+    // Their wall copied, and mirrored, with them.
+    const std::string wall = get("Door1")["refs"][0];
+    fx.run("edit.duplicate", {{"ids", {wall}}, {"offset", {0, 300}}});
+    ATF_REQUIRE_EQ(fx.run("feature.list", {{"type", "opening"}}).size(), 3);
+    json mirror = fx.run("geometry.symmetry",
+                         {{"ids", {wall}}, {"about", {{"frame", "x-axis"}}}});
+    int doors = 0;
+    for (const json &f : mirror["created"])
+        if (f["type"] == "opening") {
+            ++doors;
+            ATF_REQUIRE_EQ(get(f["id"])["props"]["swing"], "right");
+        }
+    ATF_REQUIRE_EQ(doors, 1);
+}
+
+ATF_TEST_CASE_WITHOUT_HEAD(newer_input_reopens);
+ATF_TEST_CASE_BODY(newer_input_reopens)
+{
+    Fixture fx;
+    segment(fx, "L", "A", {0, 0}, "B", {50, 0});
+    fx.create({{"type", "point"}, {"name", "C"}, {"params", {90, 0}}});
+    fx.run("feature.set", {{"id", "L"}, {"refs", {"A", "C"}}});
+    const json saved = documentToJson(fx.session->document());
+    Fixture again;
+    documentFromJson(again.session->document(), saved);
+    ATF_REQUIRE(documentToJson(again.session->document()) == saved);
+    fx.run("edit.copy", {{"ids", {"L"}}});
+    fx.run("edit.paste");
+    ATF_REQUIRE_EQ(fx.run("feature.list", {{"type", "line"}}).size(), 2);
+    // A cycle, or an input that is not there, is still refused.
+    for (const char *with : {"L", "1"}) {
+        json bad = saved;
+        const std::string id = fx.run("feature.get", {{"id", "L"}})["id"];
+        for (json &f : bad["features"])
+            if (f["id"] == id)
+                f["refs"][1] = std::string(with) == "L" ? id : with;
+        Fixture other;
+        ATF_REQUIRE_THROW(Error,
+                          documentFromJson(other.session->document(), bad));
+    }
+}
+
 ATF_INIT_TEST_CASES(tcs)
 {
     ATF_ADD_TEST_CASE(tcs, cut_paste_between_tabs);
@@ -1900,4 +2330,12 @@ ATF_INIT_TEST_CASES(tcs)
     ATF_ADD_TEST_CASE(tcs, collinear_lines);
     ATF_ADD_TEST_CASE(tcs, distance_between_lines);
     ATF_ADD_TEST_CASE(tcs, dimension_values);
+    ATF_ADD_TEST_CASE(tcs, walls_corners);
+    ATF_ADD_TEST_CASE(tcs, walls_joints);
+    ATF_ADD_TEST_CASE(tcs, walls_driven);
+    ATF_ADD_TEST_CASE(tcs, walls_cut_and_copied);
+    ATF_ADD_TEST_CASE(tcs, openings_split_their_wall);
+    ATF_ADD_TEST_CASE(tcs, openings_fit_and_slide);
+    ATF_ADD_TEST_CASE(tcs, openings_cut_copied_saved);
+    ATF_ADD_TEST_CASE(tcs, newer_input_reopens);
 }

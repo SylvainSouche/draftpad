@@ -76,6 +76,23 @@ Shape shapeOf(const json &f)
             s.a = pointOf(v["start"]);
             s.b = pointOf(v["end"]);
             s.infinite = props.value("infinite", false);
+        } else if ((s.type == "face" || s.type == "jamb") &&
+                   v.contains("start")) {
+            // @impl 0f87-6b22-88ef-7110
+            s.kind = Shape::Kind::Line;
+            s.a = pointOf(v["start"]);
+            s.b = pointOf(v["end"]);
+            s.face = true;
+        } else if (s.isWall() || s.isOpening()) {
+            // @impl 0f87-6b23-d30e-854b
+            const json areas = f.value("areas", json::array());
+            for (const json &a : areas) {
+                QPolygonF polygon;
+                for (const json &p : a)
+                    polygon << pointOf(p);
+                s.areas.push_back(polygon);
+            }
+            s.problem = QString::fromStdString(f.value("problem", ""));
         } else if (s.type == "circle" && v.contains("center")) {
             s.kind = Shape::Kind::Circle;
             s.a = pointOf(v["center"]);
@@ -102,6 +119,16 @@ Shape shapeOf(const json &f)
 }
 
 } // namespace
+
+std::string Shape::prop(const char *key) const
+{
+    const auto props = data.find("props");
+    if (props == data.end())
+        return {};
+    const auto v = props->find(key);
+    return v != props->end() && v->is_string() ? v->get<std::string>()
+                                               : std::string();
+}
 
 std::vector<std::string> Shape::inputKinds() const
 {
@@ -248,6 +275,16 @@ std::optional<json> Core::run(const std::string &command, const json &params)
     return result;
 }
 
+// @impl 0f87-6b23-d30e-854b
+std::optional<json> Core::openingAt(const json &params) const
+{
+    try {
+        return session_->execute("geometry.openingAt", params);
+    } catch (const dp::Error &) {
+        return std::nullopt;
+    }
+}
+
 void Core::refresh()
 {
     std::vector<std::string> before = selection_;
@@ -256,6 +293,27 @@ void Core::refresh()
     try {
         for (const json &f : session_->execute("feature.list", json::object()))
             shapes_.push_back(shapeOf(f));
+        // @impl 0f87-6b22-88ef-7110
+        // The lines that walls are on.
+        std::set<std::string> axes;
+        // The walls openings are in.
+        std::map<std::string, std::string> walls;
+        for (const Shape &s : shapes_) {
+            if (s.active && s.isWall())
+                axes.insert(s.data["refs"][0].get<std::string>());
+            if (s.isOpening())
+                walls[s.id] = s.data["refs"][0].get<std::string>();
+        }
+        for (Shape &s : shapes_) {
+            s.axis = axes.count(s.id) > 0;
+            if (!s.face && !s.isOpening())
+                continue;
+            // The faces after an opening are its wall's.
+            s.owner = s.data["refs"][0].get<std::string>();
+            if (auto it = walls.find(s.owner);
+                s.type == "face" && it != walls.end())
+                s.owner = it->second;
+        }
         // Kept: a range over a member of a temporary would outlive it.
         const json list = session_->execute("tab.list", json::object());
         tabs_.clear();

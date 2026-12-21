@@ -25,7 +25,6 @@ using plane::distance;
 
 namespace {
 
-constexpr double kPick = 8; ///< how near a click takes a feature, pixels
 
 } // namespace
 
@@ -170,6 +169,13 @@ std::optional<QRectF> shapesExtent(const std::vector<const Shape *> &shapes)
             add(s->a + QPointF(s->radius, s->radius));
             break;
         default:
+            // A wall, or an opening with its door.
+            for (const QPolygonF &a : s->areas)
+                for (QPointF p : a)
+                    add(p);
+            for (const QPolygonF &l : walls::symbol(*s))
+                for (QPointF p : l)
+                    add(p);
             break;
         }
     }
@@ -311,6 +317,15 @@ void Viewer::consumeSelection()
             core_.setSelection({});
         return;
     }
+    // @impl 0f87-6b22-88ef-7110
+    // Wall takes every line selected, at once.
+    if (tool_ == Tool::Wall) {
+        if (const auto ids = selectedForWalls(); !ids.empty()) {
+            makeWalls(ids);
+            finish();
+        }
+        return;
+    }
     if (tool_ == Tool::Split || tool_ == Tool::Cut ||
         tool_ == Tool::Relimit) {
         if (core_.selection().size() == 1)
@@ -400,6 +415,20 @@ void Viewer::updatePrompt()
                    ? tr("Symmetry: click the axis or center; the copy "
                         "stays symmetric")
                    : tr("Symmetry: click the axis or center");
+        break;
+    case Tool::Wall:
+        what = tr("Wall: click a line");
+        break;
+    // @impl 0f87-6b23-d30e-854b
+    case Tool::Opening:
+        what = tr("Opening: click a wall");
+        break;
+    case Tool::Door:
+        what = tr("Door: click a wall, on the side it opens to; shift "
+                  "hinges it at its other side");
+        break;
+    case Tool::Window:
+        what = tr("Window: click a wall");
         break;
     case Tool::Plugin: {
         what = QString::fromStdString(plugin_.value("label", "")) + ": ";
@@ -521,6 +550,12 @@ void Viewer::selectBox(QPointF from, QPointF to, bool add)
         case Shape::Kind::Arc:
             arc(s.start, s.sweep);
             break;
+        case Shape::Kind::Other:
+            // A wall's, or an opening's; whole, whatever is in it.
+            for (const QPolygonF &a : s.areas)
+                for (qsizetype i = 0; i <= a.size() && !a.isEmpty(); ++i)
+                    pts.push_back(toScreen(a[i % a.size()]));
+            break;
         default: // guides, constraints and annotations: by click only
             break;
         }
@@ -544,7 +579,7 @@ void Viewer::selectBox(QPointF from, QPointF to, bool add)
     std::vector<std::string> sel = add ? core_.selection()
                                        : std::vector<std::string>{};
     for (const Shape &s : core_.shapes()) {
-        if (!core_.shown(s) || !core_.onActiveTab(s))
+        if (!core_.shown(s) || !core_.onActiveTab(s) || s.face)
             continue;
         std::vector<QPointF> pts = outline(s);
         if (pts.empty())
@@ -592,7 +627,9 @@ void Viewer::click(QPointF s, Qt::KeyboardModifiers mods)
         return;
     }
     if (tool_ == Tool::Split || tool_ == Tool::Cut ||
-        tool_ == Tool::Relimit || tool_ == Tool::Symmetry) {
+        tool_ == Tool::Relimit || tool_ == Tool::Symmetry ||
+        tool_ == Tool::Wall || !openingKind().empty()) {
+        shift_ = mods & Qt::ShiftModifier;
         clickOperation(s);
         return;
     }
@@ -605,6 +642,10 @@ void Viewer::click(QPointF s, Qt::KeyboardModifiers mods)
     case Tool::Cut:
     case Tool::Relimit:
     case Tool::Symmetry:
+    case Tool::Wall:
+    case Tool::Opening:
+    case Tool::Door:
+    case Tool::Window:
         return;
     case Tool::Arc:
         clickArc(in);
@@ -821,7 +862,9 @@ void Viewer::mouseMoveEvent(QMouseEvent *e)
     if (tool_ == Tool::Select)
         hoverId_ = featureAt(mouse_);
     else if (picksFeatures())
-        hoverId_ = tool_ == Tool::Symmetry && !opIdsDone_
+        hoverId_ = !openingKind().empty() ? std::string() // a preview
+                   : tool_ == Tool::Wall ? wallLineAt(mouse_)
+                   : tool_ == Tool::Symmetry && !opIdsDone_
                        ? featureAt(mouse_)
                    : target_.empty() && tool_ != Tool::Symmetry
                        ? curveAt(mouse_)
@@ -836,7 +879,8 @@ void Viewer::mouseMoveEvent(QMouseEvent *e)
     QString what;
     if (tool_ == Tool::Select || tool_ == Tool::Plugin) {
         if (const Shape *s = core_.shape(hoverId_))
-            what = s->label();
+            what = s->problem.isEmpty() ? s->label()
+                                        : s->label() + ": " + s->problem;
         else if (pickPreview_)
             what = tr("point");
     } else if (under_.candidates.front().kind != Candidate::Kind::Free) {
@@ -1139,17 +1183,52 @@ void drawPoint(QPainter &p, QPointF c, const QString &symbol, double size,
 
 } // namespace graphics
 
-void Viewer::drawShape(QPainter &p, const Shape &s, const QColor &color,
-                       double thick, bool label)
+// @impl 0f87-6b22-5a9a-6a83
+EntityStyle Viewer::defaultStyle(Entity e) const
 {
+    EntityStyle s =
+        Styles::current().of(page_ ? Medium::Print : Medium::Screen, e);
+    if (page_) { // millimeters, on a page in points
+        s.width *= 72 / 25.4;
+        s.size *= 72 / 25.4;
+        s.text *= 72 / 25.4;
+    }
+    return s;
+}
+
+// @impl 0f87-6b22-5a9a-6a83
+EntityStyle Viewer::lookOf(const Shape &s) const
+{
+    EntityStyle look = defaultStyle(entityOf(s));
+    if (s.kind == Shape::Kind::Point) {
+        // A construction point keeps a point's symbol and text.
+        const EntityStyle point = defaultStyle(Entity::Point);
+        look.point = point.point;
+        look.size = point.size;
+        look.font = point.font;
+        look.text = point.text;
+    }
     // @impl 0f87-6b1c-26e7-7408
-    // Its own pattern, else dashed for construction and other tabs.
-    QPen pen(color, thick);
-    if (label && !s.graphics.line.isEmpty())
-        pen.setStyle(graphics::penStyle(s.graphics.line));
-    else if (s.construction || !label)
-        pen.setStyle(Qt::DashLine);
-    p.setPen(pen);
+    const Shape::Graphics &g = s.graphics;
+    if (g.color.isValid())
+        look.color = g.color;
+    if (!g.line.isEmpty())
+        look.line = g.line;
+    if (g.width > 0)
+        look.width = g.width;
+    if (!g.point.isEmpty())
+        look.point = g.point;
+    if (g.size > 0)
+        look.size = g.size;
+    return look;
+}
+
+void Viewer::drawShape(QPainter &p, const Shape &s, const EntityStyle &look,
+                       bool chosen, bool label)
+{
+    const QColor &color = look.color;
+    const double thick = look.width;
+    p.setPen(QPen(color, thick, graphics::penStyle(look.line)));
     p.setBrush(Qt::NoBrush);
     switch (s.kind) {
     case Shape::Kind::Point: {
@@ -1199,34 +1278,36 @@ void Viewer::drawShape(QPainter &p, const Shape &s, const QColor &color,
                 }
             }
         }
+        // Its name, beside a symbol of that size.
+        auto name = [&](double size) {
+            const QFont was = p.font();
+            p.setFont(graphics::textFont(look, was));
+            p.drawText(c + QPointF(size / 2 + 2, -size / 2 - 2), s.name);
+            p.setFont(was);
+        };
         const SymbolArt *marker =
             g.point == "svg" ? symbolArt(core_, g.marker) : nullptr;
         if (marker) {
             const double size =
-                (g.size > 0 ? g.size : 3 * graphics::kPointSize) +
-                (thick > graphics::kLineWidth && label ? 2 : 0);
+                (g.size > 0 ? g.size
+                            : 3 * defaultStyle(Entity::Point).size) +
+                (chosen ? 2 : 0);
             drawSymbol(p, *marker, c, size, color,
                        g.width > 0 ? std::max(1.0, g.width / 2) : 1);
             if (label && !s.anonymous) {
                 p.setPen(QPen(color, thick));
-                p.drawText(c + QPointF(size / 2 + 2, -size / 2 - 2),
-                           s.name);
+                name(size);
             }
         } else if (s.anonymous && g.point.isEmpty() && g.size <= 0) {
             p.setPen(Qt::NoPen);
             p.setBrush(color);
             p.drawEllipse(c, thick + 0.5, thick + 0.5);
         } else {
-            // Its symbol, its size: what is unset, the default cross.
-            const double size =
-                (g.size > 0 ? g.size : graphics::kPointSize) +
-                (thick > graphics::kLineWidth && label ? 2 : 0);
-            graphics::drawPoint(p, c, g.point, size, color,
-                                g.width > 0 ? std::max(g.width, thick)
-                                            : thick);
+            // Its symbol, its size: what is unset, the default's.
+            const double size = look.size + (chosen ? 2 : 0);
+            graphics::drawPoint(p, c, look.point, size, color, thick);
             if (label && !s.anonymous)
-                p.drawText(c + QPointF(size / 2 + 2, -size / 2 - 2),
-                           s.name);
+                name(size);
         }
         break;
     }
@@ -1264,10 +1345,6 @@ void Viewer::drawShape(QPainter &p, const Shape &s, const QColor &color,
         break;
     }
     case Shape::Kind::Guide: {
-        p.setPen(QPen(color, thick - 0.5,
-                      s.graphics.line.isEmpty()
-                          ? Qt::DashLine
-                          : graphics::penStyle(s.graphics.line)));
         if (s.vertical) {
             double x = toScreen({s.position, 0}).x();
             p.drawLine(QPointF(x, 0), QPointF(x, height()));
@@ -1338,7 +1415,8 @@ void Viewer::paintView(QPainter &p)
     for (const Shape &s : core_.shapes())
         if (s.active && !core_.onActiveTab(s) && core_.shown(s) &&
             s.role == "geometry" && core_.showing().otherTabs)
-            drawShape(p, s, palette::otherTab, 1, false);
+            drawShape(p, s, {palette::otherTab, "dash", 1, "cross", 8},
+                      false, false);
 
     // The active tab, its layers from the bottom of the list up, so
     // that the top one is drawn over the rest; in each, guides under
@@ -1351,7 +1429,11 @@ void Viewer::paintView(QPainter &p)
                      [this](const Shape *a, const Shape *b) {
                          return core_.layerRank(*a) > core_.layerRank(*b);
                      });
-    for (int pass = 0; pass < 3; ++pass)
+    for (int pass = 0; pass < 3; ++pass) {
+        if (pass == 1) {
+            drawWalls(p, order);
+            drawOpenings(p, order);
+        }
         for (const Shape *shape : order) {
             const Shape &s = *shape;
             int want = s.kind == Shape::Kind::Guide   ? 0
@@ -1372,20 +1454,19 @@ void Viewer::paintView(QPainter &p)
             // @impl 0f87-6b1c-26e7-7408
             // Its own color and width; selected or about to be, the
             // selection's color, a little wider.
-            QColor color = s.graphics.color.isValid() ? s.graphics.color
-                           : s.kind == Shape::Kind::Guide ? palette::guide
-                           : s.construction ? palette::construction
-                                            : palette::geometry;
-            double width = s.graphics.width > 0 ? s.graphics.width
-                                                : graphics::kLineWidth;
-            if (s.kind == Shape::Kind::Point)
-                width = graphics::kLineWidth; // its strokes: drawShape
+            EntityStyle look = lookOf(s);
+            // @impl 0f87-6b22-88ef-7110
+            // A wall's face is part of the outline, unless it is what
+            // a click would take.
+            if (s.face && !chosen && !pre)
+                continue;
             if (chosen || pre) {
-                color = pre ? palette::hover : palette::selected;
-                width = std::max(2.5, width + 1);
+                look.color = pre ? palette::hover : palette::selected;
+                look.width = std::max(2.0, look.width + 1);
             }
-            drawShape(p, s, color, width);
+            drawShape(p, s, look, chosen || pre);
         }
+    }
 
     // @impl 0f87-6b19-b5f8-d7f9
     // Constraints and annotations over the geometry.
@@ -1425,6 +1506,7 @@ void Viewer::paintView(QPainter &p)
     // The snap: a square on a point or vertex, a cross on a crossing,
     // a ring on a curve.
     drawToolPreview(p);
+    drawOpeningPreview(p);
     if (tool_ != Tool::Select && !picksFeatures() && preview_ &&
         preview_->kind != Candidate::Kind::Free) {
         p.setPen(QPen(palette::hover, 1.5));

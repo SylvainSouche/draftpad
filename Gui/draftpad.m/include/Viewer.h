@@ -4,6 +4,8 @@
 #pragma once
 
 #include "Core.h"
+#include "Styles.h"
+#include "Walls.h"
 
 #include <QElapsedTimer>
 #include <QPixmap>
@@ -24,10 +26,6 @@ class GpuSurface;
 // @impl 0f87-6b1c-26e7-7408
 /// Drawing a feature's graphics, in the view and in the editor's lists.
 namespace graphics {
-
-/// The default point symbol's size, and a line's width, in pixels.
-inline constexpr double kPointSize = 8;
-inline constexpr double kLineWidth = 1.5;
 
 /// The pen pattern of a line setting ("dash"...); solid by default.
 Qt::PenStyle penStyle(const QString &line);
@@ -58,6 +56,8 @@ public:
     static constexpr double kRuler = 20; ///< a ruler's width, in pixels
     /// The length of the origin reference's arms, in pixels.
     static constexpr double kOriginArm = 40;
+    /// How near a click takes a feature, in pixels.
+    static constexpr double kPick = 8;
     /// The commands that take mouse input: Select, the geometry, the
     /// geometric operations; Plugin is a tool a plugin describes (a
     /// constraint or annotation).
@@ -72,6 +72,10 @@ public:
         Cut,
         Relimit,
         Symmetry,
+        Wall,
+        Opening,
+        Door,
+        Window,
         Plugin
     };
 
@@ -89,6 +93,14 @@ public:
     /// or makes a one-shot copy.
     void setKeepSymmetric(bool on) { keepSymmetric_ = on; }
     bool keepSymmetric() const { return keepSymmetric_; }
+    // @impl 0f87-6b22-88ef-7110
+    /// The width and the side Wall gives the lines it is given.
+    void setWall(const walls::Settings &s) { wall_ = s; }
+    // @impl 0f87-6b23-d30e-854b
+    /// The width of what Opening, Door and Window make, as typed.
+    void setOpeningWidth(const QString &width) { openingWidth_ = width; }
+    /// The lines and walls among the selected features: what Wall takes.
+    std::vector<std::string> selectedForWalls() const;
     /// Ends a command that takes any number of clicks (polyline, split,
     /// the features of a symmetry), as Enter or a double click do.
     void complete();
@@ -239,9 +251,16 @@ private:
     QPixmap gridCache_;
     void paintGrid(QPainter &p);
     QString gridKey_;
-    /// Draws a feature; another tab's (label false) has no names.
-    void drawShape(QPainter &p, const Shape &s, const QColor &color,
-                   double thick, bool label = true);
+    // @impl 0f87-6b22-5a9a-6a83
+    /// A default style, for the screen or the page being printed, its
+    /// sizes in the painter's units.
+    EntityStyle defaultStyle(Entity e) const;
+    /// How a feature looks: its own graphics, else the default's.
+    EntityStyle lookOf(const Shape &s) const;
+    /// Draws a feature, bigger if chosen (selected, or what a click
+    /// would take); another tab's (label false) has no names.
+    void drawShape(QPainter &p, const Shape &s, const EntityStyle &look,
+                   bool chosen = false, bool label = true);
 
     // The arc, the polyline and the operations (GeometryTools.cpp).
     void clickArc(const Input &in);
@@ -251,6 +270,25 @@ private:
     /// Forgets the inputs the geometry tools and operations took.
     void resetOperation();
     void clickOperation(QPointF screen);
+    // @impl 0f87-6b22-88ef-7110
+    /// Makes walls of lines, or changes those they have (Walls.cpp).
+    void makeWalls(const std::vector<std::string> &ids);
+    /// The line, or the wall, that Wall would take at a screen position.
+    std::string wallLineAt(QPointF screen);
+    /// Draws the walls among shapes: their fill, and one outline.
+    void drawWalls(QPainter &p, const std::vector<const Shape *> &shown);
+    walls::Settings wall_{"200 mm", "center"};
+    // @impl 0f87-6b23-d30e-854b
+    /// Draws the doors and windows among shapes, and any opening that is
+    /// selected, or has a problem.
+    void drawOpenings(QPainter &p, const std::vector<const Shape *> &shown);
+    /// The kind of opening the tool makes; empty for another tool.
+    std::string openingKind() const;
+    /// What the tool would ask of geometry.opening at a screen position:
+    /// null off the walls. flip hinges a door at its other side.
+    nlohmann::json openingAsked(QPointF screen, bool flip);
+    void drawOpeningPreview(QPainter &p);
+    QString openingWidth_ = "900 mm";
     /// A line, circle or arc of the active tab under a screen position.
     std::string curveAt(QPointF screen);
     /// A point, line, circle or arc under a screen position, of any tab.
@@ -275,7 +313,8 @@ private:
     /// The feature under a screen position: a note first, then the
     /// frame, then the nearest geometry.
     std::string featureAt(QPointF screen);
-    QColor noteColor(const Shape &s) const;
+    /// How a constraint or an annotation looks, as it is now.
+    EntityStyle noteLook(const Shape &s) const;
     /// Draws a constraint or annotation; inputs, when given, stand for
     /// its refs (a preview, whose inputs need not be features yet).
     void drawNote(QPainter &p, const Shape &s,

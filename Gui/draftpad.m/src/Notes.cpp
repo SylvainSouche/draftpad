@@ -4,6 +4,7 @@
 
 #include "Palette.h"
 #include "Plane.h"
+#include "Settings.h"
 
 #include <QContextMenuEvent>
 #include <QFontMetricsF>
@@ -31,6 +32,7 @@ void arrow(QPainter &p, QPointF tip, QPointF from)
     QPolygonF head({tip, tip - u * 8 + n * 3, tip - u * 8 - n * 3});
     p.save();
     p.setBrush(p.pen().color());
+    p.setPen(QPen(p.pen().color(), p.pen().widthF())); // solid
     p.drawPolygon(head);
     p.restore();
 }
@@ -66,6 +68,12 @@ QString Viewer::toolKey() const
         return "relimit";
     case Tool::Symmetry:
         return "symmetry";
+    case Tool::Wall:
+        return "wall";
+    case Tool::Opening:
+    case Tool::Door:
+    case Tool::Window:
+        return QString::fromStdString(openingKind());
     case Tool::Plugin:
         return "tool:" + QString::fromStdString(plugin_.value("name", ""));
     case Tool::Select:
@@ -318,9 +326,45 @@ std::string Viewer::featureAt(QPointF screen)
     // On the canvas, what is selected is on the active tab; another
     // tab's geometry is there for the tools, and in the tree.
     look(screen);
+    const bool whole =
+        !picker && (tool_ == Tool::Select || tool_ == Tool::Symmetry);
     for (const std::string &id : under_.features)
-        if (const Shape *s = core_.shape(id); s && core_.onActiveTab(*s))
+        if (const Shape *s = core_.shape(id); s && core_.onActiveTab(*s)) {
+            // @impl 0f87-6b22-88ef-7110
+            // A face is for the tools that take a line; what is selected
+            // or copied is its wall.
+            if (s->face && whole)
+                return s->owner;
+            // @impl 0f87-6b23-d30e-854b
+            // In an opening, the opening, not its wall's line.
+            if (s->axis && whole)
+                for (const std::string &other : under_.features)
+                    if (const Shape *o = core_.shape(other);
+                        o && o->isOpening() && core_.onActiveTab(*o))
+                        return other;
             return id;
+        }
+    // A door by its leaf or its arc, which are out of the wall.
+    if (whole)
+        for (const Shape &s : core_.shapes()) {
+            if (!s.isOpening() || !s.active || !core_.onActiveTab(s) ||
+                !core_.shown(s))
+                continue;
+            for (const QPolygonF &line : walls::symbol(s))
+                for (qsizetype i = 1; i < line.size(); ++i) {
+                    const QPointF a = toScreen(line[i - 1]);
+                    const QPointF d = toScreen(line[i]) - a, m = screen - a;
+                    const double len = QPointF::dotProduct(d, d);
+                    const double t =
+                        len > 0 ? std::clamp(
+                                      QPointF::dotProduct(m, d) / len, 0.0,
+                                      1.0)
+                                : 0;
+                    const QPointF off = m - d * t;
+                    if (std::hypot(off.x(), off.y()) <= kPick)
+                        return s.id;
+                }
+        }
     return std::string();
 }
 
@@ -340,29 +384,42 @@ void Viewer::contextMenuEvent(QContextMenuEvent *e)
 
 // --- drawing --------------------------------------------------------------
 
-QColor Viewer::noteColor(const Shape &s) const
+// @impl 0f87-6b22-5a9a-6a83
+EntityStyle Viewer::noteLook(const Shape &s) const
 {
-    if (page_) // @impl 0f87-6b20-2726-41f3
-        return Qt::black;
-    if (core_.selected(s.id))
-        return palette::selected;
-    if (s.id == hoverId_)
-        return palette::hover;
-    if (s.role == "annotation")
-        return palette::annotation;
-    // @impl 0f87-6b19-b5f8-d7f9
-    if (core_.overConstrained(s.id))
-        return palette::over;
-    // @impl 0f87-6b19-e83a-7df9
-    // Orange once the constraints linked with it leave no degree of
-    // freedom.
-    return core_.groupFull(s.id) ? palette::full : palette::constraint;
+    const bool annotation = s.role == "annotation";
+    EntityStyle look =
+        defaultStyle(annotation ? Entity::Annotation : Entity::Constraint);
+    if (page_)
+        return look;
+    if (core_.selected(s.id) || s.id == hoverId_) {
+        look.color = core_.selected(s.id) ? palette::selected
+                                          : palette::hover;
+        look.width = std::max(2.0, look.width + 0.8);
+    } else if (!annotation) {
+        // @impl 0f87-6b19-b5f8-d7f9
+        if (core_.overConstrained(s.id))
+            look.color = defaultStyle(Entity::ConstraintOver).color;
+        // @impl 0f87-6b19-e83a-7df9
+        // Orange once the constraints linked with it leave no degree of
+        // freedom.
+        else if (core_.groupFull(s.id))
+            look.color = defaultStyle(Entity::ConstraintFull).color;
+    }
+    return look;
 }
 
 // @impl 0f87-6b19-b5f8-d7f9
 void Viewer::drawNote(QPainter &p, const Shape &s,
                       const std::vector<const Shape *> *inputs)
 {
+    // The text in the font and as high as its style says; its labels as
+    // much further from what they are about.
+    struct Font {
+        QPainter &p;
+        QFont was;
+        ~Font() { p.setFont(was); }
+    } const font{p, p.font()};
     const json &f = s.data;
     const json props = f.value("props", json::object());
     const bool preview = inputs != nullptr;
@@ -377,10 +434,18 @@ void Viewer::drawNote(QPainter &p, const Shape &s,
     std::vector<json> frames;
     for (const json &r : f.value("refs", json::array()))
         frames.push_back(r.is_object() ? r.value("frame", "") : "");
-    bool chosen = !page_ && (core_.selected(s.id) || s.id == hoverId_);
-    p.setPen(QPen(preview ? palette::hover : noteColor(s), chosen ? 2 : 1.2));
+    const EntityStyle look = noteLook(s);
+    p.setPen(QPen(preview ? palette::hover : look.color, look.width,
+                  graphics::penStyle(look.line)));
     p.setBrush(Qt::NoBrush);
+    const QFont own = graphics::textFont(look, font.was);
+    const double away = std::max(1.0, QFontMetricsF(own).height() /
+                                          QFontMetricsF(font.was).height());
+    p.setFont(own);
     QFontMetricsF fm(p.font());
+    QColor behind = page_ ? QColor(Qt::white)
+                          : ViewSettings::current().background;
+    behind.setAlpha(200);
     std::optional<QPointF> leader;
     if (props.contains("leader") && props["leader"].is_array())
         leader = toScreen({props["leader"][0].get<double>(),
@@ -391,7 +456,7 @@ void Viewer::drawNote(QPainter &p, const Shape &s,
         r.moveCenter(at);
         p.save();
         p.setPen(Qt::NoPen);
-        p.setBrush(QColor(255, 255, 255, 200));
+        p.setBrush(behind);
         p.drawRoundedRect(r.adjusted(-2, -1, 2, 1), 2, 2);
         p.restore();
         p.drawText(r, Qt::AlignCenter, text);
@@ -440,7 +505,7 @@ void Viewer::drawNote(QPainter &p, const Shape &s,
     auto dimension = [&](QPointF a, QPointF b, const QString &text) {
         QPointF d = b - a;
         if (plane::length(d) < 1) {
-            label(a + QPointF(0, -14), text);
+            label(a + QPointF(0, -14) * away, text);
             return;
         }
         QPointF n(-unit(d).y(), unit(d).x());
@@ -452,7 +517,7 @@ void Viewer::drawNote(QPainter &p, const Shape &s,
         p.drawLine(a2, b2);
         arrow(p, a2, b2);
         arrow(p, b2, a2);
-        label((a2 + b2) / 2 + n * (off >= 0 ? 9 : -9), text);
+        label((a2 + b2) / 2 + n * (off >= 0 ? 9 : -9) * away, text);
     };
     // A small pictogram beside a line, or between two points.
     auto picto = [&](std::size_t i, const QString &text) {
@@ -461,12 +526,13 @@ void Viewer::drawNote(QPainter &p, const Shape &s,
             if (in[i] && in[i]->kind == Shape::Kind::Guide)
                 mid = toScreen({0, 0}) + (l->first - toScreen({0, 0}));
             QPointF u = unit(l->second - l->first), n(-u.y(), u.x());
-            label(mid + n * 12 + u * 10 * double(i), text);
+            label(mid + n * 12 * away + u * 10 * double(i), text);
         } else if (i < in.size() && in[i] &&
                    (in[i]->kind == Shape::Kind::Circle ||
                     in[i]->kind == Shape::Kind::Arc)) {
             QPointF c = toScreen(in[i]->a);
-            label(c + QPointF(0, -in[i]->radius * view_.scale - 10), text);
+            label(c + QPointF(0, -in[i]->radius * view_.scale - 10 * away),
+                  text);
         }
     };
 
@@ -486,7 +552,7 @@ void Viewer::drawNote(QPainter &p, const Shape &s,
         if (lineOf(0))
             picto(0, t);
         else if (auto a = pointOf(0), b = pointOf(1); a && b)
-            label((*a + *b) / 2 + QPointF(0, -12), t);
+            label((*a + *b) / 2 + QPointF(0, -12) * away, t);
     } else if (type == "parallel" || type == "orthogonal" ||
                type == "tangent" || type == "collinear") {
         // @impl 0f87-6b20-1a37-2adf
@@ -574,7 +640,7 @@ void Viewer::drawNote(QPainter &p, const Shape &s,
         p.drawLine(a2, b2);
         arrow(p, a2, b2);
         arrow(p, b2, a2);
-        QPointF n = type == "dx" ? QPointF(0, -9) : QPointF(14, 0);
+        QPointF n = (type == "dx" ? QPointF(0, -9) : QPointF(14, 0)) * away;
         label((a2 + b2) / 2 + n,
               numberText(measured(type == "dx"
                                   ? std::abs(b->x() - a->x()) / view_.scale
@@ -627,7 +693,7 @@ void Viewer::drawNote(QPainter &p, const Shape &s,
         path.arcTo(box, a0, value);
         p.drawPath(path);
         double mid = (a0 + value / 2) * std::numbers::pi / 180;
-        label(o + QPointF(std::cos(mid), -std::sin(mid)) * (r + 12),
+        label(o + QPointF(std::cos(mid), -std::sin(mid)) * (r + 12 * away),
               numberText(value) + QString::fromUtf8("°"));
     } else if (type == "text") {
         if (!props.contains("position"))

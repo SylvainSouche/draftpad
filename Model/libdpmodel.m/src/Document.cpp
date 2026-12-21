@@ -253,7 +253,10 @@ std::set<Id> Document::deletionOf(const std::set<Id> &requested,
         grew = false;
         for (Id id : std::set<Id>(ids)) {
             for (Id d : dependents(id))
-                if (!ids.count(d) && get(d).anonymous)
+                if (const Feature &f = get(d);
+                    !ids.count(d) &&
+                    (f.anonymous ||
+                     (typeOf(f).isPart(f) && f.refs[0].id == id)))
                     grew = ids.insert(d).second || grew;
             for (Id d : anchoredTo(id))
                 grew = ids.insert(d).second || grew;
@@ -302,7 +305,8 @@ void Document::release(const std::set<Id> &candidates)
         Id id = stack.back();
         stack.pop_back();
         const Feature *f = find(id);
-        if (!f || !f->anonymous || referenceCount(id) != 0)
+        if (!f || !f->anonymous || typeOf(*f).isPart(*f) ||
+            referenceCount(id) != 0)
             continue;
         for (const Ref &r : f->refs)
             if (r.id != 0)

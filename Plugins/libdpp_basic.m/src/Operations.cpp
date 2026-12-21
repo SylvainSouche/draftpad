@@ -8,6 +8,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <functional>
 #include <map>
 #include <optional>
 #include <set>
@@ -242,9 +243,12 @@ double toSegment(Vec2 p, Vec2 a, Vec2 b)
 }
 
 // @impl 0f87-6b19-72c5-40cd
-json cutFeature(Session &s, const CutRequest &rq)
+json cutFeature(Session &s, CutRequest rq)
 {
     Document &doc = s.document();
+    // @impl 0f87-6b22-88ef-7110
+    // A wall is cut by its line; its parts are walls.
+    rq.source = axisOf(doc, rq.source);
     Evaluator ev(doc);
     Feature source = doc.get(rq.source);
     bool circle = ev.shape(Ref{rq.source, {}}) == Shape::Circle;
@@ -390,6 +394,26 @@ json cutFeature(Session &s, const CutRequest &rq)
     // @impl 0f87-6b19-72c5-40cd
     source.active = false;
     doc.replace(source);
+    // @impl 0f87-6b22-88ef-7110
+    if (const Feature *on = wallOn(doc, source.id); on && on->active) {
+        Feature wall = *on;
+        std::vector<Id> parts;
+        for (Id part : made)
+            parts.push_back(addWall(doc, part, wall));
+        shareOpenings(doc, wall.id, parts);
+        std::vector<Id> old{wall.id};
+        while (!old.empty()) {
+            Feature f = doc.get(old.back());
+            old.pop_back();
+            f.active = false;
+            doc.replace(f);
+            for (Id d : doc.dependents(f.id))
+                if (const Feature &part = doc.get(d);
+                    doc.typeOf(part).isPart(part) &&
+                    part.refs[0].id == f.id)
+                    old.push_back(d);
+        }
+    }
     return {{"cut", idToString(cutRef.id)}, {"parts", idList(doc, made)}};
 }
 
@@ -400,6 +424,12 @@ std::vector<Feature> collect(const Document &doc, const std::set<Id> &ids)
 {
     std::set<Id> keep;
     std::vector<Id> stack(ids.begin(), ids.end());
+    // @impl 0f87-6b23-d30e-854b
+    for (Id id : ids)
+        if (const Feature &f = doc.get(id);
+            f.type == "opening" && !ids.count(f.refs[0].id))
+            throw Error("needs-wall", f.name + " is copied with its wall; "
+                                               "alone, it is duplicated");
     while (!stack.empty()) {
         Id id = stack.back();
         stack.pop_back();
@@ -408,12 +438,31 @@ std::vector<Feature> collect(const Document &doc, const std::set<Id> &ids)
             continue;
         if (!keep.insert(id).second)
             continue;
+        // @impl 0f87-6b22-88ef-7110
+        // With its parts, as the faces of a wall.
+        for (Id d : doc.dependents(id))
+            if (const Feature &part = doc.get(d);
+                doc.typeOf(part).isPart(part))
+                stack.push_back(d);
         for (const Ref &r : inputs(f))
             if (r.id != 0)
                 stack.push_back(r.id);
     }
+    // @impl 0f87-6b23-d30e-72b4
+    // Each after what it uses, which may be newer.
+    std::vector<Id> order;
+    std::function<void(Id)> place = [&](Id id) {
+        if (!keep.count(id) ||
+            std::find(order.begin(), order.end(), id) != order.end())
+            return;
+        for (const Ref &r : inputs(doc.get(id)))
+            place(r.id);
+        order.push_back(id);
+    };
+    for (Id id : keep)
+        place(id);
     std::vector<Feature> out;
-    for (Id id : keep) {
+    for (Id id : order) {
         Feature f = doc.get(id);
         if (firstInput(f) == 1) {
             f.refs.erase(f.refs.begin());
@@ -591,9 +640,22 @@ void addCopyCommands(Registry &r)
         true, [](Session &s, const json &p) {
             Document &doc = s.document();
             Vec2 off = pointArg(doc, required(p, "offset"));
-            auto ids = insert(doc, collect(doc, idsArg(doc, p)),
-                              Affine::translation(off), false);
-            return json{{"created", idList(doc, newIds(ids))}};
+            // @impl 0f87-6b23-d30e-854b
+            // An opening without its wall: another one, in that wall.
+            std::set<Id> rest = idsArg(doc, p);
+            std::vector<Id> made;
+            for (Id id : std::set<Id>(rest))
+                if (const Feature &f = doc.get(id);
+                    f.type == "opening" && !rest.count(f.refs[0].id)) {
+                    made.push_back(addOpeningLike(doc, id, off));
+                    rest.erase(id);
+                }
+            if (!rest.empty() || made.empty())
+                for (Id id : newIds(insert(doc, collect(doc, rest),
+                                           Affine::translation(off),
+                                           false)))
+                    made.push_back(id);
+            return json{{"created", idList(doc, made)}};
         }));
     // @impl 0f87-6b19-72c5-d033
     r.addCommand(std::make_unique<SimpleCommand>(

@@ -8,6 +8,7 @@
 #include <QColor>
 #include <QObject>
 #include <QPointF>
+#include <QPolygonF>
 #include <QString>
 
 #include <cstdint>
@@ -42,6 +43,14 @@ struct Shape {
     bool infinite = false;
     bool vertical = false; ///< Guide.
     double position = 0;   ///< Guide: x of a vertical one, y otherwise.
+    // @impl 0f87-6b22-88ef-7110
+    /// What a wall covers, between its openings, or an opening: polygons,
+    /// counterclockwise; none for the rest.
+    std::vector<QPolygonF> areas;
+    bool face = false;  ///< A line that is a part of a wall or opening.
+    std::string owner;  ///< What it is a part of: a wall or an opening.
+    QString problem;    ///< Why it cannot be as it is, if it cannot.
+    bool axis = false;  ///< A line that a wall is on.
     std::string layer;     ///< The layer it is on; none for the frame.
     std::string tab;       ///< The tab of that layer.
     nlohmann::json data;   ///< The core's description.
@@ -66,6 +75,10 @@ struct Shape {
         } annotation;
     } graphics;
 
+    bool isWall() const { return type == "wall"; }
+    bool isOpening() const { return type == "opening"; }
+    /// One of its properties, if a text: "side", "kind"...
+    std::string prop(const char *key) const;
     /// What the user calls it: its name, or else its type.
     QString label() const { return name.isEmpty() ? type : name; }
     /// The kinds of input it can be for a tool, as the tools' forms
@@ -178,6 +191,11 @@ public:
     const Shape *shape(const std::string &id) const;
     /// What is under a place, within a tolerance in drawing units.
     Under under(QPointF at, double tolerance);
+    // @impl 0f87-6b23-d30e-854b
+    /// Where geometry.opening would make an opening (see
+    /// geometry.openingAt); none when it is not asked of a wall.
+    std::optional<nlohmann::json>
+    openingAt(const nlohmann::json &params) const;
 
     /// The selection set, in the order things were selected: a state of
     /// this GUI, not of the drawing.

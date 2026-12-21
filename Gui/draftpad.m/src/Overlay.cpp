@@ -107,7 +107,9 @@ void Viewer::drawGuidePreview(QPainter &p)
         return;
     QPointF at = toScreen(leaderAt(mouse_));
     p.save();
-    p.setPen(QPen(palette::guide, 1.5, Qt::DashLine));
+    const EntityStyle look = defaultStyle(Entity::Guide);
+    p.setPen(QPen(look.color, look.width + 0.5,
+                  graphics::penStyle(look.line)));
     if (guideVertical_)
         p.drawLine(QPointF(at.x(), 0), QPointF(at.x(), height()));
     else

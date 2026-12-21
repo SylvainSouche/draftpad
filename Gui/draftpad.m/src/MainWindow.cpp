@@ -30,8 +30,10 @@
 #include <QPainter>
 #include <QPixmap>
 #include <QPushButton>
+#include <QSettings>
 #include <QSplitter>
 #include <QStatusBar>
+#include <QStyledItemDelegate>
 #include <QTabBar>
 #include <QTabWidget>
 #include <QTableWidget>
@@ -45,6 +47,7 @@
 #include <cmath>
 #include <set>
 #include <tuple>
+#include <utility>
 
 using json = nlohmann::json;
 
@@ -96,44 +99,6 @@ void addSection(QTableWidget &t, const QString &title, bool span = true)
     t.setItem(r, 1, rest);
     if (span)
         t.setSpan(r, 0, 1, 2);
-}
-
-// @impl 0f87-6b1c-26e7-7408
-/// The choices of a graphics list, with what each is called.
-const std::vector<std::pair<const char *, const char *>> kLines = {
-    {"", QT_TRANSLATE_NOOP("MainWindow", "default")},
-    {"solid", QT_TRANSLATE_NOOP("MainWindow", "solid")},
-    {"dash", QT_TRANSLATE_NOOP("MainWindow", "dash")},
-    {"dot", QT_TRANSLATE_NOOP("MainWindow", "dot")},
-    {"dash-dot", QT_TRANSLATE_NOOP("MainWindow", "dash-dot")},
-    {"dash-dot-dot", QT_TRANSLATE_NOOP("MainWindow", "dash-dot-dot")}};
-const std::vector<std::pair<const char *, const char *>> kPoints = {
-    {"", QT_TRANSLATE_NOOP("MainWindow", "default")},
-    {"cross", QT_TRANSLATE_NOOP("MainWindow", "cross")},
-    {"plus", QT_TRANSLATE_NOOP("MainWindow", "plus")},
-    {"dot", QT_TRANSLATE_NOOP("MainWindow", "small dot")},
-    {"big-dot", QT_TRANSLATE_NOOP("MainWindow", "big dot")},
-    {"circle", QT_TRANSLATE_NOOP("MainWindow", "circle")},
-    {"square", QT_TRANSLATE_NOOP("MainWindow", "square")},
-    {"svg", QT_TRANSLATE_NOOP("MainWindow", "symbol...")}};
-
-/// A list's picture of a line pattern or a point symbol.
-QIcon graphicsIcon(bool point, const QString &value)
-{
-    const qreal ratio = 2;
-    QPixmap pix(QSize(point ? 16 : 36, 16) * ratio);
-    pix.setDevicePixelRatio(ratio);
-    pix.fill(Qt::transparent);
-    QPainter p(&pix);
-    p.setRenderHint(QPainter::Antialiasing);
-    const QColor ink = QPalette().color(QPalette::Text);
-    if (point) {
-        graphics::drawPoint(p, {8, 8}, value, 10, ink, 1.5);
-    } else {
-        p.setPen(QPen(ink, 1.5, graphics::penStyle(value)));
-        p.drawLine(QPointF(2, 8), QPointF(34, 8));
-    }
-    return QIcon(pix);
 }
 
 /// What the user calls an attribute type.
@@ -372,6 +337,7 @@ MainWindow::MainWindow(Core &core, QWidget *parent)
     });
     connect(params_, &QTableWidget::itemChanged, this,
             &MainWindow::paramEdited);
+    watchEdits(params_);
     // @impl 0f87-6b1c-26e7-0de1
     // An attribute's menu: delete it, change its type; add another.
     params_->setContextMenuPolicy(Qt::CustomContextMenu);
@@ -689,6 +655,17 @@ void MainWindow::buildMenus()
             applyRenderer();
     });
     settings->setObjectName("settings");
+    // @impl 0f87-6b22-5a9a-6a83
+    QAction *styles = new QAction(tr("St&yles..."), this);
+    styles->setObjectName("styles");
+    styles->setIcon(dpIcon("styles", IconStyle::Geometry));
+    styles->setToolTip(tr("How each kind of entity is drawn by default, on "
+                          "the screen and in print"));
+    connect(styles, &QAction::triggered, this, [this] {
+        editStyles(this, [this] { viewer_->update(); });
+        showParams(); // the default color there
+    });
+    view->insertAction(settings, styles);
     settings->setIcon(dpIcon("settings", IconStyle::Geometry));
 
     // @impl 0f87-6b19-e55e-79df
@@ -770,6 +747,44 @@ void MainWindow::buildMenus()
             tr("cuts, and keeps the part you click"));
     addTool(operations, Viewer::Tool::Symmetry, "symmetry", tr("Symmetry"),
             tr("copies features about an axis or a center"));
+    // @impl 0f87-6b22-88ef-7110
+    // Wall asks for a width first; without lines selected, it then stays
+    // on until Escape.
+    addTool(operations, Viewer::Tool::Wall, "wall", tr("Wall"),
+            tr("gives the selected lines, or those you click, a width"));
+    disconnect(tools_[Viewer::Tool::Wall], &QAction::triggered, this,
+               nullptr);
+    connect(tools_[Viewer::Tool::Wall], &QAction::triggered, this,
+            &MainWindow::startWalls);
+    keepOn_.erase(operations->widgetForAction(tools_[Viewer::Tool::Wall]));
+    tools_[Viewer::Tool::Wall]->setToolTip(
+        tr("Wall...: gives the selected lines, or those you then click, a "
+           "width (Escape ends)"));
+    tools_[Viewer::Tool::Wall]->setStatusTip(
+        tools_[Viewer::Tool::Wall]->toolTip());
+    // @impl 0f87-6b23-d30e-854b
+    // The same for what goes in a wall.
+    const std::tuple<Viewer::Tool, const char *, QString, QString> ins[] = {
+        {Viewer::Tool::Opening, "opening", tr("Opening"),
+         tr("makes openings in the walls you then click (Escape ends)")},
+        {Viewer::Tool::Door, "door", tr("Door"),
+         tr("puts doors in the walls you then click, opening on the side "
+            "you click; shift hinges them at the other side (Escape "
+            "ends)")},
+        {Viewer::Tool::Window, "window", tr("Window"),
+         tr("puts windows in the walls you then click (Escape ends)")}};
+    for (const auto &[tool, key, name, what] : ins) {
+        addTool(operations, tool, key, name, what);
+        QAction *a = tools_[tool];
+        disconnect(a, &QAction::triggered, this, nullptr);
+        connect(a, &QAction::triggered, this,
+                [this, tool = tool, kind = std::string(key)] {
+                    startOpenings(tool, kind);
+                });
+        keepOn_.erase(operations->widgetForAction(a));
+        a->setToolTip(name + "...: " + what);
+        a->setStatusTip(a->toolTip());
+    }
     QAction *keep = new QAction(tr("Keep Symmetric"), this);
     keep->setObjectName("keepSymmetric");
     keep->setIcon(dpIcon("symmetric", IconStyle::Constraint));
@@ -854,6 +869,54 @@ bool MainWindow::eventFilter(QObject *watched, QEvent *event)
     return QMainWindow::eventFilter(watched, event);
 }
 
+// @impl 0f87-6b22-88ef-7110
+void MainWindow::startWalls()
+{
+    // From the wall selected, if one is; else as the last time.
+    QSettings q;
+    walls::Settings from{q.value("wall/width", "200 mm").toString(),
+                         q.value("wall/side", "center").toString()};
+    for (const std::string &id : core_.selection())
+        if (const Shape *s = core_.shape(id); s && s->isWall()) {
+            const json props = s->data.value("props", json::object());
+            from = {valueText(props.value("width", json(0))) + " " +
+                        core_.unit(),
+                    QString::fromStdString(props.value("side", "center"))};
+            break;
+        }
+    const auto chosen = walls::ask(this, from, core_.unit());
+    if (!chosen) {
+        // The button went down by itself.
+        emit viewer_->toolChanged();
+        return;
+    }
+    q.setValue("wall/width", chosen->width);
+    q.setValue("wall/side", chosen->side);
+    viewer_->setWall(*chosen);
+    viewer_->setTool(Viewer::Tool::Wall, viewer_->selectedForWalls().empty());
+    viewer_->setFocus();
+}
+
+// @impl 0f87-6b23-d30e-854b
+void MainWindow::startOpenings(Viewer::Tool tool, const std::string &kind)
+{
+    // The last width of that kind.
+    QSettings q;
+    const QString key = "opening/" + QString::fromStdString(kind);
+    const QString width = walls::askOpening(
+        this, kind,
+        q.value(key, kind == "window" ? "1200 mm" : "900 mm").toString(),
+        core_.unit());
+    if (width.isEmpty()) {
+        emit viewer_->toolChanged();
+        return;
+    }
+    q.setValue(key, width);
+    viewer_->setOpeningWidth(width);
+    viewer_->setTool(tool, true);
+    viewer_->setFocus();
+}
+
 // @impl 0f87-6b19-b5f8-da85
 QMenu *MainWindow::contextMenu(const std::string &id)
 {
@@ -885,6 +948,23 @@ QMenu *MainWindow::contextMenu(const std::string &id)
             core_.run("feature.set", {{"id", id}, {"construction", on}});
         });
     }
+    // @impl 0f87-6b23-d30e-854b
+    // A door turned either way.
+    if (s->isOpening() && s->prop("kind") == "door")
+        for (const auto &[key, label] :
+             {std::pair<const char *, QString>{"hinge", tr("Flip Hinge")},
+              {"swing", tr("Flip Swing")}}) {
+            const auto both = walls::choices(key);
+            const bool first = both[0].first.toStdString() == s->prop(key);
+            QAction *a = menu->addAction(label);
+            a->setObjectName(QString("flip:") + key);
+            connect(a, &QAction::triggered, this,
+                    [this, id, k = std::string(key),
+                     to = both[first ? 1 : 0].first.toStdString()] {
+                        core_.run("feature.set",
+                                  {{"id", id}, {"props", {{k, to}}}});
+                    });
+        }
     menu->addSeparator();
     menu->addAction(zoomSel_);
     if (!Core::isFrame(id))
@@ -934,6 +1014,8 @@ void MainWindow::syncTreeSelection()
 // @impl 0f87-6b19-b088-ecd0
 void MainWindow::showParams()
 {
+    if (putOff(params_, &MainWindow::showParams))
+        return;
     syncing_ = true;
     params_->setRowCount(0);
     params_->clearSpans();
@@ -1065,7 +1147,46 @@ void MainWindow::showParams()
                    f.contains("measure")) {
             // @impl 0f87-6b21-2140-d6f3
             // What it measures, below: not a value to edit.
-        } else if (k == "value" || k == "text") {
+        } else if (s->isOpening() && !walls::choices(k).empty()) {
+            // @impl 0f87-6b23-d30e-854b
+            // A door's hinge and swing are nothing to the others.
+            if ((k == "hinge" || k == "swing") && s->prop("kind") != "door")
+                continue;
+            row(k == "from" ? tr("position from") : key, QString());
+            auto *box = new QComboBox;
+            box->setObjectName(key + "Box");
+            box->setFrame(false);
+            for (const auto &[value, label] : walls::choices(k))
+                box->addItem(label, value);
+            box->setCurrentIndex(box->findData(valueText(v)));
+            connect(box, &QComboBox::activated, this,
+                    [this, box, k, id = s->id](int i) {
+                        setOpening(id, k,
+                                   box->itemData(i).toString().toStdString());
+                    });
+            params_->setCellWidget(params_->rowCount() - 1, 1, box);
+        } else if (k == "side" && s->isWall()) {
+            // @impl 0f87-6b22-88ef-7110
+            // A wall's side of its line: a drop-down.
+            row(tr("position"), QString());
+            auto *box = new QComboBox;
+            box->setObjectName("sideBox");
+            box->setFrame(false);
+            for (const auto &[side, label] : walls::sides())
+                box->addItem(label, side);
+            box->setCurrentIndex(box->findData(valueText(v)));
+            connect(box, &QComboBox::activated, this,
+                    [this, box, id = s->id](int i) {
+                        core_.run(
+                            "feature.set",
+                            {{"id", id},
+                             {"props",
+                              {{"side", box->itemData(i)
+                                            .toString()
+                                            .toStdString()}}}});
+                    });
+            params_->setCellWidget(params_->rowCount() - 1, 1, box);
+        } else if (k == "value" || k == "text" || k == "width") {
             row(key, valueText(v), "prop:" + key);
         } else {
             row(key, valueText(v));
@@ -1082,6 +1203,11 @@ void MainWindow::showParams()
             row(QString::fromStdString(k), valueText(vertices[k][0]) +
                                                ", " +
                                                valueText(vertices[k][1]));
+    if (!s->problem.isEmpty()) {
+        row(tr("problem"), s->problem);
+        params_->item(params_->rowCount() - 1, 1)
+            ->setForeground(palette::over);
+    }
     if (f.contains("measure"))
         row(tr("measure"), valueText(f["measure"]));
     if (f.contains("state"))
@@ -1090,6 +1216,26 @@ void MainWindow::showParams()
         graphicsRows({s});
     attributeRows(*s);
     syncing_ = false;
+}
+
+// @impl 0f87-6b23-d30e-854b
+void MainWindow::setOpening(const std::string &id, const std::string &key,
+                            const std::string &value)
+{
+    const Shape *s = core_.shape(id);
+    if (!s || s->prop(key.c_str()) == value)
+        return;
+    json p = {{"id", id}, {"props", {{key, value}}}};
+    // Measured from the other end, it stays where it is.
+    if (key == "from")
+        if (const Shape *wall = core_.shape(s->owner))
+            if (const Shape *line = core_.shape(
+                    wall->data["refs"][0].get<std::string>()))
+                p["params"] = {std::hypot(line->b.x() - line->a.x(),
+                                          line->b.y() - line->a.y()) -
+                               s->data["params"][0].get<double>() -
+                               s->data["props"]["width"].get<double>()};
+    core_.run("feature.set", p);
 }
 
 // @impl 0f87-6b1c-26e7-7408
@@ -1127,7 +1273,9 @@ void MainWindow::graphicsRows(const std::vector<const Shape *> &shapes)
     std::optional<json> c = common("color");
     QColor shown = c && c->is_string()
                        ? QColor(QString::fromStdString(c->get<std::string>()))
-                       : palette::geometry;
+                       : Styles::current()
+                             .of(Medium::Screen, entityOf(*shapes.front()))
+                             .color;
     QPixmap swatch(14, 14);
     swatch.fill(shown);
     {
@@ -1160,7 +1308,7 @@ void MainWindow::graphicsRows(const std::vector<const Shape *> &shapes)
         box->setFrame(false);
         std::optional<json> now = common(key);
         for (const auto &[value, name] : choices) {
-            box->addItem(graphicsIcon(point, value), tr(name),
+            box->addItem(graphics::choiceIcon(point, value), tr(name),
                          QString(value));
             const std::string cur =
                 now && now->is_string() ? now->get<std::string>() : "";
@@ -1192,10 +1340,10 @@ void MainWindow::graphicsRows(const std::vector<const Shape *> &shapes)
         addRow(*params_, label, text, QString("style:") + key);
     };
     if (lines)
-        list("line", tr("line"), false, kLines);
+        list("line", tr("line"), false, graphics::lineChoices());
     number("width", tr("width"));
     if (points) {
-        list("point", tr("point"), true, kPoints);
+        list("point", tr("point"), true, graphics::pointChoices());
         // @impl 0f87-6b1c-3f2d-be22
         // A symbol's button: its picture and title; a click changes it.
         auto symbolButton = [this](const char *name,
@@ -1545,6 +1693,46 @@ void MainWindow::replaceInput(int index)
     };
 }
 
+namespace {
+
+// @impl 0f87-6b22-48d1-3d48
+/// Edits cells as usual, noting which view an editor is applying to.
+class WatchedDelegate : public QStyledItemDelegate {
+public:
+    WatchedDelegate(QAbstractItemView *view, QAbstractItemView *&editing)
+        : QStyledItemDelegate(view), view_(view), editing_(editing)
+    {
+    }
+    void setModelData(QWidget *editor, QAbstractItemModel *model,
+                      const QModelIndex &index) const override
+    {
+        QAbstractItemView *before = std::exchange(editing_, view_);
+        QStyledItemDelegate::setModelData(editor, model, index);
+        editing_ = before;
+    }
+
+private:
+    QAbstractItemView *view_;
+    QAbstractItemView *&editing_; ///< the window's, which outlives this
+};
+
+} // namespace
+
+void MainWindow::watchEdits(QAbstractItemView *view)
+{
+    view->setItemDelegate(new WatchedDelegate(view, editing_));
+}
+
+// @impl 0f87-6b22-48d1-3d48
+bool MainWindow::putOff(QAbstractItemView *view,
+                        void (MainWindow::*rebuild)())
+{
+    if (!view || editing_ != view)
+        return false;
+    QMetaObject::invokeMethod(this, rebuild, Qt::QueuedConnection);
+    return true;
+}
+
 void MainWindow::paramEdited(QTableWidgetItem *item)
 {
     if (syncing_)
@@ -1648,7 +1836,7 @@ void MainWindow::paramEdited(QTableWidgetItem *item)
         bool number = false;
         double v = text.toDouble(&number);
         std::string key = edits.mid(5).toStdString();
-        p["props"] = {{key, number && key == "value"
+        p["props"] = {{key, number && (key == "value" || key == "width")
                                 ? json(v)
                                 : json(text.toStdString())}};
         // @impl 0f87-6b21-2140-d6f3

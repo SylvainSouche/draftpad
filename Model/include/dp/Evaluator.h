@@ -7,6 +7,10 @@
 #include <dp/FeatureType.h>
 #include <dp/Geometry.h>
 
+#include <map>
+#include <memory>
+#include <string>
+
 namespace dp {
 
 class Document;
@@ -45,8 +49,18 @@ public:
     /// @throws dp::Error "bad-ref" when it is not a circle
     Circle circle(const Ref &ref) const;
 
+    // @impl 0f87-6b22-88ef-7110
+    /// What a plugin works out once for the whole document, such as how
+    /// its walls join; empty at first. An evaluator that keeps it is not
+    /// used again once the document has changed.
+    std::shared_ptr<void> &memo(const std::string &key) const
+    {
+        return memo_[key];
+    }
+
 private:
     const Document &doc_;
+    mutable std::map<std::string, std::shared_ptr<void>> memo_;
 };
 
 } // namespace dp
