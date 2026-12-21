@@ -309,3 +309,12 @@ with Client.start("build/macos-arm64/bin/dpserver") as dp:  # or Client.connect(
 ```sh
 python3 Clients/python/test_client.py build/macos-arm64/bin/dpserver
 ```
+
+## License
+
+draftpad is under the [BSD 3-Clause License](LICENSE).
+
+The icons in `Gui/draftpad.m/src/TablerIcons.cpp` are from
+[Tabler Icons](https://tabler.io/icons), under the MIT License, whose
+notice is in that file. Qt, Eigen, nlohmann/json, Lua and OpenSSL are not
+part of this repository; each has its own license.
