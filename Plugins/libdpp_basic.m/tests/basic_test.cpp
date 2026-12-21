@@ -1966,6 +1966,42 @@ ATF_TEST_CASE_BODY(walls_joints)
     ATF_REQUIRE(at(l, "end", 100, 10) && at(r, "end", 100, -10));
 }
 
+ATF_TEST_CASE_WITHOUT_HEAD(walls_line_first);
+ATF_TEST_CASE_BODY(walls_line_first)
+{
+    // A wall beside its line has a face on it: the line is taken, not
+    // the face, though the face is newer.
+    for (const char *side : {"left", "right", "center"}) {
+        Fixture fx;
+        segment(fx, "L", "A", {0, 0}, "B", {100, 0});
+        fx.run("geometry.wall",
+               {{"ids", {"L"}}, {"width", 20}, {"side", side}});
+        const json line = fx.run("feature.get", {{"id", "L"}})["id"];
+        for (bool elsewhere : {false, true}) {
+            if (elsewhere)
+                fx.run("tab.create");
+            auto under = [&](double x, double y) {
+                return fx.run("input.candidates",
+                              {{"at", {x, y}}, {"tolerance", 1}});
+            };
+            json r = under(30, 0.2);
+            ATF_REQUIRE_EQ(r["candidates"][0]["input"]["on"], line);
+            ATF_REQUIRE_EQ(r["features"][0]["id"], line);
+            r = under(50, 0.2);
+            ATF_REQUIRE_EQ(r["candidates"][0]["input"]["feature"], line);
+            r = under(0, 0.2);
+            ATF_REQUIRE_EQ(r["candidates"][0]["kind"], "point");
+            // The face across is there too.
+            const double y = side == std::string("left")    ? 20
+                             : side == std::string("right") ? -20
+                                                            : 10;
+            r = under(30, y);
+            ATF_REQUIRE_EQ(r["candidates"][0]["kind"], "on");
+            ATF_REQUIRE(r["candidates"][0]["input"]["on"] != line);
+        }
+    }
+}
+
 ATF_TEST_CASE_WITHOUT_HEAD(walls_driven);
 ATF_TEST_CASE_BODY(walls_driven)
 {
@@ -2332,6 +2368,7 @@ ATF_INIT_TEST_CASES(tcs)
     ATF_ADD_TEST_CASE(tcs, dimension_values);
     ATF_ADD_TEST_CASE(tcs, walls_corners);
     ATF_ADD_TEST_CASE(tcs, walls_joints);
+    ATF_ADD_TEST_CASE(tcs, walls_line_first);
     ATF_ADD_TEST_CASE(tcs, walls_driven);
     ATF_ADD_TEST_CASE(tcs, walls_cut_and_copied);
     ATF_ADD_TEST_CASE(tcs, openings_split_their_wall);

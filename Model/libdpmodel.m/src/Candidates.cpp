@@ -203,6 +203,7 @@ json inputCandidates(const Document &doc, Vec2 at, double tol,
     // offered as the rest is, to snap and constrain to.
     std::vector<Curve> curves;
     std::set<std::string> guides;
+    std::set<std::string> parts; // of another feature, such as a face
     std::map<std::string, int> dims; // what is under the mouse: 0, 1, 2
     for (const auto &[id, f] : doc.features()) {
         if (!f.active || !showing.offers(doc, f))
@@ -213,6 +214,8 @@ json inputCandidates(const Document &doc, Vec2 at, double tol,
             continue;
         if (role == Role::Guide)
             guides.insert(idToString(id));
+        if (t.isPart(f))
+            parts.insert(idToString(id));
         Ref ref{id, {}};
         Shape shape;
         try {
@@ -262,7 +265,15 @@ json inputCandidates(const Document &doc, Vec2 at, double tol,
         }
     }
     // Vertices that are not points of their own.
-    for (const auto &[id, f] : doc.features()) {
+    // Those of parts last: a wall's line before its face, where they are
+    // at the same place.
+    std::vector<Id> holders;
+    for (bool part : {false, true})
+        for (const auto &[id, f] : doc.features())
+            if (doc.typeOf(f).isPart(f) == part)
+                holders.push_back(id);
+    for (Id id : holders) {
+        const Feature &f = doc.get(id);
         if (!f.active || !showing.offers(doc, f) ||
             doc.typeOf(f).role(f) != Role::Geometry)
             continue;
@@ -335,8 +346,10 @@ json inputCandidates(const Document &doc, Vec2 at, double tol,
     // @impl 0f87-6b1a-81cd-394b
     // What the mouse takes first: geometry before guides, then the
     // lower dimension (a point before a curve), then the nearer, then,
-    // at the same place, the newer (ids grow with time). Distances are
-    // compared to a nanometre, so that coincident shapes tie.
+    // at the same place, what is a feature by itself before a part of
+    // another (a wall's line before its face), then the newer (ids grow
+    // with time). Distances are compared to a nanometre, so that
+    // coincident shapes tie.
     auto place = [](const json &c) {
         return std::llround(c["distance"].get<double>() * 1e9);
     };
@@ -359,6 +372,12 @@ json inputCandidates(const Document &doc, Vec2 at, double tol,
             return guides.count(id) > 0;
         });
     };
+    // @impl 0f87-6b29-6726-8bb6
+    auto partIn = [&](const std::vector<std::string> &ids) {
+        return std::any_of(ids.begin(), ids.end(), [&](const auto &id) {
+            return parts.count(id) > 0;
+        });
+    };
     auto newest = [](const std::vector<std::string> &ids) {
         Id n = 0;
         for (const std::string &id : ids)
@@ -369,7 +388,7 @@ json inputCandidates(const Document &doc, Vec2 at, double tol,
         std::vector<std::string> ids = idsOf(c);
         // Newest first: the id negated, as an ascending key.
         return std::tuple(c["dof"].get<int>(), guideIn(ids), place(c),
-                          ~newest(ids));
+                          partIn(ids), ~newest(ids));
     };
     std::stable_sort(cands.begin(), cands.end(),
                      [&](const json &a, const json &b) {
@@ -378,7 +397,7 @@ json inputCandidates(const Document &doc, Vec2 at, double tol,
     auto hitKey = [&](const json &h) {
         std::string id = h["id"];
         return std::tuple(guides.count(id) > 0, dims.at(id), place(h),
-                          ~idFromString(id));
+                          parts.count(id) > 0, ~idFromString(id));
     };
     std::stable_sort(hits.begin(), hits.end(),
                      [&](const json &a, const json &b) {

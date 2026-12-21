@@ -2447,6 +2447,12 @@
     "status": "verified",
     "type": "impl"
   },
+  "impl-wall-line-before-face": {
+    "active": true,
+    "id": "0f87-6b29-6726-8bb6",
+    "status": "verified",
+    "type": "impl"
+  },
   "impl-walls": {
     "active": true,
     "id": "0f87-6b22-88ef-7110",
@@ -4493,6 +4499,12 @@
     "status": "proposed",
     "type": "test"
   },
+  "test-wall-line-before-face": {
+    "active": true,
+    "id": "0f87-6b29-6726-1c56",
+    "status": "passing",
+    "type": "test"
+  },
   "test-walls": {
     "active": true,
     "id": "0f87-6b22-8dc3-cf85",
@@ -4874,6 +4886,12 @@
   "wall-joints": {
     "active": true,
     "id": "0f87-6b22-88ee-c4c7",
+    "status": "proposed",
+    "type": "req"
+  },
+  "wall-line-before-face": {
+    "active": true,
+    "id": "0f87-6b29-6726-f52a",
     "status": "proposed",
     "type": "req"
   },
