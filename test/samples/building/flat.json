@@ -1,0 +1,1603 @@
+{
+  "activeTab": "128848819079569408",
+  "features": [
+    {
+      "anonymous": true,
+      "id": "128848819083763712",
+      "layer": "128848819079569409",
+      "params": [
+        0.0,
+        0.0
+      ],
+      "refs": [],
+      "type": "point"
+    },
+    {
+      "anonymous": true,
+      "id": "128848819083763713",
+      "layer": "128848819079569409",
+      "params": [
+        8900.0,
+        0.0
+      ],
+      "refs": [],
+      "type": "point"
+    },
+    {
+      "anonymous": true,
+      "id": "128848819083763714",
+      "layer": "128848819079569409",
+      "params": [
+        8900.0,
+        7000.0
+      ],
+      "refs": [],
+      "type": "point"
+    },
+    {
+      "anonymous": true,
+      "id": "128848819083763715",
+      "layer": "128848819079569409",
+      "params": [
+        0.0,
+        7000.0
+      ],
+      "refs": [],
+      "type": "point"
+    },
+    {
+      "id": "128848819083763716",
+      "layer": "128848819079569409",
+      "name": "Line1",
+      "params": [],
+      "refs": [
+        "128848819083763712",
+        "128848819083763713"
+      ],
+      "type": "line"
+    },
+    {
+      "id": "128848819083763717",
+      "layer": "128848819079569409",
+      "name": "Line2",
+      "params": [],
+      "refs": [
+        "128848819083763713",
+        "128848819083763714"
+      ],
+      "type": "line"
+    },
+    {
+      "id": "128848819083763718",
+      "layer": "128848819079569409",
+      "name": "Line3",
+      "params": [],
+      "refs": [
+        "128848819083763714",
+        "128848819083763715"
+      ],
+      "type": "line"
+    },
+    {
+      "id": "128848819083763719",
+      "layer": "128848819079569409",
+      "name": "Line4",
+      "params": [],
+      "refs": [
+        "128848819083763715",
+        "128848819083763712"
+      ],
+      "type": "line"
+    },
+    {
+      "id": "128848819083763720",
+      "layer": "128848819079569409",
+      "name": "Coincident1",
+      "params": [],
+      "refs": [
+        "128848819083763712",
+        {
+          "frame": "origin"
+        }
+      ],
+      "type": "coincident"
+    },
+    {
+      "id": "128848819083763721",
+      "layer": "128848819079569409",
+      "name": "Horizontal1",
+      "params": [],
+      "refs": [
+        "128848819083763716"
+      ],
+      "type": "horizontal"
+    },
+    {
+      "id": "128848819083763722",
+      "layer": "128848819079569409",
+      "name": "Horizontal2",
+      "params": [],
+      "refs": [
+        "128848819083763718"
+      ],
+      "type": "horizontal"
+    },
+    {
+      "id": "128848819083763723",
+      "layer": "128848819079569409",
+      "name": "Vertical1",
+      "params": [],
+      "refs": [
+        "128848819083763717"
+      ],
+      "type": "vertical"
+    },
+    {
+      "id": "128848819083763724",
+      "layer": "128848819079569409",
+      "name": "Vertical2",
+      "params": [],
+      "refs": [
+        "128848819083763719"
+      ],
+      "type": "vertical"
+    },
+    {
+      "anonymous": true,
+      "id": "128848819087958016",
+      "layer": "128848819079569409",
+      "params": [
+        5350.0,
+        0.0
+      ],
+      "refs": [],
+      "type": "point"
+    },
+    {
+      "anonymous": true,
+      "id": "128848819087958017",
+      "layer": "128848819079569409",
+      "params": [
+        5350.0,
+        7000.0
+      ],
+      "refs": [],
+      "type": "point"
+    },
+    {
+      "anonymous": true,
+      "id": "128848819087958018",
+      "layer": "128848819079569409",
+      "params": [
+        5350.0,
+        3150.0
+      ],
+      "refs": [],
+      "type": "point"
+    },
+    {
+      "anonymous": true,
+      "id": "128848819087958019",
+      "layer": "128848819079569409",
+      "params": [
+        8900.0,
+        3150.0
+      ],
+      "refs": [],
+      "type": "point"
+    },
+    {
+      "anonymous": true,
+      "id": "128848819087958020",
+      "layer": "128848819079569409",
+      "params": [
+        7250.0,
+        0.0
+      ],
+      "refs": [],
+      "type": "point"
+    },
+    {
+      "anonymous": true,
+      "id": "128848819087958021",
+      "layer": "128848819079569409",
+      "params": [
+        7250.0,
+        3150.0
+      ],
+      "refs": [],
+      "type": "point"
+    },
+    {
+      "id": "128848819087958022",
+      "layer": "128848819079569409",
+      "name": "Line5",
+      "params": [],
+      "refs": [
+        "128848819087958016",
+        "128848819087958017"
+      ],
+      "type": "line"
+    },
+    {
+      "id": "128848819087958023",
+      "layer": "128848819079569409",
+      "name": "Line6",
+      "params": [],
+      "refs": [
+        "128848819087958018",
+        "128848819087958019"
+      ],
+      "type": "line"
+    },
+    {
+      "id": "128848819087958024",
+      "layer": "128848819079569409",
+      "name": "Line7",
+      "params": [],
+      "refs": [
+        "128848819087958020",
+        "128848819087958021"
+      ],
+      "type": "line"
+    },
+    {
+      "id": "128848819087958025",
+      "layer": "128848819079569409",
+      "name": "Coincident2",
+      "params": [],
+      "refs": [
+        "128848819087958016",
+        "128848819083763716"
+      ],
+      "type": "coincident"
+    },
+    {
+      "id": "128848819087958026",
+      "layer": "128848819079569409",
+      "name": "Coincident3",
+      "params": [],
+      "refs": [
+        "128848819087958017",
+        "128848819083763718"
+      ],
+      "type": "coincident"
+    },
+    {
+      "id": "128848819087958027",
+      "layer": "128848819079569409",
+      "name": "Coincident4",
+      "params": [],
+      "refs": [
+        "128848819087958018",
+        "128848819087958022"
+      ],
+      "type": "coincident"
+    },
+    {
+      "id": "128848819087958028",
+      "layer": "128848819079569409",
+      "name": "Coincident5",
+      "params": [],
+      "refs": [
+        "128848819087958019",
+        "128848819083763717"
+      ],
+      "type": "coincident"
+    },
+    {
+      "id": "128848819087958029",
+      "layer": "128848819079569409",
+      "name": "Coincident6",
+      "params": [],
+      "refs": [
+        "128848819087958020",
+        "128848819083763716"
+      ],
+      "type": "coincident"
+    },
+    {
+      "id": "128848819092152320",
+      "layer": "128848819079569409",
+      "name": "Coincident7",
+      "params": [],
+      "refs": [
+        "128848819087958021",
+        "128848819087958023"
+      ],
+      "type": "coincident"
+    },
+    {
+      "id": "128848819092152321",
+      "layer": "128848819079569409",
+      "name": "Vertical3",
+      "params": [],
+      "refs": [
+        "128848819087958022"
+      ],
+      "type": "vertical"
+    },
+    {
+      "id": "128848819092152322",
+      "layer": "128848819079569409",
+      "name": "Horizontal3",
+      "params": [],
+      "refs": [
+        "128848819087958023"
+      ],
+      "type": "horizontal"
+    },
+    {
+      "id": "128848819092152323",
+      "layer": "128848819079569409",
+      "name": "Vertical4",
+      "params": [],
+      "refs": [
+        "128848819087958024"
+      ],
+      "type": "vertical"
+    },
+    {
+      "id": "128848819092152324",
+      "layer": "128848819079569409",
+      "name": "Wall1",
+      "params": [],
+      "props": {
+        "side": "center",
+        "width": 200.0
+      },
+      "refs": [
+        "128848819083763716"
+      ],
+      "type": "wall"
+    },
+    {
+      "anonymous": true,
+      "id": "128848819092152325",
+      "layer": "128848819079569409",
+      "params": [],
+      "props": {
+        "side": "left"
+      },
+      "refs": [
+        "128848819092152324"
+      ],
+      "type": "face"
+    },
+    {
+      "anonymous": true,
+      "id": "128848819092152326",
+      "layer": "128848819079569409",
+      "params": [],
+      "props": {
+        "side": "right"
+      },
+      "refs": [
+        "128848819092152324"
+      ],
+      "type": "face"
+    },
+    {
+      "id": "128848819092152327",
+      "layer": "128848819079569409",
+      "name": "Wall2",
+      "params": [],
+      "props": {
+        "side": "center",
+        "width": 200.0
+      },
+      "refs": [
+        "128848819083763717"
+      ],
+      "type": "wall"
+    },
+    {
+      "anonymous": true,
+      "id": "128848819092152328",
+      "layer": "128848819079569409",
+      "params": [],
+      "props": {
+        "side": "left"
+      },
+      "refs": [
+        "128848819092152327"
+      ],
+      "type": "face"
+    },
+    {
+      "anonymous": true,
+      "id": "128848819092152329",
+      "layer": "128848819079569409",
+      "params": [],
+      "props": {
+        "side": "right"
+      },
+      "refs": [
+        "128848819092152327"
+      ],
+      "type": "face"
+    },
+    {
+      "id": "128848819096346624",
+      "layer": "128848819079569409",
+      "name": "Wall3",
+      "params": [],
+      "props": {
+        "side": "center",
+        "width": 200.0
+      },
+      "refs": [
+        "128848819083763718"
+      ],
+      "type": "wall"
+    },
+    {
+      "anonymous": true,
+      "id": "128848819096346625",
+      "layer": "128848819079569409",
+      "params": [],
+      "props": {
+        "side": "left"
+      },
+      "refs": [
+        "128848819096346624"
+      ],
+      "type": "face"
+    },
+    {
+      "anonymous": true,
+      "id": "128848819096346626",
+      "layer": "128848819079569409",
+      "params": [],
+      "props": {
+        "side": "right"
+      },
+      "refs": [
+        "128848819096346624"
+      ],
+      "type": "face"
+    },
+    {
+      "id": "128848819096346627",
+      "layer": "128848819079569409",
+      "name": "Wall4",
+      "params": [],
+      "props": {
+        "side": "center",
+        "width": 200.0
+      },
+      "refs": [
+        "128848819083763719"
+      ],
+      "type": "wall"
+    },
+    {
+      "anonymous": true,
+      "id": "128848819096346628",
+      "layer": "128848819079569409",
+      "params": [],
+      "props": {
+        "side": "left"
+      },
+      "refs": [
+        "128848819096346627"
+      ],
+      "type": "face"
+    },
+    {
+      "anonymous": true,
+      "id": "128848819096346629",
+      "layer": "128848819079569409",
+      "params": [],
+      "props": {
+        "side": "right"
+      },
+      "refs": [
+        "128848819096346627"
+      ],
+      "type": "face"
+    },
+    {
+      "id": "128848819096346630",
+      "layer": "128848819079569409",
+      "name": "Wall5",
+      "params": [],
+      "props": {
+        "side": "center",
+        "width": 100.0
+      },
+      "refs": [
+        "128848819087958022"
+      ],
+      "type": "wall"
+    },
+    {
+      "anonymous": true,
+      "id": "128848819096346631",
+      "layer": "128848819079569409",
+      "params": [],
+      "props": {
+        "side": "left"
+      },
+      "refs": [
+        "128848819096346630"
+      ],
+      "type": "face"
+    },
+    {
+      "anonymous": true,
+      "id": "128848819096346632",
+      "layer": "128848819079569409",
+      "params": [],
+      "props": {
+        "side": "right"
+      },
+      "refs": [
+        "128848819096346630"
+      ],
+      "type": "face"
+    },
+    {
+      "id": "128848819096346633",
+      "layer": "128848819079569409",
+      "name": "Wall6",
+      "params": [],
+      "props": {
+        "side": "center",
+        "width": 100.0
+      },
+      "refs": [
+        "128848819087958023"
+      ],
+      "type": "wall"
+    },
+    {
+      "anonymous": true,
+      "id": "128848819096346634",
+      "layer": "128848819079569409",
+      "params": [],
+      "props": {
+        "side": "left"
+      },
+      "refs": [
+        "128848819096346633"
+      ],
+      "type": "face"
+    },
+    {
+      "anonymous": true,
+      "id": "128848819096346635",
+      "layer": "128848819079569409",
+      "params": [],
+      "props": {
+        "side": "right"
+      },
+      "refs": [
+        "128848819096346633"
+      ],
+      "type": "face"
+    },
+    {
+      "id": "128848819096346636",
+      "layer": "128848819079569409",
+      "name": "Wall7",
+      "params": [],
+      "props": {
+        "side": "center",
+        "width": 100.0
+      },
+      "refs": [
+        "128848819087958024"
+      ],
+      "type": "wall"
+    },
+    {
+      "anonymous": true,
+      "id": "128848819096346637",
+      "layer": "128848819079569409",
+      "params": [],
+      "props": {
+        "side": "left"
+      },
+      "refs": [
+        "128848819096346636"
+      ],
+      "type": "face"
+    },
+    {
+      "anonymous": true,
+      "id": "128848819096346638",
+      "layer": "128848819079569409",
+      "params": [],
+      "props": {
+        "side": "right"
+      },
+      "refs": [
+        "128848819096346636"
+      ],
+      "type": "face"
+    },
+    {
+      "id": "128848819100540928",
+      "layer": "128848819079569409",
+      "name": "Distance1",
+      "params": [],
+      "props": {
+        "constraint": true,
+        "leader": [
+          2600,
+          4600
+        ],
+        "value": 5200
+      },
+      "refs": [
+        "128848819096346628",
+        "128848819096346631"
+      ],
+      "type": "distance"
+    },
+    {
+      "id": "128848819104735232",
+      "layer": "128848819079569409",
+      "name": "Distance2",
+      "params": [],
+      "props": {
+        "constraint": true,
+        "leader": [
+          7000,
+          6100
+        ],
+        "value": 3400
+      },
+      "refs": [
+        "128848819096346632",
+        "128848819092152328"
+      ],
+      "type": "distance"
+    },
+    {
+      "id": "128848819108929536",
+      "layer": "128848819079569409",
+      "name": "Distance3",
+      "params": [],
+      "props": {
+        "constraint": true,
+        "leader": [
+          8000,
+          2500
+        ],
+        "value": 1500
+      },
+      "refs": [
+        "128848819096346638",
+        "128848819092152328"
+      ],
+      "type": "distance"
+    },
+    {
+      "id": "128848819113123840",
+      "layer": "128848819079569409",
+      "name": "Distance4",
+      "params": [],
+      "props": {
+        "constraint": true,
+        "leader": [
+          1000,
+          3400
+        ],
+        "value": 6800
+      },
+      "refs": [
+        "128848819092152325",
+        "128848819096346625"
+      ],
+      "type": "distance"
+    },
+    {
+      "id": "128848819121512448",
+      "layer": "128848819079569409",
+      "name": "Distance5",
+      "params": [],
+      "props": {
+        "constraint": true,
+        "leader": [
+          6900,
+          2200
+        ],
+        "value": 3000
+      },
+      "refs": [
+        "128848819092152325",
+        "128848819096346635"
+      ],
+      "type": "distance"
+    },
+    {
+      "id": "128848819125706752",
+      "layer": "128848819079569409",
+      "name": "Door1",
+      "params": [
+        2250.0
+      ],
+      "props": {
+        "from": "end",
+        "hinge": "start",
+        "kind": "door",
+        "swing": "left",
+        "width": 900.0
+      },
+      "refs": [
+        "128848819092152324"
+      ],
+      "type": "opening"
+    },
+    {
+      "anonymous": true,
+      "id": "128848819125706753",
+      "layer": "128848819079569409",
+      "params": [],
+      "props": {
+        "side": "start"
+      },
+      "refs": [
+        "128848819125706752"
+      ],
+      "type": "jamb"
+    },
+    {
+      "anonymous": true,
+      "id": "128848819125706754",
+      "layer": "128848819079569409",
+      "params": [],
+      "props": {
+        "side": "end"
+      },
+      "refs": [
+        "128848819125706752"
+      ],
+      "type": "jamb"
+    },
+    {
+      "anonymous": true,
+      "id": "128848819125706755",
+      "layer": "128848819079569409",
+      "params": [],
+      "props": {
+        "side": "left"
+      },
+      "refs": [
+        "128848819125706752"
+      ],
+      "type": "face"
+    },
+    {
+      "anonymous": true,
+      "id": "128848819125706756",
+      "layer": "128848819079569409",
+      "params": [],
+      "props": {
+        "side": "right"
+      },
+      "refs": [
+        "128848819125706752"
+      ],
+      "type": "face"
+    },
+    {
+      "id": "128848819125706757",
+      "layer": "128848819079569409",
+      "name": "Distance6",
+      "params": [],
+      "props": {
+        "constraint": true,
+        "leader": [
+          6200.0,
+          0
+        ],
+        "value": 400
+      },
+      "refs": [
+        "128848819087958016",
+        "128848819125706753"
+      ],
+      "type": "distance"
+    },
+    {
+      "id": "128848819129901056",
+      "layer": "128848819079569409",
+      "name": "Door2",
+      "params": [
+        900.0
+      ],
+      "props": {
+        "from": "start",
+        "hinge": "start",
+        "kind": "door",
+        "swing": "left",
+        "width": 800.0
+      },
+      "refs": [
+        "128848819096346630"
+      ],
+      "type": "opening"
+    },
+    {
+      "anonymous": true,
+      "id": "128848819129901057",
+      "layer": "128848819079569409",
+      "params": [],
+      "props": {
+        "side": "start"
+      },
+      "refs": [
+        "128848819129901056"
+      ],
+      "type": "jamb"
+    },
+    {
+      "anonymous": true,
+      "id": "128848819129901058",
+      "layer": "128848819079569409",
+      "params": [],
+      "props": {
+        "side": "end"
+      },
+      "refs": [
+        "128848819129901056"
+      ],
+      "type": "jamb"
+    },
+    {
+      "anonymous": true,
+      "id": "128848819129901059",
+      "layer": "128848819079569409",
+      "params": [],
+      "props": {
+        "side": "left"
+      },
+      "refs": [
+        "128848819129901056"
+      ],
+      "type": "face"
+    },
+    {
+      "anonymous": true,
+      "id": "128848819129901060",
+      "layer": "128848819079569409",
+      "params": [],
+      "props": {
+        "side": "right"
+      },
+      "refs": [
+        "128848819129901056"
+      ],
+      "type": "face"
+    },
+    {
+      "id": "128848819134095360",
+      "layer": "128848819079569409",
+      "name": "Distance7",
+      "params": [],
+      "props": {
+        "constraint": true,
+        "leader": [
+          5350.0,
+          1300
+        ],
+        "value": 900
+      },
+      "refs": [
+        "128848819087958016",
+        "128848819129901057"
+      ],
+      "type": "distance"
+    },
+    {
+      "id": "128848819138289664",
+      "layer": "128848819079569409",
+      "name": "Door3",
+      "params": [
+        300.0
+      ],
+      "props": {
+        "from": "start",
+        "hinge": "start",
+        "kind": "door",
+        "swing": "left",
+        "width": 800.0
+      },
+      "refs": [
+        "128848819096346633"
+      ],
+      "type": "opening"
+    },
+    {
+      "anonymous": true,
+      "id": "128848819138289665",
+      "layer": "128848819079569409",
+      "params": [],
+      "props": {
+        "side": "start"
+      },
+      "refs": [
+        "128848819138289664"
+      ],
+      "type": "jamb"
+    },
+    {
+      "anonymous": true,
+      "id": "128848819138289666",
+      "layer": "128848819079569409",
+      "params": [],
+      "props": {
+        "side": "end"
+      },
+      "refs": [
+        "128848819138289664"
+      ],
+      "type": "jamb"
+    },
+    {
+      "anonymous": true,
+      "id": "128848819138289667",
+      "layer": "128848819079569409",
+      "params": [],
+      "props": {
+        "side": "left"
+      },
+      "refs": [
+        "128848819138289664"
+      ],
+      "type": "face"
+    },
+    {
+      "anonymous": true,
+      "id": "128848819138289668",
+      "layer": "128848819079569409",
+      "params": [],
+      "props": {
+        "side": "right"
+      },
+      "refs": [
+        "128848819138289664"
+      ],
+      "type": "face"
+    },
+    {
+      "id": "128848819142483968",
+      "layer": "128848819079569409",
+      "name": "Distance8",
+      "params": [],
+      "props": {
+        "constraint": true,
+        "leader": [
+          6050.0,
+          3150.0
+        ],
+        "value": 300
+      },
+      "refs": [
+        "128848819087958018",
+        "128848819138289665"
+      ],
+      "type": "distance"
+    },
+    {
+      "id": "128848819146678272",
+      "layer": "128848819079569409",
+      "name": "Door4",
+      "params": [
+        1000.0
+      ],
+      "props": {
+        "from": "start",
+        "hinge": "start",
+        "kind": "door",
+        "swing": "right",
+        "width": 700.0
+      },
+      "refs": [
+        "128848819096346636"
+      ],
+      "type": "opening"
+    },
+    {
+      "anonymous": true,
+      "id": "128848819146678273",
+      "layer": "128848819079569409",
+      "params": [],
+      "props": {
+        "side": "start"
+      },
+      "refs": [
+        "128848819146678272"
+      ],
+      "type": "jamb"
+    },
+    {
+      "anonymous": true,
+      "id": "128848819146678274",
+      "layer": "128848819079569409",
+      "params": [],
+      "props": {
+        "side": "end"
+      },
+      "refs": [
+        "128848819146678272"
+      ],
+      "type": "jamb"
+    },
+    {
+      "anonymous": true,
+      "id": "128848819146678275",
+      "layer": "128848819079569409",
+      "params": [],
+      "props": {
+        "side": "left"
+      },
+      "refs": [
+        "128848819146678272"
+      ],
+      "type": "face"
+    },
+    {
+      "anonymous": true,
+      "id": "128848819146678276",
+      "layer": "128848819079569409",
+      "params": [],
+      "props": {
+        "side": "right"
+      },
+      "refs": [
+        "128848819146678272"
+      ],
+      "type": "face"
+    },
+    {
+      "id": "128848819150872576",
+      "layer": "128848819079569409",
+      "name": "Distance9",
+      "params": [],
+      "props": {
+        "constraint": true,
+        "leader": [
+          7250.0,
+          1350
+        ],
+        "value": 1000
+      },
+      "refs": [
+        "128848819087958020",
+        "128848819146678273"
+      ],
+      "type": "distance"
+    },
+    {
+      "id": "128848819155066880",
+      "layer": "128848819079569409",
+      "name": "Window1",
+      "params": [
+        1200.0
+      ],
+      "props": {
+        "from": "end",
+        "hinge": "start",
+        "kind": "window",
+        "swing": "left",
+        "width": 1800.0
+      },
+      "refs": [
+        "128848819096346627"
+      ],
+      "type": "opening"
+    },
+    {
+      "anonymous": true,
+      "id": "128848819159261184",
+      "layer": "128848819079569409",
+      "params": [],
+      "props": {
+        "side": "start"
+      },
+      "refs": [
+        "128848819155066880"
+      ],
+      "type": "jamb"
+    },
+    {
+      "anonymous": true,
+      "id": "128848819159261185",
+      "layer": "128848819079569409",
+      "params": [],
+      "props": {
+        "side": "end"
+      },
+      "refs": [
+        "128848819155066880"
+      ],
+      "type": "jamb"
+    },
+    {
+      "anonymous": true,
+      "id": "128848819159261186",
+      "layer": "128848819079569409",
+      "params": [],
+      "props": {
+        "side": "left"
+      },
+      "refs": [
+        "128848819155066880"
+      ],
+      "type": "face"
+    },
+    {
+      "anonymous": true,
+      "id": "128848819159261187",
+      "layer": "128848819079569409",
+      "params": [],
+      "props": {
+        "side": "right"
+      },
+      "refs": [
+        "128848819155066880"
+      ],
+      "type": "face"
+    },
+    {
+      "id": "128848819163455488",
+      "layer": "128848819079569409",
+      "name": "Distance10",
+      "params": [],
+      "props": {
+        "constraint": true,
+        "leader": [
+          0,
+          2100
+        ],
+        "value": 1200
+      },
+      "refs": [
+        "128848819083763712",
+        "128848819159261185"
+      ],
+      "type": "distance"
+    },
+    {
+      "id": "128848819167649792",
+      "layer": "128848819079569409",
+      "name": "Window2",
+      "params": [
+        1200.0
+      ],
+      "props": {
+        "from": "start",
+        "hinge": "start",
+        "kind": "window",
+        "swing": "left",
+        "width": 1800.0
+      },
+      "refs": [
+        "128848819096346627"
+      ],
+      "type": "opening"
+    },
+    {
+      "anonymous": true,
+      "id": "128848819167649793",
+      "layer": "128848819079569409",
+      "params": [],
+      "props": {
+        "side": "start"
+      },
+      "refs": [
+        "128848819167649792"
+      ],
+      "type": "jamb"
+    },
+    {
+      "anonymous": true,
+      "id": "128848819167649794",
+      "layer": "128848819079569409",
+      "params": [],
+      "props": {
+        "side": "end"
+      },
+      "refs": [
+        "128848819167649792"
+      ],
+      "type": "jamb"
+    },
+    {
+      "anonymous": true,
+      "id": "128848819167649795",
+      "layer": "128848819079569409",
+      "params": [],
+      "props": {
+        "side": "left"
+      },
+      "refs": [
+        "128848819167649792"
+      ],
+      "type": "face"
+    },
+    {
+      "anonymous": true,
+      "id": "128848819167649796",
+      "layer": "128848819079569409",
+      "params": [],
+      "props": {
+        "side": "right"
+      },
+      "refs": [
+        "128848819167649792"
+      ],
+      "type": "face"
+    },
+    {
+      "id": "128848819171844096",
+      "layer": "128848819079569409",
+      "name": "Distance11",
+      "params": [],
+      "props": {
+        "constraint": true,
+        "leader": [
+          0,
+          4900
+        ],
+        "value": 1200
+      },
+      "refs": [
+        "128848819083763715",
+        "128848819167649793"
+      ],
+      "type": "distance"
+    },
+    {
+      "id": "128848819176038400",
+      "layer": "128848819079569409",
+      "name": "Window3",
+      "params": [
+        1500.0
+      ],
+      "props": {
+        "from": "end",
+        "hinge": "start",
+        "kind": "window",
+        "swing": "left",
+        "width": 2400.0
+      },
+      "refs": [
+        "128848819096346624"
+      ],
+      "type": "opening"
+    },
+    {
+      "anonymous": true,
+      "id": "128848819176038401",
+      "layer": "128848819079569409",
+      "params": [],
+      "props": {
+        "side": "start"
+      },
+      "refs": [
+        "128848819176038400"
+      ],
+      "type": "jamb"
+    },
+    {
+      "anonymous": true,
+      "id": "128848819176038402",
+      "layer": "128848819079569409",
+      "params": [],
+      "props": {
+        "side": "end"
+      },
+      "refs": [
+        "128848819176038400"
+      ],
+      "type": "jamb"
+    },
+    {
+      "anonymous": true,
+      "id": "128848819176038403",
+      "layer": "128848819079569409",
+      "params": [],
+      "props": {
+        "side": "left"
+      },
+      "refs": [
+        "128848819176038400"
+      ],
+      "type": "face"
+    },
+    {
+      "anonymous": true,
+      "id": "128848819176038404",
+      "layer": "128848819079569409",
+      "params": [],
+      "props": {
+        "side": "right"
+      },
+      "refs": [
+        "128848819176038400"
+      ],
+      "type": "face"
+    },
+    {
+      "id": "128848819180232704",
+      "layer": "128848819079569409",
+      "name": "Distance12",
+      "params": [],
+      "props": {
+        "constraint": true,
+        "leader": [
+          2700,
+          7000
+        ],
+        "value": 1500
+      },
+      "refs": [
+        "128848819083763715",
+        "128848819176038402"
+      ],
+      "type": "distance"
+    },
+    {
+      "id": "128848819188621312",
+      "layer": "128848819079569409",
+      "name": "Window4",
+      "params": [
+        900.0
+      ],
+      "props": {
+        "from": "start",
+        "hinge": "start",
+        "kind": "window",
+        "swing": "left",
+        "width": 1600.0
+      },
+      "refs": [
+        "128848819096346624"
+      ],
+      "type": "opening"
+    },
+    {
+      "anonymous": true,
+      "id": "128848819188621313",
+      "layer": "128848819079569409",
+      "params": [],
+      "props": {
+        "side": "start"
+      },
+      "refs": [
+        "128848819188621312"
+      ],
+      "type": "jamb"
+    },
+    {
+      "anonymous": true,
+      "id": "128848819188621314",
+      "layer": "128848819079569409",
+      "params": [],
+      "props": {
+        "side": "end"
+      },
+      "refs": [
+        "128848819188621312"
+      ],
+      "type": "jamb"
+    },
+    {
+      "anonymous": true,
+      "id": "128848819188621315",
+      "layer": "128848819079569409",
+      "params": [],
+      "props": {
+        "side": "left"
+      },
+      "refs": [
+        "128848819188621312"
+      ],
+      "type": "face"
+    },
+    {
+      "anonymous": true,
+      "id": "128848819188621316",
+      "layer": "128848819079569409",
+      "params": [],
+      "props": {
+        "side": "right"
+      },
+      "refs": [
+        "128848819188621312"
+      ],
+      "type": "face"
+    },
+    {
+      "id": "128848819192815616",
+      "layer": "128848819079569409",
+      "name": "Distance13",
+      "params": [],
+      "props": {
+        "constraint": true,
+        "leader": [
+          7200.0,
+          7000
+        ],
+        "value": 900
+      },
+      "refs": [
+        "128848819083763714",
+        "128848819188621313"
+      ],
+      "type": "distance"
+    },
+    {
+      "id": "128848819197009920",
+      "layer": "128848819079569409",
+      "name": "Window5",
+      "params": [
+        1300.0
+      ],
+      "props": {
+        "from": "start",
+        "hinge": "start",
+        "kind": "window",
+        "swing": "left",
+        "width": 600.0
+      },
+      "refs": [
+        "128848819092152327"
+      ],
+      "type": "opening"
+    },
+    {
+      "anonymous": true,
+      "id": "128848819197009921",
+      "layer": "128848819079569409",
+      "params": [],
+      "props": {
+        "side": "start"
+      },
+      "refs": [
+        "128848819197009920"
+      ],
+      "type": "jamb"
+    },
+    {
+      "anonymous": true,
+      "id": "128848819197009922",
+      "layer": "128848819079569409",
+      "params": [],
+      "props": {
+        "side": "end"
+      },
+      "refs": [
+        "128848819197009920"
+      ],
+      "type": "jamb"
+    },
+    {
+      "anonymous": true,
+      "id": "128848819197009923",
+      "layer": "128848819079569409",
+      "params": [],
+      "props": {
+        "side": "left"
+      },
+      "refs": [
+        "128848819197009920"
+      ],
+      "type": "face"
+    },
+    {
+      "anonymous": true,
+      "id": "128848819197009924",
+      "layer": "128848819079569409",
+      "params": [],
+      "props": {
+        "side": "right"
+      },
+      "refs": [
+        "128848819197009920"
+      ],
+      "type": "face"
+    },
+    {
+      "id": "128848819205398528",
+      "layer": "128848819079569409",
+      "name": "Distance14",
+      "params": [],
+      "props": {
+        "constraint": true,
+        "leader": [
+          8900.0,
+          1600
+        ],
+        "value": 1300
+      },
+      "refs": [
+        "128848819083763713",
+        "128848819197009921"
+      ],
+      "type": "distance"
+    },
+    {
+      "id": "128848819209592832",
+      "layer": "128848819079569409",
+      "name": "Text1",
+      "params": [],
+      "props": {
+        "position": [
+          2100,
+          3400
+        ],
+        "text": "Living room"
+      },
+      "refs": [],
+      "type": "text"
+    },
+    {
+      "id": "128848819213787136",
+      "layer": "128848819079569409",
+      "name": "Text2",
+      "params": [],
+      "props": {
+        "position": [
+          6600,
+          5000
+        ],
+        "text": "Bedroom"
+      },
+      "refs": [],
+      "type": "text"
+    },
+    {
+      "id": "128848819217981440",
+      "layer": "128848819079569409",
+      "name": "Text3",
+      "params": [],
+      "props": {
+        "position": [
+          7750,
+          700
+        ],
+        "text": "Bath"
+      },
+      "refs": [],
+      "type": "text"
+    },
+    {
+      "id": "128848819226370048",
+      "layer": "128848819079569409",
+      "name": "Text4",
+      "params": [],
+      "props": {
+        "position": [
+          5900,
+          2600
+        ],
+        "text": "Hall"
+      },
+      "refs": [],
+      "type": "text"
+    }
+  ],
+  "format": "draftpad",
+  "schema_version": 3,
+  "tabs": [
+    {
+      "currentLayer": "128848819079569409",
+      "id": "128848819079569408",
+      "layers": [
+        {
+          "id": "128848819079569409",
+          "name": "Default",
+          "visible": true
+        }
+      ],
+      "name": "Default"
+    }
+  ],
+  "unit": "mm"
+}

@@ -3,7 +3,8 @@
 // A wall has a line as input, its axis, and stays on it. Its two faces
 // are anonymous features of their own, so that they are snapped to,
 // constrained and measured as any line is. How walls join is worked out
-// from where their axes meet: nothing of it is stored.
+// from where their axes meet: nothing of it is stored. Only walls of one
+// layer join: another layer may be another floor.
 //
 // An opening is a layer over the split of a wall at its two sides. It is
 // a part of the wall, and has parts in turn: its sides, and the faces of
@@ -41,7 +42,7 @@ struct Opening {
 
 /// A wall's axis and what is on each side of it, then its corners.
 struct Wall {
-    Id id = 0, tab = 0;
+    Id id = 0, layer = 0;
     Vec2 p, q, d;               ///< The axis's ends and unit direction.
     double length = 0;          ///< Of the axis.
     double left = 0, right = 0; ///< The width on each side.
@@ -190,8 +191,8 @@ Wall wallAlone(const Evaluator &ev, const Feature &f)
     const Line l = ev.line(f.refs[0]);
     Wall w;
     w.id = f.id;
-    if (const Tab *tab = ev.document().tabOf(f))
-        w.tab = tab->id;
+    // @impl 0f87-6b2a-7c49-fa41
+    w.layer = f.layer;
     w.p = l.p;
     w.q = l.q;
     w.d = direction(l);
@@ -239,7 +240,7 @@ const WallIndex &wallIndex(const Evaluator &ev)
         all.empty() ? 1 : std::max(2 * widest, total / all.size());
     using Cell = std::tuple<Id, long long, long long>;
     auto cellOf = [&](const Wall &w, Vec2 at) {
-        return Cell{w.tab, std::llround(at.x / cell),
+        return Cell{w.layer, std::llround(at.x / cell),
                     std::llround(at.y / cell)};
     };
     std::map<Cell, std::vector<const Wall *>> grid;
@@ -249,11 +250,11 @@ const WallIndex &wallIndex(const Evaluator &ev)
         const int steps = int(w.length / (cell / 2)) + 1;
         std::set<Cell> through;
         for (int k = 0; k <= steps; ++k) {
-            const auto [tab, x, y] =
+            const auto [layer, x, y] =
                 cellOf(w, w.p + (w.q - w.p) * (double(k) / steps));
             for (int dx = -1; dx <= 1; ++dx)
                 for (int dy = -1; dy <= 1; ++dy)
-                    through.insert({tab, x + dx, y + dy});
+                    through.insert({layer, x + dx, y + dy});
         }
         for (const Cell &c : through)
             grid[c].push_back(&w);

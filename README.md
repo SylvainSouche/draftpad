@@ -38,6 +38,21 @@ SCALE_ARGS="--sizes 10 100 --floors 1"` runs some sizes only. A size over
 the limits (300 s and 4000 MB, --seconds and --memory) is estimated from
 the growth measured. `bmake test` runs them all too.
 
+`test/samples` holds sample drawings, to open or to start from:
+
+| Folder       | Samples |
+|--------------|---------|
+| `building`   | `flat`: rooms by their clear sizes, doors and windows; `house`: two floors, a layer each, the upper one on the corners of the lower; `stair`: a flight in section |
+| `mechanical` | `flange`: front view and section; `connecting_rod`; `bracket`: rounded corners and a slot; `stepped_shaft`: with a keyway |
+| `civil`      | `retaining_wall`: in section, with its main bars; `truss_bridge`: a Pratt truss; `road_junction`: kerbs and footways, at an angle |
+
+Each is a drawing (`.json`) and the Lua script that makes it, its sizes at
+the top: File > Open the one, or Macro > Run Macro the other in a new
+drawing. All are fully constrained: change a dimension and the rest
+follows. `bmake test` checks that, for every dimension. After changing a
+script, `python3 scripts/make_samples.py build/macos-arm64/bin/dpserver`
+makes the drawings again.
+
 Build without `-j`: a clean parallel build fails in bmake-it.
 
 On FreeBSD (tested on 15.1, amd64): `pkg install qt6-base eigen
@@ -100,8 +115,9 @@ walls at once; otherwise, click them one by one until Escape.
 
 The line stays, drawn as construction geometry, with the two faces of
 the wall on either side. It is not flagged as construction, though: it
-goes on following its constraints, and the wall follows it. Walls that
-meet at their ends, at a T or by crossing are joined, and filled as one.
+goes on following its constraints, and the wall follows it. Walls of
+one layer that meet at their ends, at a T or by crossing are joined, and
+filled as one; those of another layer, such as another floor, are not.
 Faces and their corners are snapped to, constrained and measured as any
 line: a distance between two faces is the inside of a room, and as a
 constraint it moves the walls.

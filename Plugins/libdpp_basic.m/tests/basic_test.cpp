@@ -1964,6 +1964,16 @@ ATF_TEST_CASE_BODY(walls_joints)
     two.run("geometry.wall", {{"ids", {"M"}}, {"width", 20}});
     std::tie(l, r) = facesOf(two, "Wall1");
     ATF_REQUIRE(at(l, "end", 100, 10) && at(r, "end", 100, -10));
+    // Nor on another layer, the floor above, even from the same point.
+    two.run("tab.activate", {{"tab", "Default"}});
+    two.run("layer.create", {{"name", "Upper"}});
+    two.create({{"type", "point"}, {"name", "U"}, {"params", {100, -50}}});
+    two.create({{"type", "line"}, {"name", "V"}, {"refs", {"B", "U"}}});
+    two.run("geometry.wall", {{"ids", {"V"}}, {"width", 20}});
+    std::tie(l, r) = facesOf(two, "Wall1");
+    ATF_REQUIRE(at(l, "end", 100, 10) && at(r, "end", 100, -10));
+    std::tie(l, r) = facesOf(two, "Wall3");
+    ATF_REQUIRE(at(l, "start", 110, 0) && at(r, "start", 90, 0));
 }
 
 ATF_TEST_CASE_WITHOUT_HEAD(walls_line_first);
