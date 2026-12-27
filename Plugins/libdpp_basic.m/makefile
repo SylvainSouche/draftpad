@@ -15,7 +15,8 @@ CXXFLAGS+=-DSAMPLES_DIR='"${SAMPLES_DIR}"'
 # How the solver scales: `bmake scale`, or some sizes only, or other limits
 # `bmake scale SCALE_ARGS="--sizes 10 100 1000"`.
 SCALE_ARGS?=
+.include "${.CURDIR}/../../scripts/python.mk"
 scale: all _build_tests
-	@python3 ${.CURDIR}/../../scripts/solver_scale.py \
+	@${PYTHON} ${.CURDIR}/../../scripts/solver_scale.py \
 		${.CURDIR}/${BUILD_ROOT}/tests/solver_scale ${SCALE_ARGS}
 .PHONY: scale

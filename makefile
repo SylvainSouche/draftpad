@@ -4,7 +4,8 @@ PARENT_WS=
 .include "mk.workspace.mk"
 
 # The rules of CONTRIBUTING.md that a program can check, before the tests.
+.include "${.CURDIR}/scripts/python.mk"
 style:
-	@python3 ${.CURDIR}/scripts/check_style.py
+	@${PYTHON} ${.CURDIR}/scripts/check_style.py
 test: style
 .PHONY: style
