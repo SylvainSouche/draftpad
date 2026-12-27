@@ -31,6 +31,10 @@ public:
     /// Registers a command.
     /// @throws dp::Error "duplicate-command" when the name is taken
     void addCommand(std::unique_ptr<Command> command);
+    /// Registers a command made of a function (see SimpleCommand).
+    void addCommand(std::string name, std::string description,
+                    nlohmann::json schema, Access access,
+                    SimpleCommand::Function function);
 
     /// The feature type of a name, or null.
     const FeatureType *featureType(std::string_view name) const;

@@ -2,20 +2,19 @@
 // pane, and the tree's tab and layer folders.
 #include "Icons.h"
 #include "MainWindow.h"
+#include "WatchedDelegate.h"
 #include "Palette.h"
 
 #include <QDropEvent>
 #include <QHBoxLayout>
-#include <QLabel>
 #include <QLineEdit>
+#include <QLabel>
 #include <QMenu>
 #include <QRegularExpression>
 #include <QShortcut>
 #include <QTabBar>
-#include <QTabWidget>
 #include <QToolButton>
 #include <QTreeWidget>
-#include <QTreeWidgetItemIterator>
 #include <QVBoxLayout>
 
 using json = nlohmann::json;
@@ -50,12 +49,6 @@ protected:
                   to);
     }
 };
-
-/// The key of a folder of the tree, as collapsed_ keeps it.
-QString folderKey(const char *kind, const std::string &id)
-{
-    return QString(kind) + ":" + QString::fromStdString(id);
-}
 
 } // namespace
 
@@ -224,7 +217,7 @@ QWidget *MainWindow::buildLayers()
                 else
                     refreshLayers();
             });
-    watchEdits(layers_);
+    layerEdits_ = new WatchedDelegate(layers_);
     connect(layers_, &QWidget::customContextMenuRequested, this,
             [this](QPoint at) {
                 if (QTreeWidgetItem *item = layers_->itemAt(at))
@@ -263,8 +256,11 @@ QWidget *MainWindow::buildLayers()
 
 void MainWindow::refreshLayers()
 {
-    if (putOff(layers_, &MainWindow::refreshLayers))
+    if (layerEdits_->applying()) {
+        QMetaObject::invokeMethod(this, &MainWindow::refreshLayers,
+                                  Qt::QueuedConnection);
         return;
+    }
     syncing_ = true;
     layers_->clear();
     for (const LayerInfo &l : core_.activeTab().layers) {
@@ -379,143 +375,4 @@ QMenu *MainWindow::layerMenu(const std::string &layer)
     del->setObjectName("deleteLayer");
     del->setEnabled(t->layers.size() > 1);
     return menu;
-}
-
-// @impl 0f87-6b19-a995-59a9
-void MainWindow::fillTree()
-{
-    tree_->clear();
-    // @impl 0f87-6b19-dcd4-a891
-    // A row: an icon for the type, its name in the tooltip.
-    auto add = [](QTreeWidgetItem *parent, const Shape &s, IconStyle style) {
-        auto *item = new QTreeWidgetItem(
-            parent,
-            {s.name.isEmpty() ? QString::fromStdString(s.id) : s.name});
-        // @impl 0f87-6b23-d30e-854b
-        // A door's is not a plain opening's.
-        item->setIcon(0, dpIcon(s.isOpening()
-                                    ? QString::fromStdString(s.prop("kind"))
-                                    : s.type,
-                                style));
-        item->setToolTip(0, s.type);
-        item->setData(0, Qt::UserRole, QString::fromStdString(s.id));
-        item->setData(0, Qt::UserRole + 1, s.type);
-        return item;
-    };
-    // A folder: not selectable, opened unless the user closed it.
-    auto folder = [this](QTreeWidgetItem *parent, const QString &name,
-                         const QString &key, const char *icon,
-                         IconStyle style = IconStyle::Geometry) {
-        auto *item = parent ? new QTreeWidgetItem(parent, {name})
-                            : new QTreeWidgetItem(tree_, {name});
-        item->setIcon(0, dpIcon(icon, style));
-        item->setFlags(Qt::ItemIsEnabled);
-        item->setData(0, Qt::UserRole + 2, key);
-        item->setExpanded(!collapsed_.count(key));
-        return item;
-    };
-    // @impl 0f87-6b19-e83a-3cd4
-    // The frame first: Origin and the two axes, red; it is the
-    // document's, in no tab.
-    auto *top = tree_->invisibleRootItem();
-    for (const Shape &s : core_.frames())
-        add(top, s, IconStyle::Frame);
-    // @impl 0f87-6b19-fa5e-d130
-    // Then a folder per tab, a folder per layer in it, top first; the
-    // current layer's folder highlighted.
-    std::map<std::string, QTreeWidgetItem *> layerItems;
-    for (const TabInfo &t : core_.tabs()) {
-        QTreeWidgetItem *tab =
-            folder(nullptr, displayName(t.name), folderKey("tab", t.id),
-                   "tab");
-        if (t.active) {
-            QFont f = tab->font(0);
-            f.setBold(true);
-            tab->setFont(0, f);
-        }
-        for (const LayerInfo &l : t.layers) {
-            QTreeWidgetItem *layer =
-                folder(tab, displayName(l.name), folderKey("layer", l.id),
-                       l.visible ? "layer" : "eyeOff");
-            if (l.current) {
-                QFont f = layer->font(0);
-                f.setBold(true);
-                layer->setFont(0, f);
-                layer->setBackground(0, palette::currentLayer);
-                layer->setToolTip(0, tr("The current layer"));
-            }
-            if (!l.visible)
-                layer->setForeground(0, Qt::gray);
-            layerItems[l.id] = layer;
-        }
-    }
-    // @impl 0f87-6b1a-977c-1120
-    // In a layer, its geometry and guides, then a Constraints folder and
-    // an Annotations folder, each there when it holds something.
-    std::map<std::pair<std::string, QString>, QTreeWidgetItem *> groups;
-    auto parentOf = [&](const Shape &s) -> QTreeWidgetItem * {
-        auto it = layerItems.find(s.layer);
-        QTreeWidgetItem *layer = it == layerItems.end() ? top : it->second;
-        if (s.role != "constraint" && s.role != "annotation")
-            return layer;
-        QTreeWidgetItem *&group = groups[{s.layer, s.role}];
-        if (!group) {
-            const bool constraints = s.role == "constraint";
-            group = folder(layer == top ? nullptr : layer,
-                           constraints ? tr("Constraints")
-                                       : tr("Annotations"),
-                           folderKey(constraints ? "constraints"
-                                                 : "annotations",
-                                     s.layer),
-                           constraints ? "coincident" : "text",
-                           constraints ? IconStyle::Constraint
-                                       : IconStyle::Annotation);
-        }
-        return group;
-    };
-    std::vector<const Shape *> ordered;
-    for (const char *role : {"", "constraint", "annotation"})
-        for (const Shape &s : core_.shapes()) {
-            const bool grouped =
-                s.role == "constraint" || s.role == "annotation";
-            if (*role ? s.role == role : !grouped)
-                ordered.push_back(&s);
-        }
-    for (const Shape *shape : ordered) {
-        const Shape &s = *shape;
-        if (s.anonymous)
-            continue;
-        // A constraint's icon in the color of its state.
-        IconStyle style = iconStyleOf(s.role);
-        if (s.role == "constraint")
-            style = core_.overConstrained(s.id) ? IconStyle::Over
-                    : core_.groupFull(s.id)     ? IconStyle::Full
-                                                : IconStyle::Constraint;
-        if (!s.problem.isEmpty()) // an opening that does not fit
-            style = IconStyle::Over;
-        QTreeWidgetItem *item = add(parentOf(s), s, style);
-        if (!s.problem.isEmpty())
-            item->setToolTip(0, s.problem);
-        if (!s.active || !core_.shown(s))
-            item->setForeground(0, Qt::gray);
-        // @impl 0f87-6b1c-26e7-1d6e
-        // Its custom attributes, "name: value", when it is opened.
-        for (const json &a : s.data.value("attributes", json::array())) {
-            auto *child = new QTreeWidgetItem(
-                item, {QString::fromStdString(a.value("name", "")) + ": " +
-                       attributeText(a)});
-            child->setFlags(Qt::ItemIsEnabled);
-            child->setForeground(0, palette::disabled);
-            child->setToolTip(0, QString::fromStdString(
-                                     a.value("type", "")));
-            child->setData(0, Qt::UserRole + 2, "attribute");
-        }
-        if (item->childCount() > 0)
-            item->setExpanded(opened_.count(s.id) > 0);
-        if (s.construction) {
-            QFont f = item->font(0);
-            f.setItalic(true);
-            item->setFont(0, f);
-        }
-    }
 }

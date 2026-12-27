@@ -12,6 +12,7 @@
 
 class QWidget;
 
+/// What the user chose in the Settings dialog.
 struct ViewSettings {
     QColor background;
     /// The origin reference and the axes.
@@ -41,6 +42,7 @@ struct ViewSettings {
 /// newest first, at most kRecentFiles, as absolute paths; kept between
 /// sessions.
 constexpr int kRecentFiles = 5;
+/// The lists of files opened last.
 enum class Recent { Drawings, Macros };
 QStringList recentFiles(Recent kind = Recent::Drawings);
 /// Puts a file first in the list.

@@ -5,6 +5,7 @@
 
 namespace legacy {
 
+/// A drawing as an earlier version saved it.
 struct Drawing {
     const char *commit; ///< the build that saved it
     const char *file;   ///< the file, as saved

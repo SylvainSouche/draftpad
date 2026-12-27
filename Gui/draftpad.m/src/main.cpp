@@ -7,7 +7,9 @@
 // local socket only the user can open; its path is printed on stderr,
 // and shown in Help > About.
 #include "Core.h"
+#include "GuiCommands.h"
 #include "MainWindow.h"
+#include "Screenshots.h"
 #include "SelfTest.h"
 #include "Settings.h"
 #include "Styles.h"
@@ -67,6 +69,9 @@ int main(int argc, char **argv)
     core.run("document.new",
              {{"unit", ViewSettings::current().unit.toStdString()}});
 
+    MainWindow window(core);
+    addGuiCommands(core, window);
+
     // @impl 0f87-6b1a-4b77-4b19
     if (socket && !selfTest && shots.isEmpty()) {
         QString path = core.serve();
@@ -75,13 +80,12 @@ int main(int argc, char **argv)
                          qPrintable(path));
     }
 
-    MainWindow window(core);
     // The self test and screenshots draw, but show nothing on screen.
     if (selfTest || !shots.isEmpty())
         window.setAttribute(Qt::WA_DontShowOnScreen);
     window.show();
     if (selfTest)
-        return runSelfTest(window, core);
+        return SelfTest(window, core).run();
     if (!shots.isEmpty())
         return args.isEmpty()
                    ? 2

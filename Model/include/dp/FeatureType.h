@@ -29,6 +29,23 @@ struct ParamSpec {
     ValueKind kind;   ///< How a value given with a unit is read.
 };
 
+/// What a property holds.
+enum class PropKind {
+    Flag,   ///< true or false.
+    Number, ///< A number, in the drawing's unit or in degrees.
+    Text,   ///< A text, or one of some choices.
+    Place   ///< A place, [x, y].
+};
+
+/// Describes one property of a feature.
+struct PropSpec {
+    std::string name;
+    PropKind kind;
+    std::string description;
+    /// The values a text can have; any, if there are none.
+    std::vector<std::string> choices = {};
+};
+
 /// The behaviour of one kind of feature. Plugins provide every kind,
 /// geometry and constraints alike, by registering a FeatureType.
 ///
@@ -51,6 +68,15 @@ public:
 
     /// The solver variables of a feature, in the order of its params.
     virtual std::vector<ParamSpec> params(const Feature &f) const = 0;
+
+    /// The properties a type gives a meaning to. The core refuses one
+    /// that does not hold what it says, so that the type and those who
+    /// draw it can read it as it is; others are kept, and mean nothing.
+    virtual std::vector<PropSpec> props() const;
+
+    /// Checks the properties a feature has against props().
+    /// @throws dp::Error "bad-feature"
+    void checkProps(const Feature &f) const;
 
     /// What the "value" property measures, for unit conversion.
     virtual ValueKind valueKind(const Feature &f) const;

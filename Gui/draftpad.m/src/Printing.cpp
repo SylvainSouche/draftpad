@@ -34,34 +34,7 @@
 #include <string>
 #include <utility>
 
-// @impl 0f87-6b20-2726-41f3
-QSizeF Viewer::area() const { return page_ ? *page_ : QSizeF(size()); }
-
-double Viewer::pointsPerUnit() const
-{
-    double mmPerUnit = 1;
-    try {
-        mmPerUnit = dp::unitInMm(core_.unit().toStdString());
-    } catch (...) {
-    }
-    return 72 / 25.4 * mmPerUnit;
-}
-
 namespace {
-
-/// The active tab's features as shown, the top layer last.
-std::vector<const Shape *> shownOnTab(const Core &core)
-{
-    std::vector<const Shape *> v;
-    for (const Shape &s : core.shapes())
-        if (s.active && core.onActiveTab(s) && core.shown(s))
-            v.push_back(&s);
-    std::stable_sort(v.begin(), v.end(),
-                     [&core](const Shape *a, const Shape *b) {
-                         return core.layerRank(*a) > core.layerRank(*b);
-                     });
-    return v;
-}
 
 /// The font of a page: as big, in points, as the view's in pixels.
 QFont pageFont(const QWidget &view)
@@ -134,9 +107,9 @@ bool constraintsChosen(const QComboBox *c)
     return c->currentData().toBool();
 }
 
-void rememberConstraints(const QComboBox *c)
+void rememberConstraints(bool printed)
 {
-    QSettings().setValue("print/constraints", constraintsChosen(c));
+    QSettings().setValue("print/constraints", printed);
 }
 
 /// Landscape for a drawing wider than tall.
@@ -146,99 +119,200 @@ QPageLayout::Orientation orientationFor(const std::optional<QRectF> &box)
                                                : QPageLayout::Landscape;
 }
 
-} // namespace
-
-std::optional<QRectF> Viewer::drawingExtent(bool constraints) const
+/// The page's orientation, the drawing's to begin with.
+QComboBox *orientationChoice(const std::optional<QRectF> &box)
 {
-    const std::vector<const Shape *> order = shownOnTab(core_);
-    std::vector<const Shape *> geometry;
-    for (const Shape *s : order)
-        if (s->role == "geometry" && s->kind != Shape::Kind::Guide &&
-            !s->axis)
-            geometry.push_back(s);
-    std::optional<QRectF> box = shapesExtent(geometry);
-    // A dimension's leader may be away from what it measures: the page
-    // takes it in too.
-    for (const Shape *s : order) {
-        if (s->role != "annotation" &&
-            !(constraints && s->role == "constraint"))
-            continue;
-        const nlohmann::json props =
-            s->data.value("props", nlohmann::json::object());
-        const auto leader = props.find("leader");
-        if (leader == props.end() || !leader->is_array() ||
-            leader->size() != 2 || !(*leader)[0].is_number() ||
-            !(*leader)[1].is_number())
-            continue;
-        // (united() would drop a box of no size: done by hand.)
-        const double x = (*leader)[0].get<double>();
-        const double y = (*leader)[1].get<double>();
-        if (!box)
-            box = QRectF(x, y, 0, 0);
-        else
-            box = QRectF(QPointF(std::min(box->left(), x),
-                                 std::min(box->top(), y)),
-                         QPointF(std::max(box->right(), x),
-                                 std::max(box->bottom(), y)));
+    auto *c = new QComboBox;
+    c->setObjectName("orientation");
+    c->addItem(QObject::tr("Landscape"), int(QPageLayout::Landscape));
+    c->addItem(QObject::tr("Portrait"), int(QPageLayout::Portrait));
+    c->setCurrentIndex(c->findData(int(orientationFor(box))));
+    return c;
+}
+
+// @impl 0f87-6b20-2f1d-2aeb
+/// Asks for the paper, the scale and the file of a PDF, showing the page
+/// as it will be and saying whether the drawing fits.
+class PdfDialog : public QDialog {
+public:
+    PdfDialog(QWidget *parent, const Core &core, Viewer &viewer);
+
+    QPageLayout pageLayout() const;
+    double ratio() const { return scale_->currentData().toDouble(); }
+    bool withConstraints() const { return constraintsChosen(constraints_); }
+    /// The file, a PDF unless said otherwise.
+    QString path() const;
+
+private:
+    void fillChoices(const Core &core);
+    QLayout *fileRow();
+    QLayout *makeForm();
+    /// The largest scale at which the drawing fits, the smallest if none.
+    void chooseScale();
+    bool fitsAt(double ratio) const;
+    /// Says how large the page and the drawing on it are.
+    void describe();
+
+    Viewer &viewer_;
+    double mmPerUnit_;
+    QComboBox *paper_ = new QComboBox, *scale_ = new QComboBox;
+    QComboBox *constraints_ = constraintsChoice();
+    /// The drawing's, in its units; with the constraints or not.
+    std::optional<QRectF> box_;
+    QComboBox *orientation_;
+    QLabel *fits_ = new QLabel;
+    QLineEdit *path_ = new QLineEdit;
+    PagePreview *preview_;
+};
+
+PdfDialog::PdfDialog(QWidget *parent, const Core &core, Viewer &viewer)
+    : QDialog(parent), viewer_(viewer), mmPerUnit_(core.mmPerUnit()),
+      box_(viewer.drawingExtent(withConstraints())),
+      orientation_(orientationChoice(box_))
+{
+    setWindowTitle(tr("Export PDF"));
+    fillChoices(core);
+    preview_ = new PagePreview(
+        viewer_, [this] { return pageLayout(); },
+        [this] { return std::optional<double>(ratio()); },
+        [this] { return withConstraints(); });
+    preview_->setObjectName("pagePreview");
+    auto *row = new QHBoxLayout;
+    row->addWidget(preview_, 1);
+    row->addLayout(makeForm());
+    auto *buttons =
+        new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
+    buttons->button(QDialogButtonBox::Ok)->setText(tr("Export"));
+    connect(buttons, &QDialogButtonBox::accepted, this, &QDialog::accept);
+    connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::reject);
+    auto *layout = new QVBoxLayout(this);
+    layout->addLayout(row, 1);
+    layout->addWidget(buttons);
+    resize(900, 460);
+
+    auto refit = [this] {
+        chooseScale();
+        describe();
+    };
+    refit();
+    connect(paper_, &QComboBox::currentIndexChanged, this, refit);
+    connect(orientation_, &QComboBox::currentIndexChanged, this, refit);
+    connect(scale_, &QComboBox::currentIndexChanged, this,
+            [this] { describe(); });
+    connect(constraints_, &QComboBox::currentIndexChanged, this,
+            [this, refit] {
+                box_ = viewer_.drawingExtent(withConstraints());
+                refit();
+            });
+}
+
+void PdfDialog::fillChoices(const Core &core)
+{
+    paper_->setObjectName("paper");
+    for (QPageSize::PageSizeId id :
+         {QPageSize::A4, QPageSize::A3, QPageSize::A2, QPageSize::A1,
+          QPageSize::A0, QPageSize::A5, QPageSize::Letter, QPageSize::Legal,
+          QPageSize::Tabloid, QPageSize::Ledger})
+        paper_->addItem(QPageSize::name(id), int(id));
+    scale_->setObjectName("scale");
+    for (const ScaleChoice &c : scalesFor(core.unit()))
+        scale_->addItem(c.label, c.ratio);
+    path_->setObjectName("pdfPath");
+    const QFileInfo drawing(core.path());
+    path_->setText(QDir::toNativeSeparators(
+        core.path().isEmpty()
+            ? QDir::home().filePath(tr("drawing") + ".pdf")
+            : drawing.dir().filePath(drawing.completeBaseName() + ".pdf")));
+}
+
+QLayout *PdfDialog::fileRow()
+{
+    auto *browse = new QPushButton(tr("Browse..."));
+    connect(browse, &QPushButton::clicked, this, [this] {
+        const QString chosen = QFileDialog::getSaveFileName(
+            this, tr("Export PDF"), path_->text(), tr("PDF (*.pdf)"));
+        if (!chosen.isEmpty())
+            path_->setText(QDir::toNativeSeparators(chosen));
+    });
+    auto *row = new QHBoxLayout;
+    row->addWidget(path_, 1);
+    row->addWidget(browse);
+    return row;
+}
+
+QLayout *PdfDialog::makeForm()
+{
+    fits_->setObjectName("fits");
+    fits_->setWordWrap(true);
+    fits_->setMinimumWidth(260);
+    auto *form = new QFormLayout;
+    form->addRow(tr("Paper"), paper_);
+    form->addRow(tr("Orientation"), orientation_);
+    form->addRow(tr("Scale"), scale_);
+    form->addRow(tr("Constraints"), constraints_);
+    form->addRow(QString(), fits_);
+    form->addRow(tr("File"), fileRow());
+    return form;
+}
+
+QPageLayout PdfDialog::pageLayout() const
+{
+    return QPageLayout(
+        QPageSize(QPageSize::PageSizeId(paper_->currentData().toInt())),
+        QPageLayout::Orientation(orientation_->currentData().toInt()),
+        QMarginsF(10, 10, 10, 10), QPageLayout::Millimeter);
+}
+
+QString PdfDialog::path() const
+{
+    const QString path = QDir::fromNativeSeparators(path_->text());
+    return path.isEmpty() || !QFileInfo(path).suffix().isEmpty()
+               ? path
+               : path + ".pdf";
+}
+
+bool PdfDialog::fitsAt(double ratio) const
+{
+    const QSizeF page =
+        pageLayout().paintRect(QPageLayout::Millimeter).size();
+    const double k = ratio * mmPerUnit_;
+    return !box_ || (box_->width() * k <= page.width() &&
+                     box_->height() * k <= page.height());
+}
+
+void PdfDialog::chooseScale()
+{
+    int best = scale_->count() - 1;
+    for (int i = scale_->count() - 1; i >= 0; --i)
+        if (fitsAt(scale_->itemData(i).toDouble()))
+            best = i;
+    scale_->setCurrentIndex(best);
+}
+
+void PdfDialog::describe()
+{
+    preview_->update();
+    const QSizeF full =
+        pageLayout().fullRect(QPageLayout::Millimeter).size();
+    const QString page = tr("The page is %1 × %2 mm.")
+                             .arg(full.width(), 0, 'f', 0)
+                             .arg(full.height(), 0, 'f', 0);
+    if (!box_) {
+        fits_->setText(page + " " + tr("The drawing is empty."));
+        return;
     }
-    return box;
+    const double k = ratio() * mmPerUnit_;
+    fits_->setText(page + " " +
+                   tr("On paper the drawing is %1 × %2 mm: %3")
+                       .arg(box_->width() * k, 0, 'f', 0)
+                       .arg(box_->height() * k, 0, 'f', 0)
+                       .arg(fitsAt(ratio())
+                                ? tr("it fits the page.")
+                                : tr("it does not fit; what is outside "
+                                     "the page is cut.")));
 }
 
-void Viewer::paintPage(QPainter &p, QSizeF page, std::optional<double> ratio,
-                       bool constraints)
-{
-    const std::vector<const Shape *> order = shownOnTab(core_);
-    const std::optional<QRectF> box = drawingExtent(constraints);
-    ViewState v;
-    v.center = box ? box->center() : QPointF();
-    v.scale = pointsPerUnit();
-    if (ratio)
-        v.scale = *ratio * pointsPerUnit();
-    else if (box && (box->width() > 1e-9 || box->height() > 1e-9))
-        v.scale = 0.92 * std::min(page.width() / std::max(box->width(), 1e-9),
-                                  page.height() /
-                                      std::max(box->height(), 1e-9));
-
-    const ViewState screen = view_;
-    const auto hits = noteHits_;
-    view_ = v;
-    page_ = page;
-    p.save();
-    p.setRenderHint(QPainter::Antialiasing);
-    p.setClipRect(QRectF(QPointF(), page));
-    // Geometry, points over the rest, in the print styles. No guides;
-    // constraints if asked, as annotations.
-    // @impl 0f87-6b22-88ef-7110
-    // Walls without their lines, nor the points only those are on.
-    drawWalls(p, order);
-    drawOpenings(p, order);
-    std::set<std::string> ofAxes, ofOthers;
-    for (const Shape *s : order)
-        if (s->role == "geometry")
-            for (const nlohmann::json &r :
-                 s->data.value("refs", nlohmann::json::array()))
-                if (r.is_string())
-                    (s->axis ? ofAxes : ofOthers).insert(r);
-    for (int pass = 1; pass <= 2; ++pass)
-        for (const Shape *s : order) {
-            if (s->axis || s->face ||
-                (s->anonymous && ofAxes.count(s->id) &&
-                 !ofOthers.count(s->id)))
-                continue;
-            if (s->role != "geometry" || s->kind == Shape::Kind::Guide ||
-                (s->kind == Shape::Kind::Point) != (pass == 2))
-                continue;
-            drawShape(p, *s, lookOf(*s));
-        }
-    for (const Shape *s : order)
-        if (s->role == "annotation" ||
-            (constraints && s->role == "constraint"))
-            drawNote(p, *s);
-    p.restore();
-    page_.reset();
-    view_ = screen;
-    noteHits_ = hits;
-}
+} // namespace
 
 bool MainWindow::printTo(QPagedPaintDevice &device,
                          std::optional<double> ratio, bool constraints)
@@ -283,12 +357,8 @@ void MainWindow::printDrawing()
     QDialog d(this);
     d.setWindowTitle(tr("Print"));
     QComboBox *constraints = constraintsChoice();
-    auto *orientation = new QComboBox;
-    orientation->setObjectName("orientation");
-    orientation->addItem(tr("Landscape"), int(QPageLayout::Landscape));
-    orientation->addItem(tr("Portrait"), int(QPageLayout::Portrait));
-    orientation->setCurrentIndex(orientation->findData(int(orientationFor(
-        viewer_->drawingExtent(constraintsChosen(constraints))))));
+    QComboBox *orientation = orientationChoice(
+        viewer_->drawingExtent(constraintsChosen(constraints)));
     auto layoutNow = [&] {
         QPageLayout l = printer.pageLayout();
         l.setOrientation(
@@ -327,7 +397,7 @@ void MainWindow::printDrawing()
         printDialogShown(d);
     if (d.exec() != QDialog::Accepted)
         return;
-    rememberConstraints(constraints);
+    rememberConstraints(constraintsChosen(constraints));
     printer.setPageOrientation(
         QPageLayout::Orientation(orientation->currentData().toInt()));
     bool go = false;
@@ -344,152 +414,15 @@ void MainWindow::printDrawing()
 
 void MainWindow::askExportPdf()
 {
-    QDialog d(this);
-    d.setWindowTitle(tr("Export PDF"));
-    auto *form = new QFormLayout;
-    auto *paper = new QComboBox;
-    paper->setObjectName("paper");
-    for (QPageSize::PageSizeId id :
-         {QPageSize::A4, QPageSize::A3, QPageSize::A2, QPageSize::A1,
-          QPageSize::A0, QPageSize::A5, QPageSize::Letter, QPageSize::Legal,
-          QPageSize::Tabloid, QPageSize::Ledger})
-        paper->addItem(QPageSize::name(id), int(id));
-    auto *orientation = new QComboBox;
-    orientation->setObjectName("orientation");
-    orientation->addItem(tr("Landscape"), int(QPageLayout::Landscape));
-    orientation->addItem(tr("Portrait"), int(QPageLayout::Portrait));
-    auto *scale = new QComboBox;
-    scale->setObjectName("scale");
-    for (const ScaleChoice &c : scalesFor(core_.unit()))
-        scale->addItem(c.label, c.ratio);
-    auto *fits = new QLabel;
-    fits->setObjectName("fits");
-    fits->setWordWrap(true);
-    fits->setMinimumWidth(260);
-    auto *path = new QLineEdit;
-    path->setObjectName("pdfPath");
-    QFileInfo drawing(core_.path());
-    path->setText(QDir::toNativeSeparators(
-        core_.path().isEmpty()
-            ? QDir::home().filePath(tr("drawing") + ".pdf")
-            : drawing.dir().filePath(drawing.completeBaseName() + ".pdf")));
-    auto *browse = new QPushButton(tr("Browse..."));
-    connect(browse, &QPushButton::clicked, &d, [&d, path] {
-        QString chosen = QFileDialog::getSaveFileName(
-            &d, tr("Export PDF"), path->text(), tr("PDF (*.pdf)"));
-        if (!chosen.isEmpty())
-            path->setText(QDir::toNativeSeparators(chosen));
-    });
-    auto *file = new QHBoxLayout;
-    file->addWidget(path, 1);
-    file->addWidget(browse);
-    form->addRow(tr("Paper"), paper);
-    form->addRow(tr("Orientation"), orientation);
-    form->addRow(tr("Scale"), scale);
-    QComboBox *constraints = constraintsChoice();
-    form->addRow(tr("Constraints"), constraints);
-    form->addRow(QString(), fits);
-    form->addRow(tr("File"), file);
-
-    // The drawing's size on paper, and the page's, in millimeters.
-    std::optional<QRectF> box =
-        viewer_->drawingExtent(constraintsChosen(constraints));
-    orientation->setCurrentIndex(
-        orientation->findData(int(orientationFor(box))));
-    const double mmPerUnit = viewer_->pointsPerUnit() * 25.4 / 72;
-    auto layoutNow = [&] {
-        return QPageLayout(
-            QPageSize(QPageSize::PageSizeId(paper->currentData().toInt())),
-            QPageLayout::Orientation(orientation->currentData().toInt()),
-            QMarginsF(10, 10, 10, 10), QPageLayout::Millimeter);
-    };
-    auto pageMm = [&] {
-        return layoutNow().paintRect(QPageLayout::Millimeter).size();
-    };
-    auto *preview =
-        new PagePreview(
-            *viewer_, layoutNow,
-            [scale] {
-                return std::optional<double>(scale->currentData().toDouble());
-            },
-            [constraints] { return constraintsChosen(constraints); });
-    preview->setObjectName("pagePreview");
-    auto fitsAt = [&](double ratio) {
-        QSizeF page = pageMm();
-        return !box || (box->width() * ratio * mmPerUnit <= page.width() &&
-                        box->height() * ratio * mmPerUnit <= page.height());
-    };
-    auto describe = [&] {
-        preview->update();
-        QSizeF full = layoutNow().fullRect(QPageLayout::Millimeter).size();
-        QString page = tr("The page is %1 × %2 mm.")
-                           .arg(full.width(), 0, 'f', 0)
-                           .arg(full.height(), 0, 'f', 0);
-        if (!box) {
-            fits->setText(page + " " + tr("The drawing is empty."));
-            return;
-        }
-        double ratio = scale->currentData().toDouble();
-        fits->setText(
-            page + " " +
-            tr("On paper the drawing is %1 × %2 mm: %3")
-                .arg(box->width() * ratio * mmPerUnit, 0, 'f', 0)
-                .arg(box->height() * ratio * mmPerUnit, 0, 'f', 0)
-                .arg(fitsAt(ratio) ? tr("it fits the page.")
-                                   : tr("it does not fit; what is outside "
-                                        "the page is cut.")));
-    };
-    // The largest scale at which it fits, the smallest if none.
-    auto bestScale = [&] {
-        int best = scale->count() - 1;
-        for (int i = scale->count() - 1; i >= 0; --i)
-            if (fitsAt(scale->itemData(i).toDouble()))
-                best = i;
-        scale->setCurrentIndex(best);
-    };
-    bestScale();
-    describe();
-    connect(paper, &QComboBox::currentIndexChanged, &d, [&] {
-        bestScale();
-        describe();
-    });
-    connect(orientation, &QComboBox::currentIndexChanged, &d, [&] {
-        bestScale();
-        describe();
-    });
-    connect(scale, &QComboBox::currentIndexChanged, &d, describe);
-    connect(constraints, &QComboBox::currentIndexChanged, &d, [&] {
-        box = viewer_->drawingExtent(constraintsChosen(constraints));
-        bestScale();
-        describe();
-    });
-
-    auto *buttons =
-        new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
-    buttons->button(QDialogButtonBox::Ok)->setText(tr("Export"));
-    connect(buttons, &QDialogButtonBox::accepted, &d, &QDialog::accept);
-    connect(buttons, &QDialogButtonBox::rejected, &d, &QDialog::reject);
-    auto *layout = new QVBoxLayout(&d);
-    auto *row = new QHBoxLayout;
-    row->addWidget(preview, 1);
-    row->addLayout(form);
-    layout->addLayout(row, 1);
-    layout->addWidget(buttons);
-    d.resize(900, 460);
+    PdfDialog d(this, core_, *viewer_);
     if (pdfDialogShown)
         pdfDialogShown(d);
-    if (d.exec() != QDialog::Accepted || path->text().isEmpty())
+    if (d.exec() != QDialog::Accepted || d.path().isEmpty())
         return;
-    rememberConstraints(constraints);
-    QString out = QDir::fromNativeSeparators(path->text());
-    if (QFileInfo(out).suffix().isEmpty())
-        out += ".pdf";
-    if (!exportPdf(out,
-                   QPageSize(QPageSize::PageSizeId(
-                       paper->currentData().toInt())),
-                   QPageLayout::Orientation(orientation->currentData().toInt()),
-                   scale->currentData().toDouble(),
-                   constraintsChosen(constraints)))
+    rememberConstraints(d.withConstraints());
+    const QPageLayout page = d.pageLayout();
+    if (!exportPdf(d.path(), page.pageSize(), page.orientation(), d.ratio(),
+                   d.withConstraints()))
         feedback_->setText(tr("Could not write %1")
-                               .arg(QDir::toNativeSeparators(out)));
+                               .arg(QDir::toNativeSeparators(d.path())));
 }

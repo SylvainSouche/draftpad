@@ -1,3 +1,4 @@
+// A drawing file and the lock that keeps other instances off it.
 #include <dp/DrawingFile.h>
 #include <dp/Error.h>
 

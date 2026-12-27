@@ -169,6 +169,7 @@ def main():
            "// Drawings saved by earlier builds, one per generation of the",
            "// file format, and what each build reported of its features.",
            "#pragma once", "", "namespace legacy {", "",
+           "/// A drawing as an earlier version saved it.",
            "struct Drawing {",
            "    const char *commit; ///< the build that saved it",
            "    const char *file;   ///< the file, as saved",

@@ -7,7 +7,7 @@
 /// changes nothing.
 #pragma once
 
-#include "Viewer.h"
+#include "ToolController.h"
 
 #include <QDialog>
 
@@ -21,13 +21,14 @@ class QLabel;
 class QListWidget;
 class QPushButton;
 
+/// Asks what becomes of each feature that depends on a deleted one.
 class DeletionPanel : public QDialog {
     Q_OBJECT
 public:
     /// command and params: the deletion (feature.delete, edit.cut,
     /// tab.delete, layer.delete); conflicts: its dependents, as the
     /// core lists them ({id, name, type, dependsOn}).
-    DeletionPanel(Core &core, Viewer &viewer, std::string command,
+    DeletionPanel(Core &core, ToolController &tools, std::string command,
                   nlohmann::json params, const nlohmann::json &conflicts,
                   QWidget *parent = nullptr);
     ~DeletionPanel() override;
@@ -35,7 +36,7 @@ public:
     /// Makes a dependent the one being resolved: shown in the view.
     void choose(int row);
     /// A click in the view: the current dependent's next new input.
-    void take(const Viewer::Pick &k);
+    void take(const ToolController::Pick &k);
     /// Deletes the current dependent too.
     void deleteCurrent();
     /// Runs the deletion, resolved as chosen.
@@ -76,7 +77,7 @@ private:
     void run(nlohmann::json params);
 
     Core &core_;
-    Viewer &viewer_;
+    ToolController &tools_;
     std::string command_;
     nlohmann::json params_;
     std::vector<Dependent> dependents_;

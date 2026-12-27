@@ -2,3 +2,9 @@
 # @impl 0f87-6b19-659b-6168
 PARENT_WS=
 .include "mk.workspace.mk"
+
+# The rules of CONTRIBUTING.md that a program can check, before the tests.
+style:
+	@python3 ${.CURDIR}/scripts/check_style.py
+test: style
+.PHONY: style

@@ -16,12 +16,11 @@ class Session;
 /// Serves a session's commands over JSON-RPC 2.0, one message per line.
 ///
 /// Every command is a method of its own name. The MCP methods are served
-/// too (initialize, tools/list, tools/call, ping), each command being a
-/// tool whose name has its dots turned into underscores, so that an MCP
-/// client can start the server and drive it over stdio.
+/// too (initialize, ping, tools/, resources/), each command being a tool
+/// whose name has its dots turned into underscores, so that an MCP client
+/// can start the server and drive it over stdio.
 class DP_API RpcServer {
 public:
-    /// A server for a session.
     /// A server for a session, as a new client of it.
     explicit RpcServer(Session &session);
     /// Forgets the client: its lease and its branch.
@@ -39,6 +38,10 @@ public:
     void serve(std::istream &in, std::ostream &out);
 
 private:
+    /// Runs a method: MCP's, or a command. Throws what it throws.
+    nlohmann::json run(const std::string &method,
+                       const nlohmann::json &params);
+
     Session &session_;
     ClientId client_;
 };

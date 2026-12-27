@@ -1,3 +1,4 @@
+// Drawings as JSON, older formats read too.
 #include <dp/Document.h>
 #include <dp/Error.h>
 #include <dp/Serializer.h>

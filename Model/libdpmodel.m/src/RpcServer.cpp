@@ -1,9 +1,12 @@
+// JSON-RPC 2.0, a message a line: each command a method, the methods of
+// MCP beside them.
+#include "Mcp.h"
+
 #include <dp/Error.h>
 #include <dp/Registry.h>
 #include <dp/RpcServer.h>
 #include <dp/Session.h>
 
-#include <algorithm>
 #include <istream>
 #include <ostream>
 
@@ -13,22 +16,13 @@ namespace {
 
 using json = nlohmann::json;
 
-/// The MCP protocol revision this server implements.
-constexpr const char *kMcpVersion = "2025-06-18";
-
-std::string toolName(std::string command)
-{
-    std::replace(command.begin(), command.end(), '.', '_');
-    return command;
-}
-
-std::string commandName(const Session &s, const std::string &tool)
-{
-    for (const Command *c : s.registry().commands())
-        if (toolName(c->name()) == tool)
-            return c->name();
-    return tool;
-}
+// The error codes of JSON-RPC, and ours for a command that failed.
+constexpr int kParseError = -32700;
+constexpr int kInvalidRequest = -32600;
+constexpr int kNoMethod = -32601;
+constexpr int kInvalidParams = -32602;
+constexpr int kInternalError = -32603;
+constexpr int kCommandFailed = -32000;
 
 json errorObject(int code, const std::string &message, json data = {})
 {
@@ -46,33 +40,10 @@ json errorData(const Error &e)
     return d;
 }
 
-json toolsList(const Session &s)
+std::string errorLine(const json &id, json error)
 {
-    json tools = json::array();
-    for (const Command *c : s.registry().commands())
-        tools.push_back({{"name", toolName(c->name())},
-                         {"description", c->description()},
-                         {"inputSchema", c->inputSchema()}});
-    return {{"tools", tools}};
-}
-
-json toolsCall(Session &s, const json &params, ClientId client)
-{
-    std::string name = commandName(s, params.at("name"));
-    json args = params.value("arguments", json::object());
-    try {
-        json result = s.execute(name, args, client);
-        return {{"content", {{{"type", "text"}, {"text", result.dump()}}}},
-                {"structuredContent",
-                 result.is_object() ? result : json{{"result", result}}},
-                {"isError", false}};
-    } catch (const Error &e) {
-        json err = {{"error", e.code()}, {"message", e.what()}};
-        if (!e.data().is_null())
-            err["details"] = e.data();
-        return {{"content", {{{"type", "text"}, {"text", err.dump()}}}},
-                {"isError", true}};
-    }
+    return json{{"jsonrpc", "2.0"}, {"id", id}, {"error", std::move(error)}}
+        .dump();
 }
 
 } // namespace
@@ -84,49 +55,46 @@ std::string RpcServer::handle(const std::string &line)
     try {
         request = json::parse(line);
     } catch (const json::exception &e) {
-        return json{{"jsonrpc", "2.0"},
-                    {"id", nullptr},
-                    {"error", errorObject(-32700, e.what())}}
-            .dump();
+        return errorLine(nullptr, errorObject(kParseError, e.what()));
     }
-    bool notification = !request.contains("id");
-    json id = request.value("id", json());
-    json response = {{"jsonrpc", "2.0"}, {"id", id}};
-    try {
-        if (!request.is_object() || !request.contains("method") ||
-            !request.at("method").is_string()) {
-            response["error"] = errorObject(-32600, "invalid request");
-            return response.dump();
-        }
-        std::string method = request.at("method");
-        json params = request.value("params", json::object());
-        if (method == "initialize")
-            response["result"] = {
-                {"protocolVersion", kMcpVersion},
-                {"capabilities", {{"tools", json::object()}}},
-                {"serverInfo",
-                 {{"name", "draftpad"}, {"version", "0.1.0"}}}};
-        else if (method.starts_with("notifications/"))
-            return {};
-        else if (method == "ping")
-            response["result"] = json::object();
-        else if (method == "tools/list")
-            response["result"] = toolsList(session_);
-        else if (method == "tools/call")
-            response["result"] = toolsCall(session_, params, client_);
-        else if (!session_.registry().command(method))
-            response["error"] = errorObject(-32601,
-                                            "no method " + method);
-        else
-            response["result"] = session_.execute(method, params, client_);
-    } catch (const Error &e) {
-        response["error"] = errorObject(-32000, e.what(), errorData(e));
-    } catch (const std::exception &e) {
-        response["error"] = errorObject(-32603, e.what());
-    }
-    if (notification)
+    // Anything but an object, a batch too, is no request.
+    if (!request.is_object() || !request.contains("method") ||
+        !request["method"].is_string())
+        return errorLine(request.is_object() ? request.value("id", json())
+                                             : json(),
+                         errorObject(kInvalidRequest, "invalid request"));
+    const bool notification = !request.contains("id");
+    const json id = request.value("id", json());
+    const std::string method = request["method"];
+    if (method.starts_with("notifications/"))
         return {};
-    return response.dump();
+    json error;
+    try {
+        json result = run(method, request.value("params", json::object()));
+        return notification ? std::string()
+                            : json{{"jsonrpc", "2.0"},
+                                   {"id", id},
+                                   {"result", std::move(result)}}
+                                  .dump();
+    } catch (const mcp::RequestError &e) {
+        error = errorObject(e.code(), e.what());
+    } catch (const Error &e) {
+        error = errorObject(kCommandFailed, e.what(), errorData(e));
+    } catch (const json::exception &e) { // a value of the wrong type
+        error = errorObject(kInvalidParams, e.what());
+    } catch (const std::exception &e) {
+        error = errorObject(kInternalError, e.what());
+    }
+    return notification ? std::string() : errorLine(id, std::move(error));
+}
+
+json RpcServer::run(const std::string &method, const json &params)
+{
+    if (auto answer = mcp::answer(session_, method, params, client_))
+        return *answer;
+    if (!session_.registry().command(method))
+        throw mcp::RequestError(kNoMethod, "no method " + method);
+    return session_.execute(method, params, client_);
 }
 
 RpcServer::RpcServer(Session &session)

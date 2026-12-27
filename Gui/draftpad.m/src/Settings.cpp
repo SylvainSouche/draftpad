@@ -1,21 +1,13 @@
+// The settings of the application, the units and scales it offers, and
+// the files opened last.
 #include "Settings.h"
 
 #include "Palette.h"
 
-#include <QCheckBox>
-#include <QComboBox>
-#include <QColorDialog>
-#include <QDialogButtonBox>
 #include <QFileInfo>
-#include <QFormLayout>
-#include <QPushButton>
 #include <QSettings>
-#include <QSignalBlocker>
-#include <QSpinBox>
-#include <QVBoxLayout>
 
 #include <algorithm>
-#include <functional>
 #include <utility>
 
 // @impl 0f87-6b1a-4b77-d8f3
@@ -149,122 +141,4 @@ std::vector<ScaleChoice> scalesFor(const QString &unit)
     for (int k : down)
         v.push_back({QString("1:%1").arg(k), 1.0 / k});
     return v;
-}
-
-// @impl 0f87-6b1a-4b77-d8f3
-bool editSettings(QWidget *parent)
-{
-    ViewSettings s = ViewSettings::current();
-    QDialog dialog(parent);
-    dialog.setObjectName("settings");
-    dialog.setWindowTitle(QObject::tr("Settings"));
-    auto *form = new QFormLayout;
-    // A color: a button showing it, a click to choose another.
-    std::vector<std::function<void()>> shows;
-    auto colorButton = [&](QColor &color, const QString &title) {
-        auto *b = new QPushButton;
-        auto show = [b, &color] {
-            b->setStyleSheet(QString("background: %1; min-width: 48px")
-                                 .arg(color.name()));
-        };
-        show();
-        shows.push_back(show);
-        QObject::connect(b, &QPushButton::clicked, &dialog,
-                         [&color, show, title, &dialog] {
-                             QColor c = QColorDialog::getColor(
-                                 color, &dialog, title);
-                             if (c.isValid()) {
-                                 color = c;
-                                 show();
-                             }
-                         });
-        return b;
-    };
-    form->addRow(QObject::tr("Background"),
-                 colorButton(s.background, QObject::tr("Background")));
-    form->addRow(QObject::tr("Origin and axes"),
-                 colorButton(s.frame, QObject::tr("Origin and axes")));
-    auto *grid = new QCheckBox(QObject::tr("Show the grid"));
-    grid->setChecked(s.grid);
-    form->addRow(QObject::tr("Grid"), grid);
-    auto *spacing = new QSpinBox;
-    spacing->setRange(3, 60);
-    spacing->setSuffix(QObject::tr(" px"));
-    spacing->setValue(s.gridSpacing);
-    spacing->setToolTip(QObject::tr("The grid's finest lines are at least "
-                                    "this far apart; the grid adapts "
-                                    "to the zoom"));
-    form->addRow(QObject::tr("Grid spacing, at least"), spacing);
-    auto *drag = new QSpinBox;
-    drag->setRange(1, 40);
-    drag->setSuffix(QObject::tr(" px"));
-    drag->setValue(s.dragDistance);
-    drag->setToolTip(QObject::tr("A press moved further than this is a "
-                                 "drag, not a click"));
-    form->addRow(QObject::tr("Drag sensitivity"), drag);
-    // @impl 0f87-6b1a-933d-d70d
-    auto *renderer = new QComboBox;
-    renderer->setObjectName("renderer");
-    renderer->addItems({QObject::tr("CPU (QPainter, raster)"),
-                        QObject::tr("GPU (QPainter, OpenGL)")});
-    renderer->setCurrentIndex(s.gpu ? 1 : 0);
-    renderer->setToolTip(QObject::tr("What draws the view; the CPU is used "
-                                     "where OpenGL is not available"));
-    form->addRow(QObject::tr("Drawing"), renderer);
-    // @impl 0f87-6b1a-783f-f0ed
-    // New drawings: the unit system, then a unit of it. Changing the
-    // system takes its usual unit, mm or in.
-    auto *system = new QComboBox;
-    system->setObjectName("unitSystem");
-    system->addItems({QObject::tr("Metric (SI)"), QObject::tr("Imperial")});
-    auto *unit = new QComboBox;
-    unit->setObjectName("unit");
-    unit->setToolTip(QObject::tr("The length unit of new drawings; the "
-                                 "status bar changes the open one's"));
-    auto showUnit = [system, unit](const QString &u) {
-        const bool imperial = isImperial(u);
-        QSignalBlocker block(system);
-        system->setCurrentIndex(imperial ? 1 : 0);
-        unit->clear();
-        unit->addItems(imperial ? imperialUnits() : metricUnits());
-        unit->setCurrentText(u);
-    };
-    showUnit(s.unit);
-    QObject::connect(system, &QComboBox::currentIndexChanged, &dialog,
-                     [showUnit](int i) { showUnit(i == 1 ? "in" : "mm"); });
-    form->addRow(QObject::tr("Unit system of new drawings"), system);
-    form->addRow(QObject::tr("Length unit of new drawings"), unit);
-    auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok |
-                                         QDialogButtonBox::Cancel |
-                                         QDialogButtonBox::RestoreDefaults);
-    QObject::connect(buttons, &QDialogButtonBox::accepted, &dialog,
-                     &QDialog::accept);
-    QObject::connect(buttons, &QDialogButtonBox::rejected, &dialog,
-                     &QDialog::reject);
-    QObject::connect(buttons->button(QDialogButtonBox::RestoreDefaults),
-                     &QPushButton::clicked, &dialog, [&] {
-                         ViewSettings d;
-                         s.background = d.background;
-                         s.frame = d.frame;
-                         grid->setChecked(d.grid);
-                         spacing->setValue(d.gridSpacing);
-                         drag->setValue(d.dragDistance);
-                         showUnit(d.unit);
-                         renderer->setCurrentIndex(d.gpu ? 1 : 0);
-                         for (auto &show : shows)
-                             show();
-                     });
-    auto *v = new QVBoxLayout(&dialog);
-    v->addLayout(form);
-    v->addWidget(buttons);
-    if (dialog.exec() == QDialog::Rejected)
-        return false;
-    s.grid = grid->isChecked();
-    s.gridSpacing = spacing->value();
-    s.dragDistance = drag->value();
-    s.unit = unit->currentText();
-    s.gpu = renderer->currentIndex() == 1;
-    ViewSettings::current() = s;
-    s.save();
-    return true;
 }

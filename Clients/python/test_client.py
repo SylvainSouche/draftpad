@@ -3,11 +3,12 @@
     python3 -I Clients/python/test_client.py build/macos-arm64/bin/dpserver
 """
 
+import json
 import os
+import subprocess
 import sys
 import tempfile
 import time
-import subprocess
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -60,6 +61,73 @@ class ClientTest(unittest.TestCase):
             server.wait(timeout=5)
             os.rmdir(folder)
 
+    def run_server(self, *args, **options):
+        return subprocess.run([SERVER, *args], capture_output=True,
+                              text=True, timeout=10, **options)
+
+    def test_command_line(self):
+        self.assertIn("usage: dpserver", self.run_server("--help").stderr)
+        for wrong in (["--nonsense"], ["--tcp", "127.0.0.1:0"],
+                      ["--socket"]):
+            self.assertEqual(self.run_server(*wrong).returncode, 2, wrong)
+        with tempfile.TemporaryDirectory() as folder:
+            script = os.path.join(folder, "draw.lua")
+            drawing = os.path.join(folder, "d.json")
+            missing = self.run_server("--run", script)
+            self.assertEqual(missing.returncode, 1)
+            with open(script, "w", encoding="utf-8") as f:
+                f.write("dp.feature.create{type = 'point', name = 'P'}\n"
+                        f"dp.document.save{{path = [[{drawing}]]}}\n"
+                        "print('drawn')\nreturn 7\n")
+            made = self.run_server("--run", script)
+            self.assertEqual((made.returncode, made.stdout),
+                             (0, "drawn\n7\n"))
+            with open(script, "w", encoding="utf-8") as f:
+                f.write("return dp.feature.get{id = 'P'}.name")
+            read = self.run_server("--run", script, drawing)
+            self.assertEqual(read.stdout, '"P"\n')
+            with open(script, "w", encoding="utf-8") as f:
+                f.write("dp.feature.get{id = 'Q'}")
+            failed = self.run_server("--run", script, drawing)
+            self.assertEqual(failed.returncode, 1)
+            self.assertIn("unknown-feature", failed.stderr)
+
+    def test_connect(self):
+        """What an MCP client that only speaks on pipes does."""
+        folder = tempfile.mkdtemp()
+        os.chmod(folder, 0o700)
+        path = os.path.join(folder, "s.sock")
+        self.assertEqual(self.run_server("--connect", path).returncode, 1)
+        server = subprocess.Popen([SERVER, "--socket", path, "--no-stdio"],
+                                  stderr=subprocess.DEVNULL)
+        try:
+            for _ in range(50):
+                if os.path.exists(path):
+                    break
+                time.sleep(0.05)
+            asked = [{"method": "initialize",
+                      "params": {"protocolVersion": "2025-06-18"}},
+                     {"method": "tools/call",
+                      "params": {"name": "feature_create",
+                                 "arguments": {"type": "point",
+                                               "name": "P"}}}]
+            lines = "".join(
+                json.dumps({"jsonrpc": "2.0", "id": i, **request}) + "\n"
+                for i, request in enumerate(asked))
+            relayed = self.run_server("--connect", path, input=lines)
+            self.assertEqual(relayed.returncode, 0, relayed.stderr)
+            replies = [r for r in map(json.loads,
+                                      relayed.stdout.splitlines())
+                       if "id" in r]
+            self.assertEqual(replies[0]["result"]["serverInfo"]["name"],
+                             "draftpad")
+            self.assertFalse(replies[1]["result"].get("isError", False))
+            with Client.connect(path) as dp:
+                self.assertEqual(dp.feature.get(id="P")["name"], "P")
+        finally:
+            server.terminate()
+            server.wait(timeout=5)
+            os.rmdir(folder)
 
     def test_network_tls(self):
         folder = tempfile.mkdtemp()

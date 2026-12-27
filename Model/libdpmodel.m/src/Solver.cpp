@@ -1,3 +1,5 @@
+// The constraint solver: groups of equations that share no variable are
+// solved each by itself, by Newton steps of least movement, then analysed.
 #include <dp/Document.h>
 #include <dp/Error.h>
 #include <dp/Evaluator.h>
@@ -714,6 +716,43 @@ bool solveGroup(Problem &p, const std::vector<int> &equations,
     return false;
 }
 
+/// Which owners of equations free a constraint: those without which
+/// what is wrong with it is allowed, by themselves; else those that have
+/// a part in it. `ties` are the dependencies between the equations, one a
+/// column; `wrong`, what the constraint asks that they do not allow.
+std::vector<Id> freeing(const MatrixXd &ties, const VectorXd &wrong,
+                        const std::map<Id, std::vector<int>> &owned,
+                        Id constraint)
+{
+    const double size = wrong.norm();
+    std::vector<Id> alone, linked;
+    for (const auto &[owner, own] : owned) {
+        if (owner == constraint)
+            continue;
+        // Without this constraint's rows, the dependencies left are
+        // those orthogonal to them: it frees the value if it takes all
+        // of what is wrong.
+        VectorXd left = wrong;
+        bool tied = false;
+        std::vector<VectorXd> basis;
+        for (int e : own) {
+            VectorXd row = ties.row(e).transpose();
+            tied = tied || std::abs(row.dot(wrong)) > 1e-6 * size;
+            for (const VectorXd &b : basis)
+                row -= b.dot(row) * b;
+            if (row.norm() <= 1e-6)
+                continue;
+            basis.push_back(row.normalized());
+            left -= basis.back().dot(left) * basis.back();
+        }
+        if (left.norm() <= 1e-5 * size)
+            alone.push_back(owner);
+        else if (tied)
+            linked.push_back(owner);
+    }
+    return alone.empty() ? linked : alone;
+}
+
 } // namespace
 
 // @impl 0f87-6b19-659a-32d5
@@ -850,35 +889,9 @@ Solver::blocking(const Document &doc, Id constraint, const SolveOptions &opt)
         if (owner == constraint)
             wrong += ties.row(e).transpose() * r[rows[e]] / lengths[e];
     }
-    const double size = wrong.norm();
-    if (size <= 1e-6 * maxAbs(r))
+    if (wrong.norm() <= 1e-6 * maxAbs(r))
         return others; // it depends on no other: they stop the solve
-    std::vector<Id> alone, linked;
-    for (const auto &[owner, own] : owned) {
-        if (owner == constraint)
-            continue;
-        // Without this constraint's rows, the dependencies left are
-        // those orthogonal to them: it frees the value if it takes all
-        // of what is wrong.
-        VectorXd left = wrong;
-        bool tied = false;
-        std::vector<VectorXd> basis;
-        for (int e : own) {
-            VectorXd row = ties.row(e).transpose();
-            tied = tied || std::abs(row.dot(wrong)) > 1e-6 * size;
-            for (const VectorXd &b : basis)
-                row -= b.dot(row) * b;
-            if (row.norm() <= 1e-6)
-                continue;
-            basis.push_back(row.normalized());
-            left -= basis.back().dot(left) * basis.back();
-        }
-        if (left.norm() <= 1e-5 * size)
-            alone.push_back(owner);
-        else if (tied)
-            linked.push_back(owner);
-    }
-    return alone.empty() ? linked : alone;
+    return freeing(ties, wrong, owned, constraint);
 }
 
 } // namespace dp

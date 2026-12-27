@@ -20,6 +20,7 @@
 
 namespace dp {
 class LocalServer;
+class Command;
 class Registry;
 class Session;
 } // namespace dp
@@ -79,6 +80,9 @@ struct Shape {
     bool isOpening() const { return type == "opening"; }
     /// One of its properties, if a text: "side", "kind"...
     std::string prop(const char *key) const;
+    /// A place among its properties, such as "leader"; none if it is not
+    /// [x, y]. The core takes any value: a script may have set it.
+    std::optional<QPointF> placeProp(const char *key) const;
     /// What the user calls it: its name, or else its type.
     QString label() const { return name.isEmpty() ? type : name; }
     /// The kinds of input it can be for a tool, as the tools' forms
@@ -136,6 +140,12 @@ public:
     run(const std::string &command,
         const nlohmann::json &params = nlohmann::json::object());
 
+    /// Adds a command of this GUI to those that scripts and agents have.
+    void addCommand(std::unique_ptr<dp::Command> command);
+
+    /// Shows what other clients changed, if they did.
+    void sync();
+
     /// The features, in creation order.
     const std::vector<Shape> &shapes() const { return shapes_; }
 
@@ -150,7 +160,7 @@ public:
     const LayerInfo *layer(const std::string &id) const;
     /// Whether a feature is on the active tab (the frame is on all).
     bool onActiveTab(const Shape &s) const;
-    /// @impl 0f87-6b1a-a49c-c727
+    // @impl 0f87-6b1a-a49c-c727
     /// What the view shows: the shown world or the hidden one; hidden
     /// layers or not; other tabs' geometry or not. A state of this GUI,
     /// not of the drawing.
@@ -212,6 +222,9 @@ public:
     std::uint64_t version() const { return version_; }
     /// How many constraints the last solve could not satisfy.
     std::size_t overCount() const { return over_.size(); }
+    /// The SVG of a symbol, the drawing's own copy or a library's; null
+    /// when there is none.
+    const std::string *symbolSource(const std::string &key);
     /// The tools of the plugins (tools.list).
     const std::vector<nlohmann::json> &tools();
 
@@ -220,12 +233,19 @@ public:
     const nlohmann::json &lastErrorData() const { return errorData_; }
 
     QString unit() const { return unit_; }
+    /// The drawing's length unit, in millimeters.
+    double mmPerUnit() const;
+    /// The active tab's features as shown, the bottom layer first: the
+    /// order they are drawn in.
+    std::vector<const Shape *> drawingOrder() const;
     QString path() const { return path_; }
     bool canUndo() const { return canUndo_; }
     bool canRedo() const { return canRedo_; }
     /// Whether the drawing changed since it was opened or saved.
     bool modified() const;
 
+    /// The session, for what is about sessions: leases, tests. The GUI
+    /// acts on the drawing through run().
     dp::Session &session() { return *session_; }
 
     /// Serves the session to scripts and agents on a local socket that
@@ -266,6 +286,8 @@ private:
     Showing showing_;
     std::set<std::string> over_;
     std::optional<std::vector<nlohmann::json>> tools_;
+    /// What symbol.get gave since the drawing or the libraries changed.
+    std::map<std::string, std::optional<std::string>> symbols_;
     std::string errorCode_;
     nlohmann::json errorData_;
     QString unit_, path_;

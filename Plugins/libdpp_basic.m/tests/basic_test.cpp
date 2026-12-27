@@ -3,11 +3,12 @@
 #include <atf-c++.hpp>
 
 #include <dp/Error.h>
-#include <dp/Plugin.h>
 #include <dp/Registry.h>
 #include <dp/Serializer.h>
 #include <dp/Session.h>
+#include <dp/testing/Documented.h>
 
+#include "fixture.h"
 #include "legacy_drawings.h"
 
 #include <algorithm>
@@ -19,58 +20,10 @@
 #include <set>
 #include <numbers>
 
-extern "C" const DpPluginInfo *dpPluginEntry(void);
-
 using namespace dp;
 using nlohmann::json;
 
 namespace {
-
-/// A registry with the core commands and the basic plugin.
-struct Fixture {
-    Registry registry;
-    std::unique_ptr<Session> session;
-
-    Fixture()
-    {
-        registerCoreCommands(registry);
-        PluginLoadResult r =
-            PluginLoader::registerPlugin(*dpPluginEntry(), registry);
-        if (!r.loaded)
-            throw std::runtime_error(r.error);
-        session = std::make_unique<Session>(registry);
-    }
-
-    json run(const std::string &cmd, json params = json::object())
-    {
-        return session->execute(cmd, params);
-    }
-
-    json create(json params) { return run("feature.create", params); }
-
-    Vec2 at(const std::string &name)
-    {
-        const Feature *f = session->document().findByName(name);
-        return {f->params[0], f->params[1]};
-    }
-
-    std::string state(const std::string &name)
-    {
-        return run("feature.get", {{"id", name}})["state"];
-    }
-};
-
-bool near(double a, double b) { return std::abs(a - b) < 1e-6; }
-
-std::string errorCode(Fixture &fx, const std::string &cmd, json p)
-{
-    try {
-        fx.run(cmd, p);
-    } catch (const Error &e) {
-        return e.code();
-    }
-    return "none";
-}
 
 /// A segment between two new named points.
 void segment(Fixture &fx, const std::string &name, const std::string &a,
@@ -82,6 +35,14 @@ void segment(Fixture &fx, const std::string &name, const std::string &a,
 }
 
 } // namespace
+
+ATF_TEST_CASE_WITHOUT_HEAD(commands_documented);
+ATF_TEST_CASE_BODY(commands_documented)
+{
+    Fixture fx;
+    for (const Command *c : fx.registry.commands())
+        ATF_REQUIRE_EQ(dp::testing::undocumented(*c), "");
+}
 
 ATF_TEST_CASE_WITHOUT_HEAD(plugin_registers);
 ATF_TEST_CASE_BODY(plugin_registers)
@@ -2333,8 +2294,45 @@ ATF_TEST_CASE_BODY(newer_input_reopens)
     }
 }
 
+ATF_TEST_CASE_WITHOUT_HEAD(opening_measured_from);
+ATF_TEST_CASE_BODY(opening_measured_from)
+{
+    // Measured from the other end, an opening stays where it is, and
+    // keeps its distance from that end when the wall gets longer.
+    Fixture fx;
+    fx.create({{"type", "line"},
+               {"name", "L"},
+               {"refs", {{0, 0}, {5000, 0}}}});
+    fx.run("geometry.wall", {{"ids", {"L"}}, {"width", 200}});
+    fx.run("geometry.opening", {{"wall", "L"},
+                                {"at", {1500, 0}},
+                                {"width", 1000},
+                                {"name", "Hole"}});
+    auto middle = [&] {
+        return fx.run("feature.get",
+                      {{"id", "Hole"}})["vertices"]["middle"][0]
+            .get<double>();
+    };
+    ATF_REQUIRE(near(middle(), 1500));
+    json r = fx.run("geometry.measureOpening",
+                    {{"id", "Hole"}, {"from", "end"}});
+    ATF_REQUIRE(near(r["position"], 3000));
+    ATF_REQUIRE(near(middle(), 1500));
+    r = fx.run("geometry.measureOpening",
+               {{"id", "Hole"}, {"from", "start"}});
+    ATF_REQUIRE(near(r["position"], 1000));
+    ATF_REQUIRE_EQ(errorCode(fx, "geometry.measureOpening",
+                             {{"id", "L"}, {"from", "end"}}),
+                   "bad-params");
+    ATF_REQUIRE(errorCode(fx, "geometry.measureOpening",
+                          {{"id", "Hole"}, {"from", "top"}}) != "none");
+    ATF_REQUIRE(near(middle(), 1500));
+}
+
 ATF_INIT_TEST_CASES(tcs)
 {
+    ATF_ADD_TEST_CASE(tcs, commands_documented);
+    ATF_ADD_TEST_CASE(tcs, opening_measured_from);
     ATF_ADD_TEST_CASE(tcs, cut_paste_between_tabs);
     ATF_ADD_TEST_CASE(tcs, plugin_registers);
     ATF_ADD_TEST_CASE(tcs, rectangle_fully_constrained);

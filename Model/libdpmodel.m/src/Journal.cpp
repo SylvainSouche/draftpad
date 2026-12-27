@@ -1,3 +1,4 @@
+// Undo and redo: what a command changed, back and forth.
 #include <dp/Document.h>
 #include <dp/Error.h>
 #include <dp/Journal.h>

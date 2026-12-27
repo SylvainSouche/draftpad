@@ -1,7 +1,5 @@
 /// @file Symbols.h
-/// Symbols in the GUI: drawn from what the core reads of their SVG,
-/// chosen from the libraries in a dialog, the user's libraries kept in
-/// the settings.
+/// Symbols in the GUI: drawn from what the core reads of their SVG.
 #pragma once
 
 #include <QColor>
@@ -11,15 +9,11 @@
 #include <QRectF>
 #include <QString>
 
-#include <functional>
-#include <optional>
 #include <string>
 #include <vector>
 
 class Core;
-class QDialog;
 class QPainter;
-class QWidget;
 
 // @impl 0f87-6b1c-3f2d-be22
 /// A symbol as the GUI draws it, in the symbol's own units.
@@ -47,16 +41,3 @@ void drawSymbol(QPainter &p, const SymbolArt &art, QPointF c, double size,
 
 /// A symbol's picture, size pixels square, in the text's color.
 QIcon symbolIcon(const SymbolArt &art, int size);
-
-/// Asks for a symbol from the libraries; the user can add a library of
-/// their own there, or remove one. Returns its key, or nothing when
-/// cancelled. shown, if given, gets the dialog before it shows (the self
-/// test fills it in).
-std::optional<std::string>
-chooseSymbol(QWidget *parent, Core &core, const std::string &current,
-             const std::function<void(QDialog &)> &shown = {});
-
-/// Gives the core the libraries the user added in earlier sessions; the
-/// folders that are gone are forgotten. Returns what could not be
-/// added, a line each.
-QStringList loadSymbolLibraries(Core &core);

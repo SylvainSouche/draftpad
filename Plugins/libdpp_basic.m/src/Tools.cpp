@@ -34,14 +34,12 @@ json tool(const char *name, const char *label, const char *group,
             {"text", false}};
 }
 
-} // namespace
+const Inputs pp = {"point", "point"};
 
-// @impl 0f87-6b19-b5f8-5f0e
-void registerTools(Registry &r)
+/// The constraint toolbar.
+void registerConstraintTools(Registry &r)
 {
-    const json on = {{"constraint", true}}, off = {{"constraint", false}};
-    const Inputs pp = {"point", "point"};
-    // The constraint toolbar.
+    const json on = {{"constraint", true}};
     r.addTool(tool("coincident", "Coincidence", "constraint",
                    "Two points at one place, or a point on a curve",
                    {form(pp, "coincident"),
@@ -106,7 +104,12 @@ void registerTools(Registry &r)
                    "Two points symmetric about a line, or about a point",
                    {form({"point", "point", "line"}, "symmetric"),
                     form({"point", "point", "point"}, "symmetric")}));
-    // The annotation toolbar: the same types, not constraining.
+}
+
+/// The annotation toolbar: the same types, not constraining.
+void registerAnnotationTools(Registry &r)
+{
+    const json off = {{"constraint", false}};
     r.addTool(tool("xy", "X-Y", "annotation",
                    "Shows the coordinates of a point; a last click places "
                    "them",
@@ -141,6 +144,15 @@ void registerTools(Registry &r)
                       form({"feature"}, "text")});
     text["text"] = true;
     r.addTool(text);
+}
+
+} // namespace
+
+// @impl 0f87-6b19-b5f8-5f0e
+void registerTools(Registry &r)
+{
+    registerConstraintTools(r);
+    registerAnnotationTools(r);
 }
 
 } // namespace dp::basic

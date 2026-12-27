@@ -1,3 +1,4 @@
+// Features and references to them, to JSON and back.
 #include <dp/Error.h>
 #include <dp/Feature.h>
 #include <dp/Units.h>

@@ -44,6 +44,10 @@ double offCurve(Vec2 p, const Ref &curve, const Evaluator &ev)
 /// A constraint that always constrains and has no value.
 class Simple : public FeatureType {
 public:
+    std::vector<PropSpec> props() const override
+    {
+        return {{"leader", PropKind::Place, "Where its label is"}};
+    }
     Role role(const Feature &) const override
     {
         return Role::Constraint;
@@ -202,6 +206,13 @@ std::optional<Ref> sharedEnd(const Ref &a, const Ref &b,
 class Tangent : public Simple {
 public:
     std::string name() const override { return "tangent"; }
+    std::vector<PropSpec> props() const override
+    {
+        return {{"side", PropKind::Number,
+                 "Which side of the line the circle is on, 1 or -1; of "
+                 "two circles, 0 outside, 1 or -1 one in the other"},
+                {"leader", PropKind::Place, "Where its label is"}};
+    }
     std::string description() const override
     {
         return "Makes a line and a circle, or two circles, tangent";
@@ -357,6 +368,12 @@ public:
 class CurveParameter : public Simple {
 public:
     std::string name() const override { return "curveParameter"; }
+    std::vector<PropSpec> props() const override
+    {
+        return {{"value", PropKind::Number,
+                 "Where on the curve: 0 to 1, or degrees on a circle"},
+                {"leader", PropKind::Place, "Where its label is"}};
+    }
     std::string description() const override
     {
         return "Puts a point at parameter props.value of a line or arc "
@@ -415,12 +432,27 @@ public:
     }
 };
 
+/// The properties of every dimension, and those given.
+std::vector<PropSpec> dimensionProps(std::vector<PropSpec> own)
+{
+    own.push_back({"constraint", PropKind::Flag,
+                   "Whether it constrains, the default, or only shows what "
+                   "it measures"});
+    own.push_back({"leader", PropKind::Place, "Where its label is"});
+    return own;
+}
+
 /// A dimension: a measured value with a leader, constraining when its
 /// "constraint" property is true.
 // @impl 0f87-6b19-659b-6bf6
 // @impl 0f87-6b19-9bad-e2a3
 class Dimension : public FeatureType {
 public:
+    std::vector<PropSpec> props() const override
+    {
+        return dimensionProps(
+            {{"value", PropKind::Number, "What it asks for"}});
+    }
     Role role(const Feature &f) const override
     {
         return f.props.value("constraint", true) ? Role::Constraint
@@ -489,6 +521,14 @@ public:
 class Distance : public Dimension {
 public:
     std::string name() const override { return "distance"; }
+    std::vector<PropSpec> props() const override
+    {
+        return dimensionProps(
+            {{"value", PropKind::Number, "What it asks for"},
+             {"crossing", PropKind::Flag,
+              "Whether its lines crossed as it was made, which zero "
+              "leaves as they are"}});
+    }
     std::string description() const override
     {
         return "The distance between two points, a point and a line, or "
@@ -630,6 +670,13 @@ private:
 class Length : public Dimension {
 public:
     std::string name() const override { return "length"; }
+    std::vector<PropSpec> props() const override
+    {
+        return dimensionProps(
+            {{"value", PropKind::Number, "What it asks for"},
+             {"measure", PropKind::Text, "Of a circle, the radius unless "
+              "said", {"radius", "diameter"}}});
+    }
     std::string description() const override
     {
         return "The length of a segment, or the radius of a circle or "
@@ -678,6 +725,16 @@ public:
 class Fixed : public Dimension {
 public:
     std::string name() const override { return "fixed"; }
+    std::vector<PropSpec> props() const override
+    {
+        return dimensionProps(
+            {{"axes", PropKind::Text, "What of a point is fixed",
+              {"xy", "x", "y"}},
+             {"x", PropKind::Number, "Where it is fixed"},
+             {"y", PropKind::Number, "Where it is fixed"},
+             {"angle", PropKind::Number,
+              "The direction of a line, the start of an arc"}});
+    }
     std::string description() const override
     {
         return "Fixes a point at props.x, props.y (props.axes xy, x or "

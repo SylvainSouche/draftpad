@@ -76,6 +76,13 @@ public:
 class LineType : public FeatureType {
 public:
     std::string name() const override { return "line"; }
+    std::vector<PropSpec> props() const override
+    {
+        return {{"infinite", PropKind::Flag,
+                 "Whether it goes on beyond its points"},
+                {"operation", PropKind::Flag,
+                 "Whether a cut or split made it"}};
+    }
     std::string description() const override
     {
         return "A segment between two points, or with props.infinite "
@@ -147,6 +154,11 @@ public:
     explicit CircularType(bool arc) : arc_(arc) {}
 
     std::string name() const override { return arc_ ? "arc" : "circle"; }
+    std::vector<PropSpec> props() const override
+    {
+        return {{"operation", PropKind::Flag,
+                 "Whether a cut or split made it"}};
+    }
     std::string description() const override
     {
         return arc_ ? "An arc counterclockwise from start to end: center "
@@ -365,6 +377,11 @@ private:
 class GuideType : public FeatureType {
 public:
     std::string name() const override { return "guide"; }
+    std::vector<PropSpec> props() const override
+    {
+        return {{"orientation", PropKind::Text, "Which way it goes",
+                 {"horizontal", "vertical"}}};
+    }
     std::string description() const override
     {
         return "A guide dragged from a ruler: props.orientation "
@@ -399,10 +416,17 @@ public:
 class TextType : public FeatureType {
 public:
     std::string name() const override { return "text"; }
+    std::vector<PropSpec> props() const override
+    {
+        return {{"text", PropKind::Text, "What it says"},
+                {"position", PropKind::Place,
+                 "Where it is; the origin by default"}};
+    }
     std::string description() const override
     {
         return "A text annotation: props.text at props.position [x, y], "
-               "free or with a leader to one input feature";
+               "the origin by default, free or with a leader to one input "
+               "feature";
     }
     Role role(const Feature &) const override
     {

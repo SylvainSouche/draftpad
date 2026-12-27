@@ -13,6 +13,16 @@ namespace dp {
 
 class Session;
 
+/// What a command touches: whether it needs the lease, is recorded as an
+/// operation, and what MCP clients are told of it.
+enum class Access {
+    Reads,   ///< Changes nothing.
+    State,   ///< Changes the running application, not the drawing.
+    Adds,    ///< An operation that only adds to the drawing.
+    Edits,   ///< An operation that may change or delete what is there.
+    History, ///< Changes the drawing, or its history, as no operation.
+};
+
 /// One command of the API. The GUI holds no logic: each user action is
 /// one command, and scripts and MCP clients call the same commands.
 /// Plugins register commands of their own.
@@ -26,31 +36,36 @@ public:
     /// One-line description, for help and MCP tool listings.
     virtual std::string description() const = 0;
 
-    /// The JSON Schema of the parameters object.
+    /// The JSON Schema of the parameters object (see Schema.h).
     virtual nlohmann::json inputSchema() const;
 
-    /// True when the command changes the drawing. Such a command runs in
-    /// a transaction: it is solved, recorded for undo, and fully rolled
-    /// back if it throws.
-    virtual bool modifiesModel() const;
+    /// What the command touches; Edits unless it says otherwise.
+    virtual Access access() const;
 
-    /// Whether the command changes the drawing, so that it needs the
-    /// lease: every command that modifies the model, and those that
-    /// manage the history themselves (undo, redo, open, new, close).
-    virtual bool changesDrawing() const;
+    /// Whether it changes the drawing as one operation: it runs in a
+    /// transaction, is solved, recorded for undo, and fully rolled back
+    /// if it throws.
+    bool modifiesModel() const
+    {
+        return access() == Access::Adds || access() == Access::Edits;
+    }
+
+    /// Whether it changes the drawing at all, so that it needs the lease.
+    bool changesDrawing() const
+    {
+        return modifiesModel() || access() == Access::History;
+    }
 
     /// Runs the command.
     /// @param session the session it acts on
     /// @param params  its parameters, an object
-    /// @return its result, a JSON value
+    /// @return its result, a JSON value; a picture is an object with an
+    ///         "image", {"mimeType", "data" in base 64}, which an MCP
+    ///         client gets as one
     /// @throws dp::Error on any failure
     virtual nlohmann::json run(Session &session,
                                const nlohmann::json &params) const = 0;
 };
-
-} // namespace dp
-
-namespace dp {
 
 /// A command made of a function, for commands that need no class of
 /// their own.
@@ -64,19 +79,15 @@ public:
     /// @param name        its dotted name
     /// @param description its one-line description
     /// @param schema      the JSON Schema of its parameters
-    /// @param modifies    whether it changes the drawing
+    /// @param access      what it touches
     /// @param function    what it does
     SimpleCommand(std::string name, std::string description,
-                  nlohmann::json schema, bool modifies, Function function);
+                  nlohmann::json schema, Access access, Function function);
 
     std::string name() const override;
     std::string description() const override;
     nlohmann::json inputSchema() const override;
-    bool modifiesModel() const override;
-    bool changesDrawing() const override;
-    /// Marks a command that changes the drawing without being recorded
-    /// as one operation, such as undo.
-    SimpleCommand &setChangesDrawing(bool changes);
+    Access access() const override;
     nlohmann::json run(Session &session,
                        const nlohmann::json &params) const override;
 
@@ -84,8 +95,7 @@ private:
     std::string name_;
     std::string description_;
     nlohmann::json schema_;
-    bool modifies_;
-    bool changes_;
+    Access access_;
     Function function_;
 };
 

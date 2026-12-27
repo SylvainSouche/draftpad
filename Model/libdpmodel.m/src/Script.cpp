@@ -1,3 +1,4 @@
+// Lua scripts: the commands of the API as functions.
 #include <dp/Document.h>
 #include <dp/Error.h>
 #include <dp/Script.h>

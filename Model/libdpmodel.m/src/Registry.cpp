@@ -1,3 +1,4 @@
+// Commands, and the registry of what the core and the plugins provide.
 #include <dp/Error.h>
 #include <dp/Registry.h>
 
@@ -12,9 +13,30 @@ nlohmann::json Command::inputSchema() const
     return {{"type", "object"}};
 }
 
-bool Command::changesDrawing() const { return modifiesModel(); }
+Access Command::access() const { return Access::Edits; }
 
-bool Command::modifiesModel() const { return true; }
+SimpleCommand::SimpleCommand(std::string name, std::string description,
+                             nlohmann::json schema, Access access,
+                             Function function)
+    : name_(std::move(name)), description_(std::move(description)),
+      schema_(std::move(schema)), access_(access),
+      function_(std::move(function))
+{
+}
+
+std::string SimpleCommand::name() const { return name_; }
+
+std::string SimpleCommand::description() const { return description_; }
+
+nlohmann::json SimpleCommand::inputSchema() const { return schema_; }
+
+Access SimpleCommand::access() const { return access_; }
+
+nlohmann::json SimpleCommand::run(Session &session,
+                                  const nlohmann::json &params) const
+{
+    return function_(session, params);
+}
 
 Registry::Registry() = default;
 Registry::~Registry() = default;
@@ -34,6 +56,15 @@ void Registry::addCommand(std::unique_ptr<Command> command)
         throw Error("duplicate-command",
                     "command already registered: " + name);
     commands_.emplace(std::move(name), std::move(command));
+}
+
+void Registry::addCommand(std::string name, std::string description,
+                          nlohmann::json schema, Access access,
+                          SimpleCommand::Function function)
+{
+    addCommand(std::make_unique<SimpleCommand>(
+        std::move(name), std::move(description), std::move(schema), access,
+        std::move(function)));
 }
 
 const FeatureType *Registry::featureType(std::string_view name) const

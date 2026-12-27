@@ -1,3 +1,4 @@
+// A drawing: its features and who depends on whom, its tabs and layers.
 #include <dp/Document.h>
 #include <dp/Error.h>
 #include <dp/Evaluator.h>
@@ -72,6 +73,7 @@ const FeatureType &Document::typeOf(const Feature &f) const
 void Document::check(const Feature &f) const
 {
     const FeatureType &type = typeOf(f);
+    type.checkProps(f);
     if (!findLayer(f.layer))
         throw Error("unknown-layer", "no layer " + idToString(f.layer));
     std::size_t expected = type.params(f).size();

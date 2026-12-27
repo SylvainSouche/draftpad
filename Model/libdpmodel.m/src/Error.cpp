@@ -1,3 +1,4 @@
+// The errors of the core: a code for programs, a message for people.
 #include <dp/Error.h>
 
 namespace dp {

@@ -1,3 +1,4 @@
+// The view drawn by OpenGL, where it is there.
 #include "GpuSurface.h"
 
 #include "Viewer.h"

@@ -4,6 +4,8 @@
 /// drawing's tabs below it, and the status bar.
 #pragma once
 
+#include "Icons.h"
+#include "ParamPanel.h"
 #include "Settings.h"
 #include "Viewer.h"
 
@@ -23,16 +25,23 @@ class QPageSize;
 class QLabel;
 class QTabBar;
 class QTabWidget;
-class QTableWidget;
+class QToolBar;
+class QMenu;
+class QIcon;
 class QTreeWidget;
 class QTreeWidgetItem;
 
+/// The window: puts its parts together and runs the menus.
 class MainWindow : public QMainWindow {
     Q_OBJECT
 public:
     explicit MainWindow(Core &core, QWidget *parent = nullptr);
 
+    /// The view, its state, and the controller between the two and the
+    /// core.
     Viewer &viewer() { return *viewer_; }
+    ViewPort &port() { return *port_; }
+    ToolController &tools() { return *tools_; }
     QTreeWidget &tree() { return *tree_; }
     /// The Layers pane: the active tab's layers, top first.
     QTreeWidget &layers() { return *layers_; }
@@ -45,15 +54,12 @@ public:
     class QMenu *layerMenu(const std::string &layer);
     /// A tab's or layer's name as shown: the default ones translated.
     static QString displayName(const QString &name);
-    QTableWidget &params() { return *params_; }
-    QAction *toolAction(Viewer::Tool t) { return tools_.at(t); }
+    ParamPanel &params() { return *params_; }
+    QAction *toolAction(Tool t) { return actions_.at(t); }
     /// The action of a tool by its key ("point", "tool:distance").
     QAction *toolAction(const QString &key) { return keyed_.at(key); }
     /// The context menu of a feature.
     class QMenu *contextMenu(const std::string &id);
-    /// Lets the user click a new input for the selected feature's
-    /// input at this index, in the view (a double click on its row).
-    void replaceInput(int index);
     QLabel &statusPrompt() { return *prompt_; }
     QLabel &statusFeedback() { return *feedback_; }
     class QToolButton &scaleButton() { return *scale_; }
@@ -66,12 +72,6 @@ public:
     enum class DeletionChoice { Cancel, Reassign, Cascade };
     std::function<DeletionChoice(const nlohmann::json &conflicts)>
         askDeletion;
-
-    /// Called with the new attribute dialog before it shows (the self
-    /// test fills it in and closes it).
-    std::function<void(class QDialog &)> attributeDialogShown;
-    /// Likewise with the symbol chooser.
-    std::function<void(class QDialog &)> symbolChooserShown;
 
     /// Opens a drawing file, after asking about unsaved changes.
     bool openFile(const QString &path);
@@ -113,7 +113,34 @@ protected:
     bool eventFilter(QObject *watched, QEvent *event) override;
 
 private:
+    // The window's parts (MainWindow.cpp).
+    void buildPanes();
+    void buildStatusBar();
+    void connectTools();
+    void connectTree();
+    /// Shows which tool is active, on its button.
+    void showTool();
+    // The menus and toolbars (Menus.cpp).
     void buildMenus();
+    void buildFileMenu(QToolBar &bar);
+    void buildEditMenu(QToolBar &bar);
+    void buildViewMenu();
+    void buildShowing(QMenu &view, QToolBar &bar);
+    void buildSelectTool();
+    void buildGeometryMenu();
+    void buildWallTools(QToolBar &bar, QMenu &menu);
+    void buildPluginMenu(const std::string &group, const QString &menuName,
+                         const QString &barName);
+    void buildHelpMenu();
+    /// Adds a tool to a toolbar and a menu: start is called with whether
+    /// it is kept on, which a double click on the button asks.
+    QAction *addToolAction(QToolBar &bar, QMenu &menu, const QString &key,
+                           const QString &name, const QIcon &icon,
+                           const QString &tip,
+                           std::function<void(bool)> start);
+    /// Runs a command that makes features, and selects them.
+    void runAndSelect(const std::string &command,
+                      const nlohmann::json &params);
     /// File > Print: the print dialog, then the drawing fitted.
     void printDrawing();
     /// File > Export PDF: paper, orientation, scale and file asked.
@@ -133,21 +160,14 @@ private:
     /// (saving it if asked).
     bool letMacroGo();
     void refresh();
-    void showParams();
-    /// A parameter edited in the parameter editor.
-    void paramEdited(class QTableWidgetItem *item);
     // @impl 0f87-6b22-88ef-7110
     /// The Wall command: asks for a width and a side, then makes walls of
     /// the lines selected, or of those clicked until Escape.
-    void startWalls();
+    void startWalls(Tool tool);
     // @impl 0f87-6b23-d30e-854b
     /// Opening, Door or Window: asks for a width, then puts one in each
     /// wall clicked until Escape.
-    void startOpenings(Viewer::Tool tool, const std::string &kind);
-    /// Sets an opening's "kind", "from", "hinge" or "swing"; measured
-    /// from the wall's other end, it stays where it is.
-    void setOpening(const std::string &id, const std::string &key,
-                    const std::string &value);
+    void startOpenings(Tool tool);
     /// Deletes the selection, asking about what depends on it.
     void deleteSelection();
     /// Runs a deleting command (feature.delete, edit.cut, tab.delete,
@@ -161,15 +181,18 @@ private:
     QWidget *buildLayers();
     void refreshSheets();
     void refreshLayers();
-    /// Makes a view tell when a cell's editor applies what was typed:
-    /// the editor is still at work on the cell, which must stay.
-    void watchEdits(class QAbstractItemView *view);
-    /// Whether an editor of the view is applying what was typed: its
-    /// rebuild is then put off until the editor has closed.
-    bool putOff(class QAbstractItemView *view, void (MainWindow::*rebuild)());
     /// Fills the tree: the frame, then a folder per tab, a folder per
     /// layer in it, its features in them.
     void fillTree();
+    /// The parts of fillTree: a folder; the tabs' and layers' folders,
+    /// the layers' by id; a layer's folder of constraints or of
+    /// annotations; a feature's row.
+    QTreeWidgetItem *addFolder(QTreeWidgetItem *parent, const QString &name,
+                               const QString &key, const char *icon,
+                               IconStyle style);
+    std::map<std::string, QTreeWidgetItem *> addLayerFolders();
+    QTreeWidgetItem *addRoleFolder(QTreeWidgetItem *layer, const Shape &s);
+    void addFeature(QTreeWidgetItem *parent, const Shape &s);
     /// Edits a tab's name in place, on the tab bar.
     void renameSheet(int index);
     void addLayer();
@@ -181,6 +204,8 @@ private:
     bool letGo();
 
     Core &core_;
+    ViewPort *port_;
+    ToolController *tools_;
     Viewer *viewer_;
     QTreeWidget *tree_, *layers_ = nullptr;
     QTabWidget *leftTabs_ = nullptr;
@@ -190,30 +215,8 @@ private:
     /// The features the user opened in the tree, to see their
     /// attributes.
     std::set<std::string> opened_;
-    /// An attribute's value as shown: a length with the drawing's unit,
-    /// an angle in degrees, a boolean yes or no.
-    QString attributeText(const nlohmann::json &attribute) const;
-    /// The features the editor's Graphics rows change.
-    nlohmann::json styled_ = nlohmann::json::array();
-    /// Adds the Graphics rows for features, all geometry or guides.
-    void graphicsRows(const std::vector<const Shape *> &shapes);
-    /// Adds the Attributes rows of a feature.
-    void attributeRows(const Shape &s);
-    /// Asks for a new attribute of the selected feature, and adds it.
-    void addAttribute();
-    /// The attribute of the editor's current row, empty if none.
-    QString currentAttribute() const;
-    /// The marker annotation of the first feature the Graphics rows
-    /// change, an object (empty if none).
-    nlohmann::json currentAnnotation() const;
-    /// Sets the marker annotation of those features; null removes it.
-    void setAnnotation(const nlohmann::json &annotation);
-    /// Asks for their marker symbol, and draws them so.
-    void chooseMarker();
-    /// Asks for their annotation's symbol: for a new annotation, with
-    /// the usual offset and size.
-    void chooseAnnotation(bool fresh);
-    QTableWidget *params_;
+    ParamPanel *params_;
+    class WatchedDelegate *layerEdits_ = nullptr;
     QLabel *feedback_, *hovered_, *prompt_, *position_;
     QLabel *recording_; ///< Shows while a macro is recorded.
     QAction *record_ = nullptr, *discardMacro_ = nullptr;
@@ -224,10 +227,11 @@ private:
     void applyRenderer();
     void fillUnits();
     void setUnit(const QString &unit);
-    std::map<Viewer::Tool, QAction *> tools_;
+    std::map<Tool, QAction *> actions_;
     std::map<QString, QAction *> keyed_;
     /// What a double click on a toolbar button starts, kept on.
     std::map<QObject *, std::function<void()>> keepOn_;
+    QMenu *edit_ = nullptr;
     QAction *undo_ = nullptr, *redo_ = nullptr;
     QAction *undoView_ = nullptr, *redoView_ = nullptr;
     QAction *cut_ = nullptr, *copy_ = nullptr, *paste_ = nullptr;
@@ -235,6 +239,4 @@ private:
     QAction *hideShow_ = nullptr;
     QAction *duplicate_ = nullptr;
     bool syncing_ = false; ///< tree or editor being filled by code
-    class QAbstractItemView *editing_ = nullptr; ///< see watchEdits
-    bool replacing_ = false; ///< the viewer's picker is replaceInput's
 };

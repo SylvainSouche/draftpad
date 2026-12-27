@@ -2,7 +2,7 @@
 
 A simple, free 2D parametric drafting application. The specification
 lives in `project-model/` (discovery-driven-dev); code links to it with
-`@impl` markers (`python3 scripts/check_impl.py --src Model`).
+`@impl` markers (`python3 scripts/check_impl.py --src .`).
 
 ## Layout
 
@@ -22,13 +22,18 @@ compiler, Eigen, nlohmann/json, Lua 5.4 (built as C++), OpenSSL 3, Qt 6
 
 ```sh
 bmake            # build everything
-bmake test       # run the unit tests
+bmake test       # check the style, run the unit tests
+bmake style      # check the style only
 QT_QPA_PLATFORM=offscreen build/macos-arm64/bin/draftpad --selftest
 ```
 
 The build goes to `build/<os>-<arch>` (`macos-arm64`, `freebsd-amd64`);
 the examples below use the macOS one. The self test drives the window
 as a user would, headless, and prints one PASS or FAIL per check.
+
+[CONTRIBUTING.md](CONTRIBUTING.md) has the rules of the code: layers,
+commands, comments, tests. `python3 scripts/test_coverage.py` builds a copy
+apart, runs the tests there and prints the lines run of each file.
 
 `(cd Plugins/libdpp_basic.m && bmake scale)` measures how the constraint
 solver scales: time and peak memory for chains of 10 to 4000 constraints
@@ -76,17 +81,17 @@ what is under the mouse, what the command waits for, the mouse
 position, the scale and the units.
 
 File > Open Recent lists the last 5 drawings opened or saved, newest
-first; one whose file is gone leaves the list when chosen.
-File > Print prints the active tab's drawing fitted to the page, black
-on white unless the print styles say otherwise, without the grid, guides or selection: its dialog shows the
-page, landscape or portrait (as suits the drawing), then the system's
-print dialog chooses printer and paper. File > Export PDF writes it on
-one page of a standard paper size, landscape or portrait, at a drawing
-scale: the largest at which it fits is offered, and the dialog says
-whether the drawing fits and shows the page, its margins and the
-drawing on it as the PDF will have it. Both ask whether constraints
-are printed, as annotations, or only the annotations; the choice is
-remembered.
+first; one whose file is gone leaves the list when chosen. File > Print
+prints the active tab's drawing fitted to the page, black on white
+unless the print styles say otherwise, without the grid, guides or
+selection: its dialog shows the page, landscape or portrait (as suits
+the drawing), then the system's print dialog chooses printer and paper.
+File > Export PDF writes it on one page of a standard paper size,
+landscape or portrait, at a drawing scale: the largest at which it fits
+is offered, and the dialog says whether the drawing fits and shows the
+page, its margins and the drawing on it as the PDF will have it. Both
+ask whether constraints are printed, as annotations, or only the
+annotations; the choice is remembered.
 
 ### Drawing
 
@@ -213,12 +218,14 @@ sets them on all.
 View > Styles edits that usual look, for each kind of entity: points,
 lines, circles, arcs, walls (their fill too), doors, windows,
 construction geometry, guides, annotations and constraints (with the
-colors of the fully and the over-constrained ones). Its Screen tab is for the view, in pixels, its Print tab for
-printing and PDF, in millimeters: color, line pattern and width, a
-point's symbol and size, the font and the height of the text of notes
-and of points' names. The view follows while the dialog is open; Cancel
-puts everything back, Restore Defaults gives the tab shown its built-in
-look. A feature's own graphics win over these styles. They are the user's settings, not part of the drawing.
+colors of the fully and the over-constrained ones). Its Screen tab is
+for the view, in pixels, its Print tab for printing and PDF, in
+millimeters: color, line pattern and width, a point's symbol and size,
+the font and the height of the text of notes and of points' names. The
+view follows while the dialog is open; Cancel puts everything back,
+Restore Defaults gives the tab shown its built-in look. A feature's own
+graphics win over these styles. They are the user's settings, not part
+of the drawing.
 
 ![Pipe selected: its graphics and attributes in the parameter editor,
 listed under it in the tree](docs/images/attributes.png)
@@ -280,7 +287,7 @@ build/macos-arm64/bin/dpserver [FILE]
 
 It reads JSON-RPC 2.0 messages on stdin, one per line, and answers on
 stdout. Each command is a method (`feature.create`, `edit.undo`, ...);
-it is also an MCP server (`initialize`, `tools/list`, `tools/call`).
+it is also an MCP server, see below.
 
 ```json
 {"jsonrpc":"2.0","id":1,"method":"feature.create","params":{"type":"point","params":[0,"1 cm"]}}
@@ -294,6 +301,28 @@ at once); `lease.request {"class":"servant"}` gives a private branch,
 published by `lease.commit`. Clients are notified with `lease.granted`,
 `lease.expired` and `drawing.changed`. `--lease-seconds` and
 `--lease-extensions` set the lease; `--no-stdio` serves the socket only.
+
+### MCP
+
+An agent sees each command as a tool, `feature_create` for
+`feature.create`, with every parameter described; the drawing and the
+feature types as resources, `draftpad://drawing` and `draftpad://types`;
+and how to work with them as the server's instructions. It speaks on
+stdin and stdout, so an MCP client starts one of these:
+
+| Command | The agent works on |
+|---------|--------------------|
+| `dpserver [FILE]` | a drawing of its own, with no window |
+| `dpserver --connect [SOCKET]` | the drawing open in draftpad, seen as it changes; the socket is needed only if several are open |
+
+In a window it also has the commands of the window: `view.get`,
+`view.image` (a picture of what the user sees), `view.set`, `view.fit`,
+`view.zoom`, `view.undo`, `view.redo`, `view.show`, `view.exportPdf`,
+`selection.get`, `selection.set`, `tool.get` and `tool.set`. Reading and
+exporting need nothing; driving the window needs a lease of scope `gui` or
+`both`. They change no drawing.
+
+MCP over HTTP is not there.
 
 ### Lua
 
@@ -331,7 +360,8 @@ standard library:
 
 ```python
 from draftpad import Client
-with Client.start("build/macos-arm64/bin/dpserver") as dp:  # or Client.connect()
+# or Client.connect()
+with Client.start("build/macos-arm64/bin/dpserver") as dp:
     dp.feature.create(type="point", name="A", params=[0, 0])
     print(dp.feature.list())
 # over the network: Client.connect_tls(host, port, token, cafile=...)

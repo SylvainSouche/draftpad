@@ -383,144 +383,179 @@ QPixmap render(const QString &key, const QColor &color, int size,
 
 } // namespace
 
+namespace {
+
+/// Reads the path data of an SVG, one command at a time.
+class PathReader {
+public:
+    explicit PathReader(const char *data) : s_(data) {}
+    QPainterPath read()
+    {
+        while (next())
+            ;
+        return path_;
+    }
+
+private:
+    bool next();
+    bool draw(char command);
+    void curve(char command);
+    void skip();
+    double number();
+    bool flag();
+    QPointF point();
+
+    const char *s_;
+    QPainterPath path_;
+    QPointF at_, start_, control_, base_;
+    char last_ = 0;
+};
+
+void PathReader::skip()
+{
+    while (*s_ == ' ' || *s_ == ',' || *s_ == '\n' || *s_ == '\t')
+        ++s_;
+}
+
+// @impl 0f87-6b1b-d5e6-e931
+/// A number of the path data, read whatever the locale: strtod takes a
+/// French comma for the decimal point, and stopped at ".5", so most
+/// icons lost their strokes under a French locale.
+double PathReader::number()
+{
+    skip();
+    const char *b = s_, *e = s_;
+    auto digits = [&e] {
+        while (*e >= '0' && *e <= '9')
+            ++e;
+    };
+    if (*e == '+' || *e == '-')
+        ++e;
+    const char *mantissa = e;
+    digits();
+    if (*e == '.') {
+        ++e;
+        digits();
+    }
+    bool ok = e > mantissa && !(e == mantissa + 1 && *mantissa == '.');
+    if (ok && (*e == 'e' || *e == 'E')) {
+        const char *x = e + 1;
+        if (*x == '+' || *x == '-')
+            ++x;
+        if (*x >= '0' && *x <= '9') {
+            e = x;
+            digits();
+        }
+    }
+    const double v = ok ? QByteArray(b, int(e - b)).toDouble(&ok) : 0.0;
+    // Not a number: the path ends here.
+    s_ = ok ? e : "";
+    return ok ? v : 0.0;
+}
+
+/// An arc flag: one digit, which may touch the next number.
+bool PathReader::flag()
+{
+    skip();
+    return *s_ && *s_++ == '1';
+}
+
+QPointF PathReader::point()
+{
+    const double x = number();
+    const double y = number();
+    return base_ + QPointF(x, y);
+}
+
+/// Reads and draws a command; false at the end.
+bool PathReader::next()
+{
+    skip();
+    if (!*s_)
+        return false;
+    char c = *s_;
+    if (std::isalpha(static_cast<unsigned char>(c)))
+        ++s_;
+    else // the last command again
+        c = last_ == 'M' ? 'L' : last_ == 'm' ? 'l' : last_;
+    const bool relative = std::islower(static_cast<unsigned char>(c));
+    base_ = relative ? at_ : QPointF();
+    if (!draw(char(std::toupper(static_cast<unsigned char>(c)))))
+        return false;
+    last_ = c;
+    return true;
+}
+
+bool PathReader::draw(char command)
+{
+    switch (command) {
+    case 'M':
+        at_ = start_ = point();
+        path_.moveTo(at_);
+        return true;
+    case 'L':
+        at_ = point();
+        path_.lineTo(at_);
+        return true;
+    case 'H':
+        at_.setX(number() + base_.x());
+        path_.lineTo(at_);
+        return true;
+    case 'V':
+        at_.setY(number() + base_.y());
+        path_.lineTo(at_);
+        return true;
+    case 'C':
+    case 'S':
+    case 'Q':
+    case 'T':
+        curve(command);
+        return true;
+    case 'A': {
+        const double rx = std::abs(number()), ry = std::abs(number());
+        const double phi = number() * std::numbers::pi / 180;
+        const bool large = flag(), sweep = flag();
+        const QPointF to = point();
+        arcTo(path_, at_, to, rx, ry, phi, large, sweep);
+        at_ = to;
+        return true;
+    }
+    case 'Z':
+        path_.closeSubpath();
+        at_ = start_;
+        return true;
+    default:
+        return false; // not path data
+    }
+}
+
+/// A Bezier curve, cubic (C, S) or quadratic (Q, T). S and T go on from
+/// the curve before: their first control point mirrors its last.
+void PathReader::curve(char command)
+{
+    const bool cubic = command == 'C' || command == 'S';
+    QPointF first;
+    if (command == 'C' || command == 'Q') {
+        first = point();
+    } else {
+        const char *kin = cubic ? "CcSs" : "QqTt";
+        const bool smooth = last_ && std::strchr(kin, last_);
+        first = smooth ? 2 * at_ - control_ : at_;
+    }
+    control_ = cubic ? point() : first;
+    at_ = point();
+    if (cubic)
+        path_.cubicTo(first, control_, at_);
+    else
+        path_.quadTo(first, at_);
+}
+
+} // namespace
+
 // @impl 0f87-6b19-dcd4-a891
 QPainterPath svgPath(const char *d)
 {
-    QPainterPath path;
-    const char *s = d;
-    auto skip = [&] {
-        while (*s == ' ' || *s == ',' || *s == '\n' || *s == '\t')
-            ++s;
-    };
-    // @impl 0f87-6b1b-d5e6-e931
-    // A number of the path data, read whatever the locale: strtod takes
-    // a French comma for the decimal point, and stopped at ".5", so most
-    // icons lost their strokes under a French locale.
-    auto number = [&]() -> double {
-        skip();
-        const char *b = s, *e = s;
-        auto digits = [&e] {
-            while (*e >= '0' && *e <= '9')
-                ++e;
-        };
-        if (*e == '+' || *e == '-')
-            ++e;
-        const char *mantissa = e;
-        digits();
-        if (*e == '.') {
-            ++e;
-            digits();
-        }
-        bool ok = e > mantissa && !(e == mantissa + 1 && *mantissa == '.');
-        if (ok && (*e == 'e' || *e == 'E')) {
-            const char *x = e + 1;
-            if (*x == '+' || *x == '-')
-                ++x;
-            if (*x >= '0' && *x <= '9') {
-                e = x;
-                digits();
-            }
-        }
-        double v = ok ? QByteArray(b, int(e - b)).toDouble(&ok) : 0.0;
-        if (!ok) { // not a number: the path ends here
-            static const char none = 0;
-            s = &none;
-            return 0.0;
-        }
-        s = e;
-        return v;
-    };
-    // An arc flag: one digit, which may touch the next number.
-    auto flag = [&]() -> bool {
-        skip();
-        return *s++ == '1';
-    };
-    QPointF at, start, control;
-    char last = 0;
-    while (*s) {
-        skip();
-        if (!*s)
-            break;
-        char c = *s;
-        if (std::isalpha(static_cast<unsigned char>(c)))
-            ++s;
-        else
-            c = last == 'M' ? 'L' : last == 'm' ? 'l' : last;
-        bool rel = std::islower(static_cast<unsigned char>(c));
-        QPointF base = rel ? at : QPointF();
-        auto point = [&] {
-            double x = number();
-            double y = number();
-            return base + QPointF(x, y);
-        };
-        switch (std::toupper(static_cast<unsigned char>(c))) {
-        case 'M':
-            at = start = point();
-            path.moveTo(at);
-            break;
-        case 'L':
-            at = point();
-            path.lineTo(at);
-            break;
-        case 'H':
-            at.setX(number() + (rel ? at.x() : 0));
-            path.lineTo(at);
-            break;
-        case 'V':
-            at.setY(number() + (rel ? at.y() : 0));
-            path.lineTo(at);
-            break;
-        case 'C': {
-            QPointF c1 = point(), c2 = point(), to = point();
-            path.cubicTo(c1, c2, to);
-            control = c2;
-            at = to;
-            break;
-        }
-        case 'S': {
-            bool smooth = std::strchr("CcSs", last) != nullptr;
-            QPointF c1 = smooth ? 2 * at - control : at;
-            QPointF c2 = point(), to = point();
-            path.cubicTo(c1, c2, to);
-            control = c2;
-            at = to;
-            break;
-        }
-        case 'Q': {
-            QPointF c1 = point(), to = point();
-            path.quadTo(c1, to);
-            control = c1;
-            at = to;
-            break;
-        }
-        case 'T': {
-            bool smooth = std::strchr("QqTt", last) != nullptr;
-            QPointF c1 = smooth ? 2 * at - control : at;
-            QPointF to = point();
-            path.quadTo(c1, to);
-            control = c1;
-            at = to;
-            break;
-        }
-        case 'A': {
-            double rx = std::abs(number()), ry = std::abs(number());
-            double phi = number() * std::numbers::pi / 180;
-            bool large = flag(), sweep = flag();
-            QPointF to = point();
-            arcTo(path, at, to, rx, ry, phi, large, sweep);
-            at = to;
-            break;
-        }
-        case 'Z':
-            path.closeSubpath();
-            at = start;
-            break;
-        default:
-            return path; // not path data
-        }
-        last = c;
-    }
-    return path;
+    return PathReader(d).read();
 }
 
 QIcon dpIcon(const QString &k, IconStyle style)

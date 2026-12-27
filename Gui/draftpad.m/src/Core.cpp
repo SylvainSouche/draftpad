@@ -1,3 +1,5 @@
+// The one way from the window to the model: commands, and what they
+// say of the drawing, kept for drawing it.
 #include "Core.h"
 
 #include <dp/Error.h>
@@ -5,6 +7,7 @@
 #include <dp/Plugin.h>
 #include <dp/Registry.h>
 #include <dp/Session.h>
+#include <dp/Units.h>
 
 #include <QTimer>
 
@@ -120,6 +123,18 @@ Shape shapeOf(const json &f)
 
 } // namespace
 
+std::optional<QPointF> Shape::placeProp(const char *key) const
+{
+    const auto props = data.find("props");
+    if (props == data.end() || !props->is_object())
+        return std::nullopt;
+    const auto at = props->find(key);
+    if (at == props->end() || !at->is_array() || at->size() != 2 ||
+        !(*at)[0].is_number() || !(*at)[1].is_number())
+        return std::nullopt;
+    return pointOf(*at);
+}
+
 std::string Shape::prop(const char *key) const
 {
     const auto props = data.find("props");
@@ -206,19 +221,44 @@ QString Core::serve(const QString &path)
             emit failed(tr("The socket failed: %1").arg(e.what()));
             return;
         }
-        // A script's tab.activate or layer.setCurrent changes no
-        // version, but changes what is shown.
-        const dp::Document &doc = session_->document();
-        std::pair<std::uint64_t, std::uint64_t> view{
-            doc.activeTab(), doc.currentLayer()};
-        if (session_->version() != version_ || view != viewState_) {
-            viewState_ = view;
-            refresh();
-            emit changed();
-        }
+        sync();
     });
     serving_->start(20);
     return socketPath();
+}
+
+void Core::sync()
+{
+    // A script's tab.activate or layer.setCurrent changes no version, but
+    // changes what is shown.
+    const dp::Document &doc = session_->mainDocument();
+    std::pair<std::uint64_t, std::uint64_t> view{doc.activeTab(),
+                                                 doc.currentLayer()};
+    if (session_->version() == version_ && view == viewState_)
+        return;
+    viewState_ = view;
+    refresh();
+    emit changed();
+}
+
+void Core::addCommand(std::unique_ptr<dp::Command> command)
+{
+    registry_->addCommand(std::move(command));
+}
+
+const std::string *Core::symbolSource(const std::string &key)
+{
+    auto it = symbols_.find(key);
+    if (it == symbols_.end()) {
+        std::optional<std::string> svg;
+        try {
+            svg = session_->execute("symbol.get", {{"key", key}})["svg"];
+        } catch (const dp::Error &) {
+            // unknown: nothing to draw
+        }
+        it = symbols_.emplace(key, std::move(svg)).first;
+    }
+    return it->second ? &*it->second : nullptr;
 }
 
 QString Core::socketPath() const
@@ -268,6 +308,8 @@ std::optional<json> Core::run(const std::string &command, const json &params)
     if (result && (command == "document.save" || command == "document.open" ||
                    command == "document.new" || command == "document.close"))
         savedVersion_ = session_->version();
+    if (command.rfind("library.", 0) == 0)
+        symbols_.clear();
     if (session_->version() != version_ || document) {
         refresh();
         emit changed();
@@ -289,6 +331,7 @@ void Core::refresh()
 {
     std::vector<std::string> before = selection_;
     version_ = session_->version();
+    symbols_.clear();
     shapes_.clear();
     try {
         for (const json &f : session_->execute("feature.list", json::object()))
@@ -457,6 +500,28 @@ void Core::setShowing(const Showing &s)
         return;
     showing_ = s;
     emit changed(); // the view and the tree show something else
+}
+
+std::vector<const Shape *> Core::drawingOrder() const
+{
+    std::vector<const Shape *> order;
+    for (const Shape &s : shapes_)
+        if (s.active && onActiveTab(s) && shown(s))
+            order.push_back(&s);
+    std::stable_sort(order.begin(), order.end(),
+                     [this](const Shape *a, const Shape *b) {
+                         return layerRank(*a) > layerRank(*b);
+                     });
+    return order;
+}
+
+double Core::mmPerUnit() const
+{
+    try {
+        return dp::unitInMm(unit_.toStdString());
+    } catch (const dp::Error &) {
+        return 1; // a unit this version does not know
+    }
 }
 
 int Core::layerRank(const Shape &s) const

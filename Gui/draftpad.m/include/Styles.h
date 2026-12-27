@@ -42,6 +42,7 @@ inline constexpr std::size_t kEntities = 13;
 /// millimeters in print.
 enum class Medium { Screen, Print };
 
+/// How a kind of entity is drawn.
 struct EntityStyle {
     QColor color;
     QString line;     ///< "solid", "dash"..., see graphics::penStyle.
@@ -55,6 +56,7 @@ struct EntityStyle {
     bool operator==(const EntityStyle &) const = default;
 };
 
+/// The style of each kind of entity, on the screen and in print.
 struct Styles {
     std::array<EntityStyle, kEntities> screen, print;
 

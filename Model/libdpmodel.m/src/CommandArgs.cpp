@@ -1,5 +1,6 @@
+// Reading command parameters: features, references, points, values; and
+// what a deletion does with what depends on it.
 #include <dp/CommandArgs.h>
-#include <dp/Command.h>
 #include <dp/Document.h>
 #include <dp/Error.h>
 #include <dp/Evaluator.h>
@@ -11,37 +12,6 @@
 #include <optional>
 
 namespace dp {
-
-SimpleCommand::SimpleCommand(std::string name, std::string description,
-                             nlohmann::json schema, bool modifies,
-                             Function function)
-    : name_(std::move(name)), description_(std::move(description)),
-      schema_(std::move(schema)), modifies_(modifies), changes_(modifies),
-      function_(std::move(function))
-{
-}
-
-bool SimpleCommand::changesDrawing() const { return changes_; }
-
-SimpleCommand &SimpleCommand::setChangesDrawing(bool changes)
-{
-    changes_ = changes;
-    return *this;
-}
-
-std::string SimpleCommand::name() const { return name_; }
-
-std::string SimpleCommand::description() const { return description_; }
-
-nlohmann::json SimpleCommand::inputSchema() const { return schema_; }
-
-bool SimpleCommand::modifiesModel() const { return modifies_; }
-
-nlohmann::json SimpleCommand::run(Session &session,
-                                  const nlohmann::json &params) const
-{
-    return function_(session, params);
-}
 
 Id featureArg(const Document &doc, const nlohmann::json &arg)
 {
@@ -282,7 +252,7 @@ void reassign(Document &doc, Id id, Resolution &r)
                 throw Error("bad-params", f.name + " does not use " + from);
         }
     }
-    if (f.props.value("operation", false) &&
+    if (f.props.value("operation", json()) == true &&
         (f.refs.empty() || f.refs[0].id == 0 ||
          doc.get(f.refs[0].id).type != "cut"))
         f.props.erase("operation");

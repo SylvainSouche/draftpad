@@ -1,3 +1,4 @@
+// Loading plugins, refused if made for another version of the core.
 #include <dp/Error.h>
 #include <dp/Plugin.h>
 #include <dp/Registry.h>

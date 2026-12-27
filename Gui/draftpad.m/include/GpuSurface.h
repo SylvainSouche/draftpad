@@ -7,6 +7,7 @@
 
 class Viewer;
 
+/// A surface over the view that OpenGL draws it on.
 class GpuSurface : public QOpenGLWidget {
 public:
     explicit GpuSurface(Viewer &viewer);

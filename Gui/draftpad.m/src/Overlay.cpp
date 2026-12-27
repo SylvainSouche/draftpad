@@ -3,9 +3,10 @@
 // and the x-y axis overlay in its lower-left corner.
 #include "Viewer.h"
 
+#include "Graphics.h"
 #include "Palette.h"
-#include "Settings.h"
 #include "Plane.h"
+#include "Settings.h"
 
 #include <QFontMetricsF>
 #include <QPainter>
@@ -13,13 +14,7 @@
 #include <algorithm>
 #include <cmath>
 
-using plane::distanceToSegment;
-
 namespace {
-
-/// The overlay's origin and arm length, in pixels from the lower-left
-/// corner.
-constexpr double kAxisInset = 34, kAxisArm = 38;
 
 /// Tick spacing in drawing units: 1, 2 or 5 times a power of ten, at
 /// least 60 pixels apart.
@@ -35,14 +30,10 @@ double tickStep(double scale)
 
 } // namespace
 
-bool Viewer::inRuler(QPointF s) const
-{
-    return s.x() < kRuler || s.y() < kRuler;
-}
-
 // @impl 0f87-6b19-e19a-87dc
 void Viewer::drawRulers(QPainter &p)
 {
+    using marks::kRuler;
     p.save();
     p.setRenderHint(QPainter::Antialiasing, false);
     QFont f = p.font();
@@ -54,12 +45,12 @@ void Viewer::drawRulers(QPainter &p)
     p.setPen(palette::rulerInk);
     p.drawLine(QPointF(kRuler, kRuler - 0.5), QPointF(w, kRuler - 0.5));
     p.drawLine(QPointF(kRuler - 0.5, kRuler), QPointF(kRuler - 0.5, h));
-    double step = tickStep(view_.scale), minor = step / 5;
+    double step = tickStep(port().scale()), minor = step / 5;
     // The top ruler: x.
-    QPointF left = toWorld({kRuler, 0}), right = toWorld({w, 0});
+    QPointF left = port().toWorld({kRuler, 0}), right = port().toWorld({w, 0});
     for (double x = std::floor(left.x() / minor) * minor; x <= right.x();
          x += minor) {
-        double sx = toScreen({x, 0}).x();
+        double sx = port().toScreen({x, 0}).x();
         if (sx < kRuler)
             continue;
         bool major = std::abs(std::remainder(x, step)) < minor / 2;
@@ -70,10 +61,10 @@ void Viewer::drawRulers(QPainter &p)
                        plane::numberText(std::round(x / step) * step, 6));
     }
     // The left ruler: y, upwards.
-    QPointF top = toWorld({0, kRuler}), bottom = toWorld({0, h});
+    QPointF top = port().toWorld({0, kRuler}), bottom = port().toWorld({0, h});
     for (double y = std::floor(bottom.y() / minor) * minor; y <= top.y();
          y += minor) {
-        double sy = toScreen({0, y}).y();
+        double sy = port().toScreen({0, y}).y();
         if (sy < kRuler)
             continue;
         bool major = std::abs(std::remainder(y, step)) < minor / 2;
@@ -89,10 +80,11 @@ void Viewer::drawRulers(QPainter &p)
         }
     }
     // Where the mouse is, on both.
-    if (!inRuler(mouse_) || gesture_ == Gesture::Ruler) {
+    if (!marks::inRuler(now().mouse) || now().gesture == Gesture::Ruler) {
         p.setPen(palette::hover);
-        p.drawLine(QPointF(mouse_.x(), 0), QPointF(mouse_.x(), kRuler));
-        p.drawLine(QPointF(0, mouse_.y()), QPointF(kRuler, mouse_.y()));
+        const QPointF at = now().mouse;
+        p.drawLine(QPointF(at.x(), 0), QPointF(at.x(), kRuler));
+        p.drawLine(QPointF(0, at.y()), QPointF(kRuler, at.y()));
     }
     p.fillRect(QRectF(0, 0, kRuler, kRuler), palette::rulerBack);
     p.restore();
@@ -103,60 +95,34 @@ void Viewer::drawGuidePreview(QPainter &p)
 {
     // The guide a drag from a ruler would drop, dashed, once the mouse
     // has left the ruler.
-    if (gesture_ != Gesture::Ruler || inRuler(mouse_))
+    if (now().gesture != Gesture::Ruler || marks::inRuler(now().mouse))
         return;
-    QPointF at = toScreen(leaderAt(mouse_));
+    QPointF at = port().toScreen(tools_.leaderAt(now().mouse));
     p.save();
     const EntityStyle look = defaultStyle(Entity::Guide);
     p.setPen(QPen(look.color, look.width + 0.5,
                   graphics::penStyle(look.line)));
-    if (guideVertical_)
+    if (now().guideVertical)
         p.drawLine(QPointF(at.x(), 0), QPointF(at.x(), height()));
     else
         p.drawLine(QPointF(0, at.y()), QPointF(width(), at.y()));
     p.restore();
 }
 
-// @impl 0f87-6b1a-7566-cd71
-// The guide being dropped or dragged: whether vertical, and its place.
-std::optional<std::pair<bool, double>> Viewer::movingGuide()
-{
-    if (gesture_ == Gesture::Ruler && !inRuler(mouse_)) {
-        QPointF w = leaderAt(mouse_);
-        return std::pair(guideVertical_, guideVertical_ ? w.x() : w.y());
-    }
-    if (const Shape *g = core_.shape(guideId_);
-        g && gesture_ == Gesture::Drag)
-        return std::pair(g->vertical, g->position);
-    return std::nullopt;
-}
-
-QString Viewer::guideValueText()
-{
-    auto g = movingGuide();
-    if (!g)
-        return QString();
-    // As many decimals as a pixel is worth, as in the status bar.
-    int d = std::clamp(int(std::ceil(-std::log10(1 / view_.scale))), 0, 6);
-    return QString("%1 = %2 %3")
-        .arg(g->first ? "x" : "y")
-        .arg(g->second, 0, 'f', d)
-        .arg(core_.unit());
-}
-
 void Viewer::drawGuideValue(QPainter &p)
 {
-    auto g = movingGuide();
+    auto g = tools_.movingGuide();
     if (!g)
         return;
     const bool vertical = g->first;
     const double value = g->second;
-    QString text = guideValueText();
+    QString text = tools_.guideValueText();
     // Beside the line, at the mouse: right of a vertical guide, above a
     // horizontal one.
-    QPointF line = toScreen(vertical ? QPointF(value, 0) : QPointF(0, value));
-    QPointF at = vertical ? QPointF(line.x() + 8, mouse_.y() - 8)
-                          : QPointF(mouse_.x() + 8, line.y() - 8);
+    QPointF line =
+        port().toScreen(vertical ? QPointF(value, 0) : QPointF(0, value));
+    QPointF at = vertical ? QPointF(line.x() + 8, now().mouse.y() - 8)
+                          : QPointF(now().mouse.x() + 8, line.y() - 8);
     QFontMetricsF m(p.font());
     QRectF box = m.boundingRect(text).adjusted(-5, -3, 5, 3);
     box.moveBottomLeft(at);
@@ -169,51 +135,12 @@ void Viewer::drawGuideValue(QPainter &p)
     p.restore();
 }
 
-// @impl 0f87-6b19-e83a-3cd4
-std::string Viewer::frameAt(QPointF s) const
-{
-    // The overlay, then the origin reference on the drawing: its point,
-    // then its arms.
-    if (std::string axis = axisAt(s); !axis.empty())
-        return "frame:" + axis;
-    QPointF o = toScreen({0, 0});
-    if (plane::distance(s, o) < 6)
-        return "frame:origin";
-    if (distanceToSegment(s, o, o + QPointF(kOriginArm, 0)) < 4)
-        return "frame:x-axis";
-    if (distanceToSegment(s, o, o - QPointF(0, kOriginArm)) < 4)
-        return "frame:y-axis";
-    return std::string();
-}
-
-QColor Viewer::frameColor(const std::string &id) const
-{
-    bool hot = hoverId_ == id;
-    for (const Picked &k : picked_)
-        hot = hot || k.id == id;
-    if (hot)
-        return palette::hover;
-    if (core_.selected(id))
-        return palette::selected;
-    return ViewSettings::current().frame;
-}
-
-std::string Viewer::axisAt(QPointF s) const
-{
-    QPointF o(kRuler + kAxisInset, height() - kAxisInset);
-    if (distanceToSegment(s, o, o + QPointF(kAxisArm, 0)) < 5)
-        return "x-axis";
-    if (distanceToSegment(s, o, o - QPointF(0, kAxisArm)) < 5)
-        return "y-axis";
-    return std::string();
-}
-
 // @impl 0f87-6b19-e19a-543b
 void Viewer::drawAxisOverlay(QPainter &p)
 {
     // The axes, fixed in the corner: a tool that takes a line takes
     // one of them there, without panning to the origin.
-    QPointF o(kRuler + kAxisInset, height() - kAxisInset);
+    const QPointF o = marks::axisOrigin(height());
     p.save();
     p.setRenderHint(QPainter::Antialiasing);
     for (const char *axis : {"x-axis", "y-axis"}) {
@@ -222,7 +149,8 @@ void Viewer::drawAxisOverlay(QPainter &p)
         bool hot = c != ViewSettings::current().frame;
         p.setPen(QPen(c, hot ? 2.5 : 1.5));
         p.setBrush(c);
-        QPointF tip = o + (x ? QPointF(kAxisArm, 0) : QPointF(0, -kAxisArm));
+        const double arm = marks::kAxisArm;
+        const QPointF tip = o + (x ? QPointF(arm, 0) : QPointF(0, -arm));
         p.drawLine(o, tip);
         QPointF u = x ? QPointF(1, 0) : QPointF(0, -1), v(-u.y(), u.x());
         p.drawPolygon(

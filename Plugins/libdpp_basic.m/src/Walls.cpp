@@ -15,6 +15,7 @@
 
 #include <dp/CommandArgs.h>
 #include <dp/Document.h>
+#include <dp/Schema.h>
 #include <dp/Session.h>
 #include <dp/Units.h>
 
@@ -28,6 +29,8 @@
 #include <tuple>
 
 namespace dp::basic {
+
+namespace arg = schema;
 
 namespace {
 
@@ -336,6 +339,12 @@ const Wall &wallOf(const Evaluator &ev, Id id)
 class WallType : public FeatureType {
 public:
     std::string name() const override { return "wall"; }
+    std::vector<PropSpec> props() const override
+    {
+        return {{"width", PropKind::Number, "How wide it is"},
+                {"side", PropKind::Text, "Which side of its line it is on",
+                 {"center", "left", "right"}}};
+    }
     std::string description() const override
     {
         return "A wall on a line, props.width wide: props.side is center, "
@@ -413,6 +422,19 @@ public:
 class OpeningType : public FeatureType {
 public:
     std::string name() const override { return "opening"; }
+    std::vector<PropSpec> props() const override
+    {
+        return {{"width", PropKind::Number, "How wide it is"},
+                {"kind", PropKind::Text, "What is in it",
+                 {"opening", "door", "window"}},
+                {"from", PropKind::Text,
+                 "Which end of the wall its position is from",
+                 {"start", "end"}},
+                {"hinge", PropKind::Text, "Which side a door turns on",
+                 {"start", "end"}},
+                {"swing", PropKind::Text, "Which way a door opens",
+                 {"left", "right"}}};
+    }
     std::string description() const override
     {
         return "An opening in a wall: props.kind is opening, door or "
@@ -561,6 +583,11 @@ Id wallOfFace(const Evaluator &ev, const Feature &face)
 class FaceType : public FeatureType {
 public:
     std::string name() const override { return "face"; }
+    std::vector<PropSpec> props() const override
+    {
+        return {{"side", PropKind::Text, "Which face of the wall it is",
+                 {"left", "right"}}};
+    }
     std::string description() const override
     {
         return "A face of a wall, or of what is after one of its "
@@ -666,6 +693,11 @@ public:
 class JambType : public FaceType {
 public:
     std::string name() const override { return "jamb"; }
+    std::vector<PropSpec> props() const override
+    {
+        return {{"side", PropKind::Text, "Which side of the opening it is",
+                 {"start", "end"}}};
+    }
     std::string description() const override
     {
         return "A side of an opening, usable as a line; made with the "
@@ -789,6 +821,27 @@ json makeOpening(Session &s, const json &p)
             {"wall", idToString(made.refs[0].id)},
             {"position", made.params[0]},
             {"from", made.props["from"]}};
+}
+
+// @impl 0f87-6b23-d30e-854b
+/// Measures an opening's position from the other end of its wall: it
+/// stays where it is.
+json measureOpening(Session &s, const json &p)
+{
+    Document &doc = s.document();
+    const Id id = featureArg(doc, required(p, "id"));
+    Feature f = doc.get(id);
+    if (f.type != "opening")
+        throw Error("bad-params", f.name + " is not an opening");
+    f.props["from"] = required(p, "from");
+    {
+        const Evaluator ev(doc);
+        const auto [w, o] = OpeningType::openingOf(ev, id);
+        f.params = {f.props["from"] == "end" ? w.length - o.to : o.from};
+    }
+    doc.replace(f);
+    s.solve();
+    return {{"id", idToString(id)}, {"position", doc.get(id).params[0]}};
 }
 
 /// Makes walls of lines, or changes those they already have.
@@ -942,50 +995,59 @@ void registerWalls(Registry &registry)
     registry.addFeatureType(std::make_unique<FaceType>());
     registry.addFeatureType(std::make_unique<OpeningType>());
     registry.addFeatureType(std::make_unique<JambType>());
-    const json string = {{"type", "string"}};
-    registry.addCommand(std::make_unique<SimpleCommand>(
+    // @impl 0f87-6b22-88ef-7110
+    registry.addCommand(
         "geometry.wall",
-        "Makes walls of lines: the lines stay, as their axes, with two "
-        "faces on either side. Width is a length (200 mm by default); side "
-        "is center (the default), left or right of the line, from its "
-        "start to its end. A line that has a wall, or a wall, has it "
-        "changed",
-        json{{"type", "object"},
-             {"properties",
-              {{"ids", {{"type", "array"}, {"items", string}}},
-               {"width", json::object()},
-               {"side",
-                {{"type", "string"},
-                 {"enum", {"center", "left", "right"}}}}}},
-             {"required", json::array({"ids"})}},
-        true, makeWalls));
+        "Makes walls of lines: the lines stay, as their axes, with two faces "
+        "on either side. Width is a length (200 mm by default); side is center "
+        "(the default), left or right of the line, from its start to its end. "
+        "A line that has a wall, or a wall, has it changed",
+        arg::object({{"ids", arg::features("The lines, or their walls")},
+                     {"width", arg::value("Their width")},
+                     {"side", arg::oneOf({"center", "left", "right"},
+                         "Where they are on their lines")}}, {"ids"}),
+        Access::Edits, makeWalls);
     // @impl 0f87-6b23-d30e-854b
-    const json opening = {
-        {"type", "object"},
-        {"properties",
-         {{"wall", string},
-          {"at", {{"type", "array"}}},
-          {"kind", string},
-          {"width", json::object()},
-          {"hinge", string},
-          {"swing", string},
-          {"name", string}}},
-        {"required", json::array({"wall", "at"})}};
-    registry.addCommand(std::make_unique<SimpleCommand>(
+    const json opening =
+        arg::object({{"wall", arg::feature(
+                         "The wall, its line or one of its faces")},
+                     {"at", arg::position("A place near its middle, [x, y]")},
+                     {"kind", arg::oneOf({"opening", "door", "window"},
+                         "What it is")},
+                     {"width", arg::value(
+                         "Its width; 900 mm by default, 1200 for a window")},
+                     {"hinge", arg::oneOf({"start", "end"},
+                         "A door's hinge: the side nearer the wall's start or "
+                         "end")},
+                     {"swing", arg::oneOf({"left", "right"},
+                         "The side of the wall a door opens on")},
+                     {"name", arg::text(
+                         "Its name; its kind and a number by default")}},
+                    {"wall", "at"});
+    registry.addCommand(
         "geometry.openingAt",
         "Where geometry.opening, with the same parameters, would make an "
-        "opening: the area it takes and, when it cannot be made there, "
-        "the problem; nothing is changed",
-        opening, false, previewOpening));
-    registry.addCommand(std::make_unique<SimpleCommand>(
+        "opening: the area it takes and, when it cannot be made there, the "
+        "problem; nothing is changed",
+        opening, Access::Reads, previewOpening);
+    registry.addCommand(
         "geometry.opening",
-        "Makes an opening in a wall (given by its id, its line's or a "
-        "face's), its middle at the place of the wall nearest to at: kind "
-        "is opening (the default), door or window; width a length (900 mm, "
-        "1200 for a window). It stays at its distance from the nearest end "
-        "of the wall. A door's hinge is start or end, along the wall, and "
-        "it swings to the left or the right of it",
-        opening, true, makeOpening));
+        "Makes an opening in a wall (given by its id, its line's or a face's), "
+        "its middle at the place of the wall nearest to at: kind is opening "
+        "(the default), door or window; width a length (900 mm, 1200 for a "
+        "window). It stays at its distance from the nearest end of the wall. A "
+        "door's hinge is start or end, along the wall, and it swings to the "
+        "left or the right of it",
+        opening, Access::Adds, makeOpening);
+    registry.addCommand(
+        "geometry.measureOpening",
+        "Measures an opening's position from the start or the end of its wall; "
+        "the opening stays where it is",
+        arg::object({{"id", arg::feature("The opening")},
+                     {"from", arg::oneOf({"start", "end"},
+                         "The end of its wall to measure from")}},
+                    {"id", "from"}),
+        Access::Edits, measureOpening);
 }
 
 } // namespace dp::basic

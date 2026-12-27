@@ -5,7 +5,9 @@
 // Unix domain socket, each with its own lease and branch. With --tcp it
 // serves clients over the network too, on the address given, with TLS;
 // each must first give the token of --token-file. With --run it runs a
-// Lua script on the drawing instead, headless, and exits.
+// Lua script on the drawing instead, headless, and exits. With --connect
+// it has no drawing of its own: an MCP client that starts it so drives
+// the one open in a running draftpad.
 //
 // Usage: dpserver [--plugins DIR]... [--no-default-plugins]
 //                 [--listen | --socket PATH] [--no-stdio]
@@ -13,16 +15,20 @@
 //                  --token-file FILE]
 //                 [--lease-seconds S] [--lease-extensions N]
 //                 [--run SCRIPT.lua] [FILE]
+//        dpserver --connect [PATH]
 #include <dp/Error.h>
 #include <dp/LocalServer.h>
 #include <dp/Plugin.h>
 #include <dp/Registry.h>
+#include <dp/Relay.h>
 #include <dp/RpcServer.h>
 #include <dp/Session.h>
 
 #include <csignal>
 #include <cstdlib>
 #include <fstream>
+#include <functional>
+#include <map>
 #include <optional>
 #include <sstream>
 #include <filesystem>
@@ -81,83 +87,84 @@ void usage()
                  "                 --token-file FILE]\n"
                  "                [--lease-seconds S] "
                  "[--lease-extensions N]\n"
-                 "                [--run SCRIPT.lua] [FILE]\n";
+                 "                [--run SCRIPT.lua] [FILE]\n"
+                 "       dpserver --connect [PATH]\n";
 }
 
-dp::LocalServer *running = nullptr;
+/// What the command line asks.
+struct Options {
+    std::vector<std::string> pluginDirs;
+    bool defaultPlugins = true;
+    std::string file, script;
+    std::optional<std::string> socketPath;
+    bool listen = false, stdio = true, help = false;
+    bool connect = false; ///< Join a running one, at file if given.
+    double leaseSeconds = 0;
+    int leaseExtensions = -1;
+    std::string tcp, cert, key, tokenFile;
+};
 
-extern "C" void onSignal(int)
+/// Reads the command line; none when it is wrong.
+std::optional<Options> optionsOf(int argc, char **argv)
 {
-    if (running)
-        running->stop();
+    Options o;
+    const std::map<std::string, std::function<void(const char *)>> valued = {
+        {"--plugins", [&](const char *v) { o.pluginDirs.push_back(v); }},
+        {"--socket", [&](const char *v) { o.socketPath = v; }},
+        {"--tcp", [&](const char *v) { o.tcp = v; }},
+        {"--tls-cert", [&](const char *v) { o.cert = v; }},
+        {"--tls-key", [&](const char *v) { o.key = v; }},
+        {"--token-file", [&](const char *v) { o.tokenFile = v; }},
+        {"--run", [&](const char *v) { o.script = v; }},
+        {"--lease-seconds",
+         [&](const char *v) { o.leaseSeconds = std::atof(v); }},
+        {"--lease-extensions",
+         [&](const char *v) { o.leaseExtensions = std::atoi(v); }}};
+    for (int i = 1; i < argc; ++i) {
+        const std::string a = argv[i];
+        if (auto it = valued.find(a); it != valued.end()) {
+            if (++i == argc)
+                return std::nullopt;
+            it->second(argv[i]);
+        } else if (a == "--listen") {
+            o.listen = true;
+        } else if (a == "--no-stdio") {
+            o.stdio = false;
+        } else if (a == "--no-default-plugins") {
+            o.defaultPlugins = false;
+        } else if (a == "--connect") {
+            o.connect = true;
+        } else if (a == "-h" || a == "--help") {
+            o.help = true;
+        } else if (!a.empty() && a[0] != '-' && o.file.empty()) {
+            o.file = a;
+        } else {
+            return std::nullopt;
+        }
+    }
+    return o;
 }
 
-} // namespace
-
-// @impl 0f87-6b19-659b-9c7b
-int main(int argc, char **argv)
+/// The directories of $DRAFTPAD_PLUGIN_PATH.
+std::vector<std::string> pluginPath()
 {
     std::vector<std::string> dirs;
-    bool defaults = true;
-    std::string file;
-    std::optional<std::string> socketPath;
-    bool listen = false, stdio = true;
-    std::optional<double> leaseSeconds;
-    std::optional<int> leaseExtensions;
-    std::string script;
-    std::string tcp, cert, key, tokenFile;
-    for (int i = 1; i < argc; ++i) {
-        std::string a = argv[i];
-        if (a == "--plugins" && i + 1 < argc)
-            dirs.push_back(argv[++i]);
-        else if (a == "--socket" && i + 1 < argc)
-            socketPath = argv[++i];
-        else if (a == "--listen")
-            listen = true;
-        else if (a == "--tcp" && i + 1 < argc)
-            tcp = argv[++i];
-        else if (a == "--tls-cert" && i + 1 < argc)
-            cert = argv[++i];
-        else if (a == "--tls-key" && i + 1 < argc)
-            key = argv[++i];
-        else if (a == "--token-file" && i + 1 < argc)
-            tokenFile = argv[++i];
-        else if (a == "--run" && i + 1 < argc)
-            script = argv[++i];
-        else if (a == "--no-stdio")
-            stdio = false;
-        else if (a == "--lease-seconds" && i + 1 < argc)
-            leaseSeconds = std::atof(argv[++i]);
-        else if (a == "--lease-extensions" && i + 1 < argc)
-            leaseExtensions = std::atoi(argv[++i]);
-        else if (a == "--no-default-plugins")
-            defaults = false;
-        else if (a == "-h" || a == "--help") {
-            usage();
-            return 0;
-        } else if (!a.empty() && a[0] != '-' && file.empty())
-            file = a;
-        else {
-            usage();
-            return 2;
-        }
-    }
-    if (const char *env = std::getenv("DRAFTPAD_PLUGIN_PATH")) {
-        std::string s = env;
-        for (std::size_t at = 0; at <= s.size();) {
-            std::size_t end = s.find(':', at);
-            if (end == std::string::npos)
-                end = s.size();
-            if (end > at)
-                dirs.push_back(s.substr(at, end - at));
-            at = end + 1;
-        }
-    }
-    if (defaults)
-        dirs.push_back((executableDir(argv[0]) / ".." / "lib").string());
+    const char *env = std::getenv("DRAFTPAD_PLUGIN_PATH");
+    std::stringstream path(env ? env : "");
+    for (std::string dir; std::getline(path, dir, ':');)
+        if (!dir.empty())
+            dirs.push_back(dir);
+    return dirs;
+}
 
-    dp::Registry registry;
-    dp::registerCoreCommands(registry);
+void loadPlugins(dp::Registry &registry, const Options &o,
+                 const char *argv0)
+{
+    std::vector<std::string> dirs = o.pluginDirs;
+    for (const std::string &dir : pluginPath())
+        dirs.push_back(dir);
+    if (o.defaultPlugins)
+        dirs.push_back((executableDir(argv0) / ".." / "lib").string());
     for (const std::string &dir : dirs)
         for (const dp::PluginLoadResult &r :
              dp::PluginLoader::loadDirectory(dir, registry)) {
@@ -168,103 +175,152 @@ int main(int argc, char **argv)
                 std::cerr << "dpserver: plugin " << r.path
                           << " not loaded: " << r.error << "\n";
         }
+}
 
-    dp::Session session(registry);
-    if (leaseSeconds && *leaseSeconds > 0)
-        session.leaseConfig().seconds = *leaseSeconds;
-    if (leaseExtensions && *leaseExtensions >= 0)
-        session.leaseConfig().maxExtensions = *leaseExtensions;
-    if (!file.empty()) {
-        try {
-            session.execute("document.open", {{"path", file}});
-            session.execute("lease.release", nullptr);
-        } catch (const dp::Error &e) {
-            std::cerr << "dpserver: " << e.what() << "\n";
-            return 1;
-        }
-    }
-    // @impl 0f87-6b19-993d-5d2a
-    if (!script.empty()) {
-        // A headless script holds the first-class lease: it works on
-        // the main branch, and saves through dp.document.save.
-        std::ifstream in(script);
-        if (!in) {
-            std::cerr << "dpserver: cannot read " << script << "\n";
-            return 1;
-        }
-        std::stringstream code;
-        code << in.rdbuf();
-        try {
-            nlohmann::json r = session.execute(
-                "script.run", {{"code", code.str()},
-                               {"name", fs::path(script).filename()}});
-            std::cout << r["output"].get<std::string>();
-            if (!r["result"].is_null())
-                std::cout << r["result"].dump() << "\n";
-        } catch (const dp::Error &e) {
-            std::cerr << "dpserver: " << script << ": " << e.code()
-                      << ": " << e.what() << "\n";
-            return 1;
-        }
-        return 0;
-    }
-    // @impl 0f87-6b19-a4b8-4fd2
-    // Network access is opt-in, and complete or refused: an address
-    // chosen explicitly, a certificate and a token.
-    std::optional<dp::NetworkConfig> network;
-    if (!tcp.empty() || !cert.empty() || !key.empty() ||
-        !tokenFile.empty()) {
-        auto colon = tcp.rfind(':');
-        if (colon == std::string::npos || colon == 0 || cert.empty() ||
-            key.empty() || tokenFile.empty()) {
-            std::cerr << "dpserver: network access needs --tcp HOST:PORT, "
-                         "--tls-cert, --tls-key and --token-file\n";
-            return 2;
-        }
-        network = dp::NetworkConfig{};
-        network->host = tcp.substr(0, colon);
-        if (network->host.size() > 2 && network->host.front() == '[')
-            network->host = network->host.substr(1, network->host.size() - 2);
-        network->port = tcp.substr(colon + 1);
-        network->certFile = cert;
-        network->keyFile = key;
-        try {
-            network->token = dp::LocalServer::readToken(tokenFile);
-        } catch (const dp::Error &e) {
-            std::cerr << "dpserver: " << e.what() << "\n";
-            return 1;
-        }
-    }
-    if (!listen && !socketPath && !network) {
-        if (!stdio) {
-            usage();
-            return 2;
-        }
-        dp::RpcServer(session).serve(std::cin, std::cout);
-        return 0;
-    }
-    // @impl 0f87-6b19-975f-282f
+// @impl 0f87-6b19-993d-5d2a
+/// Runs a script headless. It holds the first-class lease: it works on
+/// the main branch, and saves through dp.document.save.
+void runScript(dp::Session &session, const std::string &script)
+{
+    std::ifstream in(script);
+    if (!in)
+        throw dp::Error("no-file", "cannot read " + script);
+    std::stringstream code;
+    code << in.rdbuf();
+    nlohmann::json r;
     try {
-        if (!socketPath && listen)
-            socketPath = dp::LocalServer::defaultSocketPath();
-        dp::LocalServer server(session, socketPath, stdio, network);
-        if (!server.socketPath().empty())
-            std::cerr << "dpserver: listening on " << server.socketPath()
-                      << "\n";
-        if (!server.networkAddress().empty())
-            std::cerr << "dpserver: listening on " << server.networkAddress()
-                      << " (TLS)\n";
-        running = &server;
-        std::signal(SIGINT, onSignal);
-        std::signal(SIGTERM, onSignal);
+        r = session.execute("script.run",
+                            {{"code", code.str()},
+                             {"name", fs::path(script).filename()}});
+    } catch (const dp::Error &e) {
+        throw dp::Error(e.code(), script + ": " + e.code() + ": " +
+                                      e.what());
+    }
+    std::cout << r["output"].get<std::string>();
+    if (!r["result"].is_null())
+        std::cout << r["result"].dump() << "\n";
+}
+
+// @impl 0f87-6b19-a4b8-4fd2
+/// Network access is opt-in, and complete or refused: an address chosen
+/// explicitly, a certificate and a token. None when it is not asked.
+std::optional<dp::NetworkConfig> networkOf(const Options &o)
+{
+    if (o.tcp.empty() && o.cert.empty() && o.key.empty() &&
+        o.tokenFile.empty())
+        return std::nullopt;
+    const auto colon = o.tcp.rfind(':');
+    if (colon == std::string::npos || colon == 0 || o.cert.empty() ||
+        o.key.empty() || o.tokenFile.empty())
+        throw dp::Error("usage", "network access needs --tcp HOST:PORT, "
+                                 "--tls-cert, --tls-key and --token-file");
+    dp::NetworkConfig n;
+    n.host = o.tcp.substr(0, colon);
+    if (n.host.size() > 2 && n.host.front() == '[')
+        n.host = n.host.substr(1, n.host.size() - 2);
+    n.port = o.tcp.substr(colon + 1);
+    n.certFile = o.cert;
+    n.keyFile = o.key;
+    n.token = dp::LocalServer::readToken(o.tokenFile);
+    return n;
+}
+
+dp::LocalServer *running = nullptr;
+
+extern "C" void onSignal(int)
+{
+    if (running)
+        running->stop();
+}
+
+// @impl 0f87-6b19-975f-282f
+void serve(dp::Session &session, const Options &o,
+           std::optional<dp::NetworkConfig> network)
+{
+    std::optional<std::string> path = o.socketPath;
+    if (!path && o.listen)
+        path = dp::LocalServer::defaultSocketPath();
+    if (!path && !network) {
+        dp::RpcServer(session).serve(std::cin, std::cout);
+        return;
+    }
+    dp::LocalServer server(session, path, o.stdio, std::move(network));
+    if (!server.socketPath().empty())
+        std::cerr << "dpserver: listening on " << server.socketPath()
+                  << "\n";
+    if (!server.networkAddress().empty())
+        std::cerr << "dpserver: listening on " << server.networkAddress()
+                  << " (TLS)\n";
+    running = &server;
+    std::signal(SIGINT, onSignal);
+    std::signal(SIGTERM, onSignal);
 #ifdef SIGPIPE
-        std::signal(SIGPIPE, SIG_IGN);
+    std::signal(SIGPIPE, SIG_IGN);
 #endif
-        server.run();
-        running = nullptr;
+    server.run();
+    running = nullptr;
+}
+
+/// Joins stdin and stdout to a running draftpad: the socket given, or
+/// the only one of this user's that answers.
+void connect(std::string path)
+{
+    if (path.empty()) {
+        const std::vector<std::string> live = dp::liveSockets();
+        if (live.empty())
+            throw dp::Error("socket-failed", "no draftpad is running");
+        if (live.size() > 1) {
+            std::string all;
+            for (const std::string &p : live)
+                all += "\n  " + p;
+            throw dp::Error("usage", "several are running; give one:" + all);
+        }
+        path = live.front();
+    }
+#ifdef SIGPIPE
+    std::signal(SIGPIPE, SIG_IGN);
+#endif
+    dp::relay(path, 0, 1);
+}
+
+void run(const Options &o, const char *argv0)
+{
+    if (o.connect)
+        return connect(o.file);
+    dp::Registry registry;
+    dp::registerCoreCommands(registry);
+    loadPlugins(registry, o, argv0);
+    dp::Session session(registry);
+    if (o.leaseSeconds > 0)
+        session.leaseConfig().seconds = o.leaseSeconds;
+    if (o.leaseExtensions >= 0)
+        session.leaseConfig().maxExtensions = o.leaseExtensions;
+    if (!o.file.empty()) {
+        session.execute("document.open", {{"path", o.file}});
+        session.execute("lease.release", nullptr);
+    }
+    if (!o.script.empty())
+        return runScript(session, o.script);
+    serve(session, o, networkOf(o));
+}
+
+} // namespace
+
+// @impl 0f87-6b19-659b-9c7b
+int main(int argc, char **argv)
+{
+    const std::optional<Options> o = optionsOf(argc, argv);
+    const bool served = o && (o->stdio || o->listen || o->socketPath ||
+                              !o->tcp.empty() || !o->script.empty());
+    if (!served || o->help) {
+        usage();
+        return o && o->help ? 0 : 2;
+    }
+    try {
+        run(*o, argv[0]);
     } catch (const dp::Error &e) {
         std::cerr << "dpserver: " << e.what() << "\n";
-        return 1;
+        return e.code() == "usage" ? 2 : 1;
     }
     return 0;
 }

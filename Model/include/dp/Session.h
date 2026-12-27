@@ -96,6 +96,8 @@ public:
     Document &document();
     /// The drawing as the current client sees it.
     const Document &document() const;
+    /// The drawing as a client sees it, as its file has it.
+    nlohmann::json drawingOf(ClientId client) const;
     /// The main branch.
     Document &mainDocument() { return doc_; }
     /// The history of the main branch.

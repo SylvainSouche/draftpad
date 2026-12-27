@@ -1,3 +1,4 @@
+// The geometry of features now, by reference.
 #include <dp/Document.h>
 #include <dp/Error.h>
 #include <dp/Evaluator.h>

@@ -25,7 +25,7 @@ void expectRefs(const Feature &f, std::size_t min, std::size_t max)
 
 std::size_t firstInput(const Feature &f)
 {
-    return f.props.value("operation", false) ? 1 : 0;
+    return f.props.value("operation", nlohmann::json()) == true ? 1 : 0;
 }
 
 std::vector<Ref> inputs(const Feature &f)

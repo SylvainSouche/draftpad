@@ -1,7 +1,11 @@
+// A drawing being edited: its clients, their leases, and commands run
+// one at a time, each a step of undo.
 #include <dp/Command.h>
 #include <dp/Error.h>
 #include <dp/Registry.h>
+#include <dp/Schema.h>
 #include <dp/Script.h>
+#include <dp/Serializer.h>
 #include <dp/Session.h>
 
 #include <algorithm>
@@ -64,6 +68,12 @@ const Document &Session::document() const
 {
     const Branch *b = branch();
     return b ? b->doc : doc_;
+}
+
+nlohmann::json Session::drawingOf(ClientId client) const
+{
+    auto it = branches_.find(client);
+    return documentToJson(it == branches_.end() ? doc_ : it->second.doc);
 }
 
 const SolveReport &
@@ -483,6 +493,7 @@ nlohmann::json Session::execute(const std::string &name,
                                         : params;
     if (!p.is_object())
         throw Error("bad-params", "parameters must be an object");
+    schema::check(name, command->inputSchema(), p);
     struct Current {
         ClientId &slot, saved;
         int &depth;

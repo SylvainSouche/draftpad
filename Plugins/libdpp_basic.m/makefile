@@ -4,7 +4,7 @@ LIB=dpp_basic
 SHLIB_MAJOR=1
 CXXSTD=c++20
 LIBS=dpmodel
-TESTS_CXX=basic_test solver_scale solver_compare samples
+TESTS_CXX=basic_test api_test solver_scale solver_compare samples
 # Where the test of the sample drawings finds them.
 CXXFLAGS+=-DSAMPLES_DIR='"${.CURDIR:H:H}/test/samples"'
 .include "mk.lib.mk"

@@ -1,3 +1,4 @@
+// What to do with the features that depend on those being deleted.
 #include "DeletionPanel.h"
 
 #include "Icons.h"
@@ -34,10 +35,11 @@ QString nameOf(const Shape *s)
 } // namespace
 
 // @impl 0f87-6b1a-4b77-c275
-DeletionPanel::DeletionPanel(Core &core, Viewer &viewer, std::string command,
+DeletionPanel::DeletionPanel(Core &core, ToolController &tools,
+                             std::string command,
                              json params, const json &conflicts,
                              QWidget *parent)
-    : QDialog(parent), core_(core), viewer_(viewer),
+    : QDialog(parent), core_(core), tools_(tools),
       command_(std::move(command)), params_(std::move(params))
 {
     setObjectName("deletionPanel");
@@ -91,17 +93,17 @@ DeletionPanel::DeletionPanel(Core &core, Viewer &viewer, std::string command,
     v->addWidget(buttons);
     resize(360, 380);
 
-    viewer_.setTool(Viewer::Tool::Select);
-    viewer_.picker = [this](const Viewer::Pick &k) { take(k); };
+    tools_.setTool(Tool::Select);
+    tools_.picker = [this](const ToolController::Pick &k) { take(k); };
     refresh();
     choose(0);
 }
 
-DeletionPanel::~DeletionPanel() { viewer_.picker = nullptr; }
+DeletionPanel::~DeletionPanel() { tools_.picker = nullptr; }
 
 void DeletionPanel::done(int result)
 {
-    viewer_.picker = nullptr;
+    tools_.picker = nullptr;
     core_.setSelection({});
     QDialog::done(result);
 }
@@ -127,11 +129,11 @@ void DeletionPanel::choose(int row)
     error_->clear();
     // The dependent shown, selected, in the view.
     core_.setSelection({dependents_[std::size_t(row)].id});
-    viewer_.zoomOnSelection();
+    tools_.showSelection();
     refresh();
 }
 
-void DeletionPanel::take(const Viewer::Pick &k)
+void DeletionPanel::take(const ToolController::Pick &k)
 {
     std::optional<std::string> old = pending();
     if (!old)

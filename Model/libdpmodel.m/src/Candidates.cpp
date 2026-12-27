@@ -1,3 +1,5 @@
+// What is offered to a click: the points, vertices, curves and crossings
+// near a place, and the features under it.
 #include "Candidates.h"
 
 #include <dp/Document.h>
@@ -174,236 +176,303 @@ bool Showing::offers(const Document &doc, const Feature &f) const
     return otherTabs || !tab || tab->id == doc.activeTab();
 }
 
-// @impl 0f87-6b19-b088-7850
-json inputCandidates(const Document &doc, Vec2 at, double tol,
-                     const Showing &showing)
+namespace {
+
+/// What is offered at a place, gathered a kind at a time: points, areas,
+/// vertices, curves, crossings, and the place itself.
+class Search {
+public:
+    Search(const Document &doc, Vec2 at, double tol, const Showing &showing)
+        : doc_(doc), ev_(doc), at_(at), tol_(tol), showing_(showing)
+    {
+    }
+    json run();
+
+private:
+    void addShapes();
+    void addShape(const Feature &f, Shape shape);
+    void addPoint(const Feature &f);
+    void addArea(const Feature &f);
+    void addVertices(const Feature &f);
+    void addCurves();
+    void addCrossings(const Curve &a, const Curve &b);
+    void sort();
+
+    /// Whether the place is near, and no other point is there already.
+    bool isNew(Vec2 p) const;
+    void add(json c, Vec2 p, int dof);
+    void hit(Id id, double distance, int dimension);
+    bool isAny(const std::vector<std::string> &ids,
+               const std::set<std::string> &of) const;
+
+    const Document &doc_;
+    Evaluator ev_;
+    Vec2 at_;
+    double tol_;
+    const Showing &showing_;
+
+    json cands_ = json::array(), hits_ = json::array();
+    std::vector<Vec2> exact_;   ///< Places already a point or vertex.
+    std::vector<Curve> curves_; ///< Those offered, near or not.
+    /// The second points of infinite lines, no extremities of them.
+    std::set<Id> notExtremities_;
+    std::set<std::string> guides_;
+    std::set<std::string> parts_; ///< Of another feature, as a face is.
+    std::map<std::string, int> dims_; ///< Of what is hit: 0, 1 or 2.
+};
+
+std::string labelOf(const Feature &f)
 {
-    Evaluator ev(doc);
-    json cands = json::array(), hits = json::array();
-    std::vector<Vec2> exact; // places already a point or vertex
-    auto label = [](const Feature &f) {
-        return f.name.empty() ? f.type : f.name;
-    };
-    auto pos = [](Vec2 p) { return json::array({p.x, p.y}); };
-    auto add = [&](json c, Vec2 p, int dof) {
-        c["at"] = pos(p);
-        c["dof"] = dof;
-        c["distance"] = (p - at).norm();
-        cands.push_back(std::move(c));
-    };
+    return f.name.empty() ? f.type : f.name;
+}
 
-    // The second point of an infinite line is no extremity of it.
-    std::set<Id> notExtremities;
-    for (const auto &[id, f] : doc.features())
-        if (f.active && f.props.value("infinite", false) && f.refs.size() > 1)
-            notExtremities.insert(f.refs[1].id);
+json toJson(Vec2 p) { return json::array({p.x, p.y}); }
 
-    // @impl 0f87-6b19-f781-1cd0
-    // A hidden layer offers nothing to a click; other tabs' geometry is
-    // offered as the rest is, to snap and constrain to.
-    std::vector<Curve> curves;
-    std::set<std::string> guides;
-    std::set<std::string> parts; // of another feature, such as a face
-    std::map<std::string, int> dims; // what is under the mouse: 0, 1, 2
-    for (const auto &[id, f] : doc.features()) {
-        if (!f.active || !showing.offers(doc, f))
+void Search::add(json c, Vec2 p, int dof)
+{
+    c["at"] = toJson(p);
+    c["dof"] = dof;
+    c["distance"] = (p - at_).norm();
+    cands_.push_back(std::move(c));
+}
+
+void Search::hit(Id id, double distance, int dimension)
+{
+    hits_.push_back({{"id", idToString(id)}, {"distance", distance}});
+    dims_[idToString(id)] = dimension;
+}
+
+bool Search::isNew(Vec2 p) const
+{
+    return (p - at_).norm() <= tol_ &&
+           std::none_of(exact_.begin(), exact_.end(),
+                        [&](Vec2 e) { return (e - p).norm() < 1e-9; });
+}
+
+void Search::addPoint(const Feature &f)
+{
+    const Vec2 p = ev_.point(Ref{f.id, {}});
+    const double d = (p - at_).norm();
+    if (d > tol_)
+        return;
+    hit(f.id, d, 0);
+    if (notExtremities_.count(f.id))
+        return;
+    add({{"kind", "point"},
+         {"input", idToString(f.id)},
+         {"label", labelOf(f)}},
+        p, 0);
+    exact_.push_back(p);
+}
+
+// @impl 0f87-6b22-88ef-7110
+/// What covers the place, such as a wall: after all else.
+void Search::addArea(const Feature &f)
+{
+    const auto areas = doc_.typeOf(f).areas(f, ev_);
+    if (std::any_of(areas.begin(), areas.end(),
+                    [&](const auto &a) { return inside(a, at_); }))
+        hit(f.id, 0, 2);
+}
+
+void Search::addShape(const Feature &f, Shape shape)
+{
+    const Ref ref{f.id, {}};
+    if (shape == Shape::Point)
+        addPoint(f);
+    else if (shape == Shape::Line)
+        curves_.push_back({f.id, shape, ev_.line(ref), {}});
+    else if (shape == Shape::Circle)
+        curves_.push_back({f.id, shape, {}, ev_.circle(ref)});
+    else
+        addArea(f);
+}
+
+// @impl 0f87-6b19-f781-1cd0
+/// A hidden layer offers nothing to a click; other tabs' geometry is
+/// offered as the rest is, to snap and constrain to.
+void Search::addShapes()
+{
+    // (A type that knows no such property lets it hold anything.)
+    for (const auto &[id, f] : doc_.features())
+        if (f.active && f.refs.size() > 1 &&
+            f.props.value("infinite", json()) == true)
+            notExtremities_.insert(f.refs[1].id);
+    for (const auto &[id, f] : doc_.features()) {
+        if (!f.active || !showing_.offers(doc_, f))
             continue;
-        const FeatureType &t = doc.typeOf(f);
-        Role role = t.role(f);
+        const FeatureType &t = doc_.typeOf(f);
+        const Role role = t.role(f);
         if (role != Role::Geometry && role != Role::Guide)
             continue;
         if (role == Role::Guide)
-            guides.insert(idToString(id));
+            guides_.insert(idToString(id));
         if (t.isPart(f))
-            parts.insert(idToString(id));
-        Ref ref{id, {}};
-        Shape shape;
+            parts_.insert(idToString(id));
         try {
-            shape = ev.shape(ref);
-        } catch (const Error &) {
-            continue;
-        }
-        try {
-            if (shape == Shape::Point) {
-                Vec2 p = ev.point(ref);
-                double d = (p - at).norm();
-                if (d <= tol) {
-                    hits.push_back({{"id", idToString(id)}, {"distance", d}});
-                    dims[idToString(id)] = 0;
-                    if (!notExtremities.count(id)) {
-                        add({{"kind", "point"},
-                             {"input", idToString(id)},
-                             {"label", label(f)}},
-                            p, 0);
-                        exact.push_back(p);
-                    }
-                }
-                continue;
-            }
-            Curve k{id, shape, {}, {}};
-            if (shape == Shape::Line)
-                k.line = ev.line(ref);
-            else if (shape == Shape::Circle)
-                k.circle = ev.circle(ref);
-            else {
-                // @impl 0f87-6b22-88ef-7110
-                // What covers the place, such as a wall: after all else.
-                const auto areas = t.areas(f, ev);
-                if (std::any_of(areas.begin(), areas.end(),
-                                [&](const auto &a) {
-                                    return inside(a, at);
-                                })) {
-                    hits.push_back(
-                        {{"id", idToString(id)}, {"distance", 0.0}});
-                    dims[idToString(id)] = 2;
-                }
-                continue;
-            }
-            curves.push_back(k);
+            addShape(f, ev_.shape(Ref{id, {}}));
         } catch (const Error &) {
             continue; // degenerate geometry
         }
     }
-    // Vertices that are not points of their own.
-    // Those of parts last: a wall's line before its face, where they are
-    // at the same place.
-    std::vector<Id> holders;
-    for (bool part : {false, true})
-        for (const auto &[id, f] : doc.features())
-            if (doc.typeOf(f).isPart(f) == part)
-                holders.push_back(id);
-    for (Id id : holders) {
-        const Feature &f = doc.get(id);
-        if (!f.active || !showing.offers(doc, f) ||
-            doc.typeOf(f).role(f) != Role::Geometry)
+}
+
+/// The vertices that are not points of their own.
+void Search::addVertices(const Feature &f)
+{
+    const FeatureType &t = doc_.typeOf(f);
+    if (!f.active || !showing_.offers(doc_, f) ||
+        t.role(f) != Role::Geometry)
+        return;
+    for (const std::string &v : t.vertices(f)) {
+        Vec2 p;
+        try {
+            p = t.vertex(f, v, ev_);
+        } catch (const Error &) {
             continue;
-        const FeatureType &t = doc.typeOf(f);
-        for (const std::string &v : t.vertices(f)) {
-            Vec2 p;
-            try {
-                p = t.vertex(f, v, ev);
-            } catch (const Error &) {
-                continue;
-            }
-            if ((p - at).norm() > tol)
-                continue;
-            bool taken = false;
-            for (Vec2 e : exact)
-                taken = taken || (e - p).norm() < 1e-9;
-            if (taken)
-                continue;
-            json ref = {{"feature", idToString(id)}, {"vertex", v}};
-            add({{"kind", "vertex"},
-                 {"input", ref},
-                 {"anchors", json::array({ref})},
-                 {"label", v + "(" + label(f) + ")"}},
-                p, 0);
-            exact.push_back(p);
         }
+        if (!isNew(p))
+            continue;
+        const json ref = {{"feature", idToString(f.id)}, {"vertex", v}};
+        add({{"kind", "vertex"},
+             {"input", ref},
+             {"anchors", json::array({ref})},
+             {"label", v + "(" + labelOf(f) + ")"}},
+            p, 0);
+        exact_.push_back(p);
     }
-    // Curves: a point on one, and where two cross.
+}
+
+/// A point on each curve near, and where two cross.
+void Search::addCurves()
+{
     std::vector<const Curve *> near;
-    for (const Curve &k : curves) {
-        auto q = nearest(k, at);
-        if (!q || (*q - at).norm() > tol)
+    for (const Curve &k : curves_) {
+        const auto q = nearest(k, at_);
+        if (!q || (*q - at_).norm() > tol_)
             continue;
         near.push_back(&k);
-        const Feature &f = doc.get(k.id);
-        double d = (*q - at).norm();
-        hits.push_back({{"id", idToString(k.id)}, {"distance", d}});
-        dims[idToString(k.id)] = 1;
-        std::string id = idToString(k.id);
+        hit(k.id, (*q - at_).norm(), 1);
+        const std::string id = idToString(k.id);
         add({{"kind", "on"},
-             {"input", {{"on", id}, {"at", pos(*q)}}},
+             {"input", {{"on", id}, {"at", toJson(*q)}}},
              {"anchors", json::array({id})},
-             {"label", label(f)}},
+             {"label", labelOf(doc_.get(k.id))}},
             *q, 1);
     }
     for (std::size_t i = 0; i < near.size(); ++i)
         for (std::size_t j = i + 1; j < near.size(); ++j)
-            for (Vec2 p : crossings(*near[i], *near[j])) {
-                if ((p - at).norm() > tol || !onCurve(*near[i], p) ||
-                    !onCurve(*near[j], p))
-                    continue;
-                bool taken = false;
-                for (Vec2 e : exact)
-                    taken = taken || (e - p).norm() < 1e-9;
-                if (taken)
-                    continue;
-                std::string a = idToString(near[i]->id),
-                            b = idToString(near[j]->id);
-                add({{"kind", "intersection"},
-                     {"input", {{"intersect", {a, b}}, {"at", pos(p)}}},
-                     {"anchors", json::array({a, b})},
-                     {"label", label(doc.get(near[i]->id)) + " x " +
-                                   label(doc.get(near[j]->id))}},
-                    p, 0);
-                exact.push_back(p);
-            }
-    // Anywhere: a free point.
-    add({{"kind", "free"}, {"input", pos(at)}, {"label", ""}}, at, 2);
+            addCrossings(*near[i], *near[j]);
+}
 
-    // @impl 0f87-6b1a-81cd-394b
-    // What the mouse takes first: geometry before guides, then the
-    // lower dimension (a point before a curve), then the nearer, then,
-    // at the same place, what is a feature by itself before a part of
-    // another (a wall's line before its face), then the newer (ids grow
-    // with time). Distances are compared to a nanometre, so that
-    // coincident shapes tie.
-    auto place = [](const json &c) {
-        return std::llround(c["distance"].get<double>() * 1e9);
-    };
-    auto idsOf = [](const json &c) {
-        std::vector<std::string> ids;
-        if (c.contains("anchors")) {
-            for (const json &a : c["anchors"]) {
-                if (a.is_string())
-                    ids.push_back(a);
-                else if (a.is_object() && a.contains("feature"))
-                    ids.push_back(a["feature"]);
-            }
+void Search::addCrossings(const Curve &a, const Curve &b)
+{
+    const std::string ida = idToString(a.id), idb = idToString(b.id);
+    for (Vec2 p : crossings(a, b)) {
+        if (!onCurve(a, p) || !onCurve(b, p) || !isNew(p))
+            continue;
+        add({{"kind", "intersection"},
+             {"input", {{"intersect", {ida, idb}}, {"at", toJson(p)}}},
+             {"anchors", json::array({ida, idb})},
+             {"label", labelOf(doc_.get(a.id)) + " x " +
+                           labelOf(doc_.get(b.id))}},
+            p, 0);
+        exact_.push_back(p);
+    }
+}
+
+/// The features a candidate is made of.
+std::vector<std::string> idsOf(const json &c)
+{
+    std::vector<std::string> ids;
+    if (c.contains("anchors"))
+        for (const json &a : c["anchors"]) {
+            if (a.is_string())
+                ids.push_back(a);
+            else if (a.is_object() && a.contains("feature"))
+                ids.push_back(a["feature"]);
         }
-        if (c["kind"] == "point")
-            ids.push_back(c["input"]);
-        return ids;
+    if (c["kind"] == "point")
+        ids.push_back(c["input"]);
+    return ids;
+}
+
+/// The newest of them, as a key that puts it first.
+Id newestFirst(const std::vector<std::string> &ids)
+{
+    Id n = 0;
+    for (const std::string &id : ids)
+        n = std::max(n, idFromString(id));
+    return ~n;
+}
+
+/// A distance to a nanometre, so that coincident shapes tie.
+long long roundedDistance(const json &c)
+{
+    return std::llround(c["distance"].get<double>() * 1e9);
+}
+
+bool Search::isAny(const std::vector<std::string> &ids,
+                   const std::set<std::string> &of) const
+{
+    return std::any_of(ids.begin(), ids.end(), [&](const std::string &id) {
+        return of.count(id) > 0;
+    });
+}
+
+// @impl 0f87-6b1a-81cd-394b
+// @impl 0f87-6b29-6726-8bb6
+/// What the mouse takes first: geometry before guides, then the lower
+/// dimension (a point before a curve), then the nearer, then, at the
+/// same place, what is a feature by itself before a part of another (a
+/// wall's line before its face), then the newer (ids grow with time).
+void Search::sort()
+{
+    auto candidateKey = [&](const json &c) {
+        const std::vector<std::string> ids = idsOf(c);
+        return std::tuple(c["dof"].get<int>(), isAny(ids, guides_),
+                          roundedDistance(c), isAny(ids, parts_),
+                          newestFirst(ids));
     };
-    auto guideIn = [&](const std::vector<std::string> &ids) {
-        return std::any_of(ids.begin(), ids.end(), [&](const auto &id) {
-            return guides.count(id) > 0;
-        });
-    };
-    // @impl 0f87-6b29-6726-8bb6
-    auto partIn = [&](const std::vector<std::string> &ids) {
-        return std::any_of(ids.begin(), ids.end(), [&](const auto &id) {
-            return parts.count(id) > 0;
-        });
-    };
-    auto newest = [](const std::vector<std::string> &ids) {
-        Id n = 0;
-        for (const std::string &id : ids)
-            n = std::max(n, idFromString(id));
-        return n;
-    };
-    auto candKey = [&](const json &c) {
-        std::vector<std::string> ids = idsOf(c);
-        // Newest first: the id negated, as an ascending key.
-        return std::tuple(c["dof"].get<int>(), guideIn(ids), place(c),
-                          partIn(ids), ~newest(ids));
-    };
-    std::stable_sort(cands.begin(), cands.end(),
-                     [&](const json &a, const json &b) {
-                         return candKey(a) < candKey(b);
-                     });
     auto hitKey = [&](const json &h) {
-        std::string id = h["id"];
-        return std::tuple(guides.count(id) > 0, dims.at(id), place(h),
-                          parts.count(id) > 0, ~idFromString(id));
+        const std::string id = h["id"];
+        return std::tuple(guides_.count(id) > 0, dims_.at(id),
+                          roundedDistance(h), parts_.count(id) > 0,
+                          newestFirst({id}));
     };
-    std::stable_sort(hits.begin(), hits.end(),
+    std::stable_sort(cands_.begin(), cands_.end(),
+                     [&](const json &a, const json &b) {
+                         return candidateKey(a) < candidateKey(b);
+                     });
+    std::stable_sort(hits_.begin(), hits_.end(),
                      [&](const json &a, const json &b) {
                          return hitKey(a) < hitKey(b);
                      });
-    return {{"candidates", cands}, {"features", hits}};
+}
+
+json Search::run()
+{
+    addShapes();
+    // The vertices of parts last: a wall's line before its face, where
+    // they are at the same place.
+    for (bool part : {false, true})
+        for (const auto &[id, f] : doc_.features())
+            if (doc_.typeOf(f).isPart(f) == part)
+                addVertices(f);
+    addCurves();
+    // Anywhere: a free point.
+    add({{"kind", "free"}, {"input", toJson(at_)}, {"label", ""}}, at_, 2);
+    sort();
+    return {{"candidates", cands_}, {"features", hits_}};
+}
+
+} // namespace
+
+// @impl 0f87-6b19-b088-7850
+json inputCandidates(const Document &doc, Vec2 at, double tol,
+                     const Showing &showing)
+{
+    return Search(doc, at, tol, showing).run();
 }
 
 } // namespace dp

@@ -4,33 +4,24 @@
 
 #include <dp/CommandArgs.h>
 #include <dp/Document.h>
+#include <dp/Schema.h>
 #include <dp/Session.h>
 
 #include <algorithm>
 #include <cmath>
 #include <functional>
+#include <limits>
 #include <map>
 #include <optional>
 #include <set>
 
 namespace dp::basic {
 
+namespace arg = schema;
+
 namespace {
 
 using json = nlohmann::json;
-
-const json kString = {{"type", "string"}};
-const json kStrings = {{"type", "array"}, {"items", kString}};
-const json kBool = {{"type", "boolean"}};
-const json kPoint = {{"type", "array"}, {"minItems", 2},
-                     {"maxItems", 2}};
-
-json schema(json properties, json requiredKeys)
-{
-    return {{"type", "object"},
-            {"properties", std::move(properties)},
-            {"required", std::move(requiredKeys)}};
-}
 
 Vec2 pointArg(const Document &doc, const json &arg)
 {
@@ -243,178 +234,219 @@ double toSegment(Vec2 p, Vec2 a, Vec2 b)
 }
 
 // @impl 0f87-6b19-72c5-40cd
-json cutFeature(Session &s, CutRequest rq)
+/// Cuts a line, a circle or an arc into parts that replace it. A place
+/// is a location's index, -1 for the start and the number of locations
+/// for the end; a part goes from one to another.
+class Cut {
+public:
+    Cut(Document &doc, const CutRequest &rq);
+    json run();
+
+private:
+    using Part = std::pair<long, long>;
+
+    std::vector<Part> divide() const;
+    Vec2 position(long place) const;
+    double angle(long place) const;
+    double distance(const Part &part, Vec2 p) const;
+    std::size_t nearestPart(const std::vector<Part> &parts, Vec2 p) const;
+    void addRecord();
+    Ref point(long place);
+    Id addPart(const Part &part, std::size_t number);
+
+    long count() const { return long(locs_.size()); }
+
+    Document &doc_;
+    Evaluator ev_;
+    const CutRequest &rq_;
+    Feature source_;
+    std::optional<Circle> circle_; ///< The source's, unless a line.
+    bool arc_;
+    std::vector<Location> locs_;
+    std::vector<Ref> ends_; ///< The source's own end points.
+    Ref record_;
+    std::map<long, Ref> points_; ///< Shared by the parts on either side.
+};
+
+Cut::Cut(Document &doc, const CutRequest &rq)
+    : doc_(doc), ev_(doc), rq_(rq), source_(doc.get(rq.source))
 {
-    Document &doc = s.document();
-    // @impl 0f87-6b22-88ef-7110
-    // A wall is cut by its line; its parts are walls.
-    rq.source = axisOf(doc, rq.source);
-    Evaluator ev(doc);
-    Feature source = doc.get(rq.source);
-    bool circle = ev.shape(Ref{rq.source, {}}) == Shape::Circle;
-    bool arc = circle && ev.circle(Ref{rq.source, {}}).arc;
-    std::vector<Location> locs = locate(doc, rq);
+    const Ref src{rq.source, {}};
+    if (ev_.shape(src) == Shape::Circle)
+        circle_ = ev_.circle(src);
+    arc_ = circle_ && circle_->arc;
+    locs_ = locate(doc, rq);
+    ends_ = inputs(source_);
+    if (!arc_)
+        return;
+    // An arc's end that is no point of its own gets the anonymous point
+    // kept there.
+    const std::string id = idToString(rq.source);
+    ends_ = {pointInput(doc, {{"feature", id}, {"vertex", "start"}}),
+             pointInput(doc, {{"feature", id}, {"vertex", "end"}})};
+}
 
-    // The parts, as pairs of locations; for a line or an arc, the ends
-    // are its own end points, given as positions -1 and n. An arc's end
-    // that is no point of its own gets the anonymous point kept there.
-    std::vector<Ref> ends = inputs(source);
-    if (arc) {
-        ends = {pointInput(doc, {{"feature", idToString(rq.source)},
-                                 {"vertex", "start"}}),
-                pointInput(doc, {{"feature", idToString(rq.source)},
-                                 {"vertex", "end"}})};
+std::vector<Cut::Part> Cut::divide() const
+{
+    std::vector<Part> parts;
+    if (circle_ && !arc_) {
+        for (long i = 0; i < count(); ++i)
+            parts.push_back({i, (i + 1) % count()});
+        return parts;
     }
-    std::size_t n = locs.size();
-    std::vector<std::pair<long, long>> parts;
-    if (circle && !arc) {
-        for (std::size_t i = 0; i < n; ++i)
-            parts.push_back({long(i), long((i + 1) % n)});
-    } else {
-        parts.push_back({-1, 0});
-        for (std::size_t i = 0; i + 1 < n; ++i)
-            parts.push_back({long(i), long(i + 1)});
-        parts.push_back({long(n) - 1, long(n)});
-    }
-    auto posOf = [&](long i) {
-        if (i < 0)
-            return ev.point(ends[0]);
-        if (i >= long(n))
-            return ev.point(ends[1]);
-        return locs[std::size_t(i)].position;
-    };
-    std::vector<std::size_t> kept;
-    if (rq.keep) {
-        // @impl 0f87-6b19-72c5-40cd
-        double best = 1e300;
-        std::size_t which = 0;
-        for (std::size_t k = 0; k < parts.size(); ++k) {
-            double dist;
-            if (!circle) {
-                dist = toSegment(*rq.keep, posOf(parts[k].first),
-                                 posOf(parts[k].second));
-            } else {
-                Circle c = ev.circle(Ref{rq.source, {}});
-                double a = angleOn(c, *rq.keep);
-                auto keyOf = [&](long i) {
-                    if (i < 0)
-                        return 0.0;
-                    if (i >= long(n))
-                        return c.end - c.start;
-                    return locs[std::size_t(i)].key;
-                };
-                if (arc)
-                    a = std::fmod(a - c.start + 720, 360);
-                double s0 = keyOf(parts[k].first);
-                double s1 = keyOf(parts[k].second);
-                if (s1 <= s0)
-                    s1 += 360;
-                bool inside = (a >= s0 && a <= s1) ||
-                              (a + 360 >= s0 && a + 360 <= s1);
-                dist = inside ? std::abs((*rq.keep - c.center).norm() -
-                                         c.radius)
-                              : std::min((*rq.keep - posOf(parts[k].first))
-                                             .norm(),
-                                         (*rq.keep - posOf(parts[k].second))
-                                             .norm());
-            }
-            if (dist < best) {
-                best = dist;
-                which = k;
-            }
+    for (long i = -1; i < count(); ++i)
+        parts.push_back({i, i + 1});
+    return parts;
+}
+
+Vec2 Cut::position(long place) const
+{
+    if (place < 0)
+        return ev_.point(ends_[0]);
+    if (place >= count())
+        return ev_.point(ends_[1]);
+    return locs_[std::size_t(place)].position;
+}
+
+/// Where a place is on the circle or, from its start, on the arc.
+double Cut::angle(long place) const
+{
+    if (place < 0)
+        return 0;
+    if (place >= count())
+        return circle_->end - circle_->start;
+    return locs_[std::size_t(place)].key;
+}
+
+double Cut::distance(const Part &part, Vec2 p) const
+{
+    const Vec2 from = position(part.first), to = position(part.second);
+    if (!circle_)
+        return toSegment(p, from, to);
+    double a = angleOn(*circle_, p);
+    if (arc_)
+        a = std::fmod(a - circle_->start + 720, 360);
+    const double start = angle(part.first);
+    double end = angle(part.second);
+    if (end <= start)
+        end += 360;
+    if ((a >= start && a <= end) || (a + 360 >= start && a + 360 <= end))
+        return std::abs((p - circle_->center).norm() - circle_->radius);
+    return std::min((p - from).norm(), (p - to).norm());
+}
+
+std::size_t Cut::nearestPart(const std::vector<Part> &parts, Vec2 p) const
+{
+    double best = std::numeric_limits<double>::infinity();
+    std::size_t which = 0;
+    for (std::size_t k = 0; k < parts.size(); ++k)
+        if (const double d = distance(parts[k], p); d < best) {
+            best = d;
+            which = k;
         }
-        kept = {which};
-    } else {
-        for (std::size_t k = 0; k < parts.size(); ++k)
-            kept.push_back(k);
-    }
+    return which;
+}
 
-    // The anonymous record of the operation.
+/// The anonymous record of the operation.
+void Cut::addRecord()
+{
     Feature cut;
     cut.type = "cut";
     cut.anonymous = true;
-    cut.refs = {Ref{rq.source, {}}};
-    if (rq.cutter)
-        cut.refs.push_back(*rq.cutter);
-    cut.props = {{"kind", rq.kind}};
-    cut.layer = source.layer; // what an operation makes stays on its layer
-    Ref cutRef{doc.add(cut), {}};
+    cut.refs = {Ref{rq_.source, {}}};
+    if (rq_.cutter)
+        cut.refs.push_back(*rq_.cutter);
+    cut.props = {{"kind", rq_.kind}};
+    cut.layer = source_.layer; // what an operation makes stays there
+    record_ = Ref{doc_.add(cut), {}};
+}
 
-    // The points at the cuts, shared by the parts on either side.
-    std::map<long, Ref> points;
-    auto pointAtLoc = [&](long i) -> Ref {
-        if (i < 0)
-            return ends[0];
-        if (i >= long(n))
-            return ends[1];
-        auto it = points.find(i);
-        if (it != points.end())
-            return it->second;
-        const Location &loc = locs[std::size_t(i)];
-        Ref r;
-        if (loc.point) {
-            r = *loc.point;
-        } else {
-            Feature p;
-            p.type = "point";
-            p.anonymous = true;
-            p.params = {loc.position.x, loc.position.y};
-            p.anchors = loc.anchors;
-            p.layer = source.layer;
-            r = Ref{doc.add(p), {}};
-        }
-        points[i] = r;
-        return r;
-    };
+/// The point at a place, made the first time unless one is there.
+Ref Cut::point(long place)
+{
+    if (place < 0)
+        return ends_[0];
+    if (place >= count())
+        return ends_[1];
+    if (const auto it = points_.find(place); it != points_.end())
+        return it->second;
+    const Location &loc = locs_[std::size_t(place)];
+    if (loc.point)
+        return points_[place] = *loc.point;
+    Feature p;
+    p.type = "point";
+    p.anonymous = true;
+    p.params = {loc.position.x, loc.position.y};
+    p.anchors = loc.anchors;
+    p.layer = source_.layer;
+    return points_[place] = Ref{doc_.add(p), {}};
+}
 
-    // @impl 0f87-6b19-72c5-40cd
+Id Cut::addPart(const Part &part, std::size_t number)
+{
+    Feature f;
+    f.construction = source_.construction;
+    f.layer = source_.layer;
+    // @impl 0f87-6b1c-26e7-0de1
+    f.attributes = source_.attributes;
+    f.style = source_.style;
+    f.props = {{"operation", true}};
+    if (!source_.anonymous)
+        f.name = source_.name + "." + std::to_string(number);
+    const Ref a = point(part.first), b = point(part.second);
+    f.type = circle_ ? "arc" : "line";
+    f.refs = circle_ ? std::vector<Ref>{record_, Ref{rq_.source, {}}, a, b}
+                     : std::vector<Ref>{record_, a, b};
+    if (!f.name.empty() && doc_.findByName(f.name))
+        f.name.clear(); // taken: a generated name instead
+    return doc_.add(f);
+}
+
+// @impl 0f87-6b22-88ef-7110
+/// The parts of a wall's line are walls, which share its openings; the
+/// wall, and its faces, rest with the line.
+void cutWall(Document &doc, Feature wall, const std::vector<Id> &made)
+{
+    std::vector<Id> walls;
+    for (Id part : made)
+        walls.push_back(addWall(doc, part, wall));
+    shareOpenings(doc, wall.id, walls);
+    std::vector<Id> old{wall.id};
+    while (!old.empty()) {
+        Feature f = doc.get(old.back());
+        old.pop_back();
+        f.active = false;
+        doc.replace(f);
+        for (Id d : doc.dependents(f.id))
+            if (const Feature &part = doc.get(d);
+                doc.typeOf(part).isPart(part) && part.refs[0].id == f.id)
+                old.push_back(d);
+    }
+}
+
+json Cut::run()
+{
+    std::vector<Part> parts = divide();
+    if (rq_.keep)
+        parts = {parts[nearestPart(parts, *rq_.keep)]};
+    addRecord();
     std::vector<Id> made;
-    for (std::size_t k : kept) {
-        Feature part;
-        part.construction = source.construction;
-        part.layer = source.layer;
-        // @impl 0f87-6b1c-26e7-0de1
-        part.attributes = source.attributes;
-        part.style = source.style;
-        part.props = {{"operation", true}};
-        if (!source.anonymous)
-            part.name = source.name + "." + std::to_string(made.size() + 1);
-        Ref a = pointAtLoc(parts[k].first), b = pointAtLoc(parts[k].second);
-        if (circle) {
-            part.type = "arc";
-            part.refs = {cutRef, Ref{rq.source, {}}, a, b};
-        } else {
-            part.type = "line";
-            part.refs = {cutRef, a, b};
-        }
-        if (!part.name.empty() && doc.findByName(part.name))
-            part.name.clear(); // taken: a generated name instead
-        made.push_back(doc.add(part));
-    }
-    // @impl 0f87-6b19-72c5-40cd
-    source.active = false;
-    doc.replace(source);
+    for (const Part &part : parts)
+        made.push_back(addPart(part, made.size() + 1));
+    source_.active = false;
+    doc_.replace(source_);
+    if (const Feature *on = wallOn(doc_, source_.id); on && on->active)
+        cutWall(doc_, *on, made);
+    return {{"cut", idToString(record_.id)}, {"parts", idList(doc_, made)}};
+}
+
+// @impl 0f87-6b19-72c5-40cd
+json cutFeature(Session &s, CutRequest rq)
+{
     // @impl 0f87-6b22-88ef-7110
-    if (const Feature *on = wallOn(doc, source.id); on && on->active) {
-        Feature wall = *on;
-        std::vector<Id> parts;
-        for (Id part : made)
-            parts.push_back(addWall(doc, part, wall));
-        shareOpenings(doc, wall.id, parts);
-        std::vector<Id> old{wall.id};
-        while (!old.empty()) {
-            Feature f = doc.get(old.back());
-            old.pop_back();
-            f.active = false;
-            doc.replace(f);
-            for (Id d : doc.dependents(f.id))
-                if (const Feature &part = doc.get(d);
-                    doc.typeOf(part).isPart(part) &&
-                    part.refs[0].id == f.id)
-                    old.push_back(d);
-        }
-    }
-    return {{"cut", idToString(cutRef.id)}, {"parts", idList(doc, made)}};
+    // A wall is cut by its line; its parts are walls.
+    rq.source = axisOf(s.document(), rq.source);
+    return Cut(s.document(), rq).run();
 }
 
 /// The features to copy for a selection: its geometry and what that is
@@ -529,191 +561,230 @@ std::vector<Id> newIds(const std::map<Id, Id> &ids)
     return v;
 }
 
+/// geometry.split
+json splitFeature(Session &s, const json &p)
+{
+    CutRequest rq;
+    rq.source = featureArg(s.document(), required(p, "id"));
+    for (const json &at : required(p, "at"))
+        rq.at.push_back(pointArg(s.document(), at));
+    rq.kind = "split";
+    return cutFeature(s, rq);
+}
+
+/// geometry.cut
+json cutByFeature(Session &s, const json &p)
+{
+    CutRequest rq;
+    rq.source = featureArg(s.document(), required(p, "id"));
+    rq.cutter = refArg(s.document(), required(p, "cutter"));
+    rq.kind = "cut";
+    return cutFeature(s, rq);
+}
+
+/// geometry.relimit
+json relimit(Session &s, const json &p)
+{
+    CutRequest rq;
+    rq.source = featureArg(s.document(), required(p, "id"));
+    if (p.contains("cutter"))
+        rq.cutter = refArg(s.document(), p.at("cutter"));
+    for (const json &at : p.value("at", json::array()))
+        rq.at.push_back(pointArg(s.document(), at));
+    rq.keep = pointArg(s.document(), required(p, "keep"));
+    rq.kind = "relimit";
+    return cutFeature(s, rq);
+}
+
+/// The places of a cut, as the commands take them.
+json cutPlaces()
+{
+    return arg::list(arg::position("A place, [x, y]"),
+                     "Where to cut it: places on it");
+}
+
 void addCutCommands(Registry &r)
 {
-    r.addCommand(std::make_unique<SimpleCommand>(
+    r.addCommand(
         "geometry.split",
-        "Splits a line or circle at locations on it; the parts share "
-        "anonymous points there, anchored to it",
-        schema({{"id", kString},
-                {"at", {{"type", "array"}, {"items", kPoint}}}},
-               {"id", "at"}),
-        true, [](Session &s, const json &p) {
-            CutRequest rq;
-            rq.source = featureArg(s.document(), required(p, "id"));
-            for (const json &at : required(p, "at"))
-                rq.at.push_back(pointArg(s.document(), at));
-            rq.kind = "split";
-            return cutFeature(s, rq);
-        }));
-    r.addCommand(std::make_unique<SimpleCommand>(
+        "Splits a line or circle at locations on it; the parts share anonymous "
+        "points there, anchored to it",
+        arg::object({{"id", arg::feature("The line, circle or arc")},
+                     {"at", cutPlaces()}}, {"id", "at"}),
+        Access::Edits, splitFeature);
+    r.addCommand(
         "geometry.cut",
         "Cuts a line or circle with a line, circle or point; the original "
         "stays, inactive",
-        schema({{"id", kString}, {"cutter", kString}}, {"id", "cutter"}),
-        true, [](Session &s, const json &p) {
-            CutRequest rq;
-            rq.source = featureArg(s.document(), required(p, "id"));
-            rq.cutter = refArg(s.document(), required(p, "cutter"));
-            rq.kind = "cut";
-            return cutFeature(s, rq);
-        }));
-    r.addCommand(std::make_unique<SimpleCommand>(
+        arg::object({{"id", arg::feature("The line, circle or arc")},
+                     {"cutter", arg::input("What cuts it")}}, {"id", "cutter"}),
+        Access::Edits, cutByFeature);
+    r.addCommand(
         "geometry.relimit",
         "Like cut or split, keeping only the part nearest to keep",
-        schema({{"id", kString},
-                {"cutter", kString},
-                {"at", {{"type", "array"}, {"items", kPoint}}},
-                {"keep", kPoint}},
-               {"id", "keep"}),
-        true, [](Session &s, const json &p) {
-            CutRequest rq;
-            rq.source = featureArg(s.document(), required(p, "id"));
-            if (p.contains("cutter"))
-                rq.cutter = refArg(s.document(), p.at("cutter"));
-            for (const json &at : p.value("at", json::array()))
-                rq.at.push_back(pointArg(s.document(), at));
-            rq.keep = pointArg(s.document(), required(p, "keep"));
-            rq.kind = "relimit";
-            return cutFeature(s, rq);
-        }));
+        arg::object({{"id", arg::feature("The line, circle or arc")},
+                     {"cutter", arg::input("What cuts it")},
+                     {"at", cutPlaces()},
+                     {"keep", arg::position(
+                         "A place near the part to keep, [x, y]")}},
+                    {"id", "keep"}),
+        Access::Edits, relimit);
+}
+
+// @impl 0f87-6b19-72c5-7b11
+/// geometry.symmetry
+json symmetry(Session &s, const json &p)
+{
+    Document &doc = s.document();
+    Evaluator ev(doc);
+    Ref about = refArg(doc, required(p, "about"));
+    Affine map;
+    if (ev.shape(about) == Shape::Point) {
+        map = Affine::central(ev.point(about));
+    } else if (ev.shape(about) == Shape::Line) {
+        Line l = ev.line(about);
+        map = Affine::mirror(l.p, l.q - l.p);
+    } else {
+        throw Error("bad-params", "symmetry is about a line or a "
+                                  "point");
+    }
+    std::vector<Feature> copies = collect(doc, idsArg(doc, p));
+    std::map<Id, Id> ids = insert(doc, copies, map, false);
+    std::vector<Id> constraints;
+    if (p.value("constrained", false)) {
+        for (const Feature &f : copies) {
+            Ref a{f.id, {}}, b{ids[f.id], {}};
+            if (f.type != "point") {
+                bool own = (f.type == "circle" ||
+                            f.type == "arc") &&
+                           inputs(f).empty();
+                if (!own)
+                    continue; // its points are constrained
+                a.vertex = b.vertex = "center";
+            }
+            Feature c;
+            c.type = "symmetric";
+            c.refs = {a, b, about};
+            constraints.push_back(doc.add(c));
+        }
+    }
+    return json{{"created", idList(doc, newIds(ids))},
+                {"constraints", idList(doc, constraints)}};
+}
+
+// @impl 0f87-6b19-72c5-6944
+/// edit.duplicate
+json duplicate(Session &s, const json &p)
+{
+    Document &doc = s.document();
+    Vec2 off = pointArg(doc, required(p, "offset"));
+    // @impl 0f87-6b23-d30e-854b
+    // An opening without its wall: another one, in that wall.
+    std::set<Id> rest = idsArg(doc, p);
+    std::vector<Id> made;
+    for (Id id : std::set<Id>(rest))
+        if (const Feature &f = doc.get(id);
+            f.type == "opening" && !rest.count(f.refs[0].id)) {
+            made.push_back(addOpeningLike(doc, id, off));
+            rest.erase(id);
+        }
+    if (!rest.empty() || made.empty())
+        for (Id id : newIds(insert(doc, collect(doc, rest),
+                                   Affine::translation(off),
+                                   false)))
+            made.push_back(id);
+    return json{{"created", idList(doc, made)}};
+}
+
+// @impl 0f87-6b19-72c5-d033
+/// edit.copy
+json copyFeatures(Session &s, const json &p)
+{
+    s.clipboard() = clipboardOf(
+        s.document(),
+        collect(s.document(), idsArg(s.document(), p)));
+    return json{{"copied", s.clipboard()["features"].size()}};
+}
+
+// @impl 0f87-6b19-f781-17a4
+/// edit.cut
+json cutToClipboard(Session &s, const json &p)
+{
+    Document &doc = s.document();
+    std::set<Id> ids = idsArg(doc, p);
+    json clip = clipboardOf(doc, collect(doc, ids));
+    json result = deleteFeatures(doc, ids, p);
+    result["cut"] = clip["features"].size();
+    s.clipboard() = std::move(clip);
+    return result;
+}
+
+/// edit.paste
+json paste(Session &s, const json &p)
+{
+    Document &doc = s.document();
+    const json &clip = s.clipboard();
+    if (!clip.contains("features"))
+        throw Error("empty-clipboard", "the clipboard is empty");
+    std::vector<Feature> copies;
+    for (const json &j : clip["features"])
+        copies.push_back(featureFromJson(j));
+    if (clip.value("unit", doc.unit()) != doc.unit())
+        throw Error("unsupported", "pasting between drawings of "
+                                   "different units is not "
+                                   "supported yet");
+    const json symbols = clip.value("symbols", json::object());
+    for (const auto &[key, svg] : symbols.items())
+        doc.defineSymbol(key, svg.get<std::string>());
+    Affine map;
+    if (p.contains("offset"))
+        map = Affine::translation(pointArg(doc, p.at("offset")));
+    auto ids = insert(doc, copies, map, true);
+    return json{{"created", idList(doc, newIds(ids))}};
 }
 
 void addCopyCommands(Registry &r)
 {
-    // @impl 0f87-6b19-72c5-7b11
-    r.addCommand(std::make_unique<SimpleCommand>(
+    r.addCommand(
         "geometry.symmetry",
-        "Creates the symmetric of features about a line (axial) or a "
-        "point (central); with constrained, kept symmetric",
-        schema({{"ids", kStrings},
-                {"about",
-                 {{"description", "the axis, a line, or the center, a "
-                                  "point: its id, or a frame reference "
-                                  "such as {\"frame\": \"y-axis\"}"}}},
-                {"constrained", {{"type", "boolean"}}}},
-               {"ids", "about"}),
-        true, [](Session &s, const json &p) {
-            Document &doc = s.document();
-            Evaluator ev(doc);
-            Ref about = refArg(doc, required(p, "about"));
-            Affine map;
-            if (ev.shape(about) == Shape::Point) {
-                map = Affine::central(ev.point(about));
-            } else if (ev.shape(about) == Shape::Line) {
-                Line l = ev.line(about);
-                map = Affine::mirror(l.p, l.q - l.p);
-            } else {
-                throw Error("bad-params", "symmetry is about a line or a "
-                                          "point");
-            }
-            std::vector<Feature> copies = collect(doc, idsArg(doc, p));
-            std::map<Id, Id> ids = insert(doc, copies, map, false);
-            std::vector<Id> constraints;
-            if (p.value("constrained", false)) {
-                for (const Feature &f : copies) {
-                    Ref a{f.id, {}}, b{ids[f.id], {}};
-                    if (f.type != "point") {
-                        bool own = (f.type == "circle" ||
-                                    f.type == "arc") &&
-                                   inputs(f).empty();
-                        if (!own)
-                            continue; // its points are constrained
-                        a.vertex = b.vertex = "center";
-                    }
-                    Feature c;
-                    c.type = "symmetric";
-                    c.refs = {a, b, about};
-                    constraints.push_back(doc.add(c));
-                }
-            }
-            return json{{"created", idList(doc, newIds(ids))},
-                        {"constraints", idList(doc, constraints)}};
-        }));
-    // @impl 0f87-6b19-72c5-6944
-    r.addCommand(std::make_unique<SimpleCommand>(
+        "Creates the symmetric of features about a line (axial) or a point "
+        "(central); with constrained, kept symmetric",
+        arg::object({{"ids", arg::features()},
+                     {"about", arg::input(
+                         "The axis, a line, or the center, a point")},
+                     {"constrained", arg::flag(
+                         "Whether constraints keep the copies symmetric")}},
+                    {"ids", "about"}),
+        Access::Adds, symmetry);
+    r.addCommand(
         "edit.duplicate",
-        "Duplicates features, without their constraints or annotations, "
-        "moved by offset (the GUI gives 5% of the view, right and down)",
-        schema({{"ids", kStrings}, {"offset", kPoint}},
-               {"ids", "offset"}),
-        true, [](Session &s, const json &p) {
-            Document &doc = s.document();
-            Vec2 off = pointArg(doc, required(p, "offset"));
-            // @impl 0f87-6b23-d30e-854b
-            // An opening without its wall: another one, in that wall.
-            std::set<Id> rest = idsArg(doc, p);
-            std::vector<Id> made;
-            for (Id id : std::set<Id>(rest))
-                if (const Feature &f = doc.get(id);
-                    f.type == "opening" && !rest.count(f.refs[0].id)) {
-                    made.push_back(addOpeningLike(doc, id, off));
-                    rest.erase(id);
-                }
-            if (!rest.empty() || made.empty())
-                for (Id id : newIds(insert(doc, collect(doc, rest),
-                                           Affine::translation(off),
-                                           false)))
-                    made.push_back(id);
-            return json{{"created", idList(doc, made)}};
-        }));
-    // @impl 0f87-6b19-72c5-d033
-    r.addCommand(std::make_unique<SimpleCommand>(
+        "Duplicates features, without their constraints or annotations, moved "
+        "by offset (the GUI gives 5% of the view, right and down)",
+        arg::object({{"ids", arg::features()},
+                     {"offset", arg::position("The move, [dx, dy]")}},
+                    {"ids", "offset"}),
+        Access::Adds, duplicate);
+    r.addCommand(
         "edit.copy",
         "Copies features to the clipboard, without their constraints or "
         "annotations",
-        schema({{"ids", kStrings}}, {"ids"}), false,
-        [](Session &s, const json &p) {
-            s.clipboard() = clipboardOf(
-                s.document(),
-                collect(s.document(), idsArg(s.document(), p)));
-            return json{{"copied", s.clipboard()["features"].size()}};
-        }));
-    r.addCommand(std::make_unique<SimpleCommand>(
+        arg::object({{"ids", arg::features()}}, {"ids"}),
+        Access::State, copyFeatures);
+    r.addCommand(
         "edit.cut",
-        "Copies features to the clipboard, then deletes them: a "
-        "deletion, so what depends on them is resolved as by "
-        "feature.delete (cascade, resolve)",
-        schema({{"ids", kStrings},
-                {"cascade", kBool},
-                {"resolve", {{"type", "object"}}}},
-               {"ids"}),
-        true,
-        // @impl 0f87-6b19-f781-17a4
-        [](Session &s, const json &p) {
-            Document &doc = s.document();
-            std::set<Id> ids = idsArg(doc, p);
-            json clip = clipboardOf(doc, collect(doc, ids));
-            json result = deleteFeatures(doc, ids, p);
-            result["cut"] = clip["features"].size();
-            s.clipboard() = std::move(clip);
-            return result;
-        }));
-    r.addCommand(std::make_unique<SimpleCommand>(
+        "Copies features to the clipboard, then deletes them: a deletion, so "
+        "what depends on them is resolved as by feature.delete (cascade, "
+        "resolve)",
+        arg::object({{"ids", arg::features()},
+                     {"cascade", arg::cascade()},
+                     {"resolve", arg::resolve()}}, {"ids"}),
+        Access::Edits, cutToClipboard);
+    r.addCommand(
         "edit.paste",
         "Pastes the clipboard at the same position, or moved by offset",
-        schema({{"offset", kPoint}}, json::array()), true,
-        [](Session &s, const json &p) {
-            Document &doc = s.document();
-            const json &clip = s.clipboard();
-            if (!clip.contains("features"))
-                throw Error("empty-clipboard", "the clipboard is empty");
-            std::vector<Feature> copies;
-            for (const json &j : clip["features"])
-                copies.push_back(featureFromJson(j));
-            if (clip.value("unit", doc.unit()) != doc.unit())
-                throw Error("unsupported", "pasting between drawings of "
-                                           "different units is not "
-                                           "supported yet");
-            const json symbols = clip.value("symbols", json::object());
-            for (const auto &[key, svg] : symbols.items())
-                doc.defineSymbol(key, svg.get<std::string>());
-            Affine map;
-            if (p.contains("offset"))
-                map = Affine::translation(pointArg(doc, p.at("offset")));
-            auto ids = insert(doc, copies, map, true);
-            return json{{"created", idList(doc, newIds(ids))}};
-        }));
+        arg::object({{"offset", arg::position(
+                         "The move, [dx, dy]; none by default")}}),
+        Access::Adds, paste);
 }
 
 // @impl 0f87-6b19-79bd-b2b8
@@ -790,27 +861,30 @@ json polyline(Session &s, const json &p)
 
 void addPolylineCommand(Registry &r)
 {
-    const json point = {{"description",
-                         "[x, y], a point, a vertex such as end(Line1), "
-                         "intersect(A,B), or {on, at}"}};
-    r.addCommand(std::make_unique<SimpleCommand>(
+    const std::string point = "[x, y], or a point input as feature.create "
+                              "takes them";
+    const json element = {
+        {"type", "object"},
+        {"properties",
+         {{"to", arg::any("Where it goes: " + point)},
+          {"arc", arg::flag("Whether it is an arc")},
+          {"direction", arg::position("An arc's direction where it starts, "
+                                      "[dx, dy]; else the one of the "
+                                      "element before")}}},
+        {"required", {"to"}}};
+    r.addCommand(
         "geometry.polyline",
-        "Draws connected segments and arcs from start: each element goes "
-        "to a point; with arc, it is an arc tangent to the element "
-        "before (kept by a tangent constraint) or along direction (the "
-        "drag); close ends at start",
-        schema({{"start", point},
-                {"elements",
-                 {{"type", "array"},
-                  {"items",
-                   {{"type", "object"},
-                    {"properties",
-                     {{"to", point},
-                      {"arc", {{"type", "boolean"}}},
-                      {"direction", kPoint}}}}}}},
-                {"close", {{"type", "boolean"}}}},
-               {"start", "elements"}),
-        true, polyline));
+        "Draws connected segments and arcs from start: each element goes to a "
+        "point; with arc, it is an arc tangent to the element before (kept by "
+        "a tangent constraint) or along direction (the drag); close ends at "
+        "start",
+        arg::object({{"start", arg::any("Where it starts: " + point)},
+                     {"elements", arg::list(element, "The segments and arcs, "
+                                                      "in order")},
+                     {"close", arg::flag(
+                         "Whether to end with a segment back to the start")}},
+                    {"start", "elements"}),
+        Access::Adds, polyline);
 }
 
 } // namespace

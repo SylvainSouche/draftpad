@@ -1,5 +1,8 @@
+// What a kind of feature does unless its plugin says otherwise.
 #include <dp/Error.h>
 #include <dp/FeatureType.h>
+
+#include <algorithm>
 
 namespace dp {
 
@@ -8,6 +11,47 @@ namespace {
 [[noreturn]] void notA(const Feature &f, const char *what)
 {
     throw Error("bad-ref", "a " + f.type + " is not " + what);
+}
+
+/// Whether a value is what a property holds.
+bool holds(const PropSpec &spec, const nlohmann::json &v)
+{
+    switch (spec.kind) {
+    case PropKind::Flag:
+        return v.is_boolean();
+    case PropKind::Number:
+        return v.is_number();
+    case PropKind::Place:
+        return v.is_array() && v.size() == 2 && v[0].is_number() &&
+               v[1].is_number();
+    case PropKind::Text:
+        break;
+    }
+    return v.is_string() &&
+           (spec.choices.empty() ||
+            std::find(spec.choices.begin(), spec.choices.end(),
+                      v.get<std::string>()) != spec.choices.end());
+}
+
+/// What a property holds, in words.
+std::string wording(const PropSpec &spec)
+{
+    switch (spec.kind) {
+    case PropKind::Flag:
+        return "true or false";
+    case PropKind::Number:
+        return "a number";
+    case PropKind::Place:
+        return "a place, [x, y]";
+    case PropKind::Text:
+        break;
+    }
+    if (spec.choices.empty())
+        return "a text";
+    std::string out = "one of";
+    for (const std::string &c : spec.choices)
+        out += (c == spec.choices.front() ? " " : ", ") + c;
+    return out;
 }
 
 } // namespace
@@ -23,6 +67,22 @@ std::vector<std::pair<std::string, ValueKind>>
 FeatureType::valueProps(const Feature &f) const
 {
     return {{"value", valueKind(f)}};
+}
+
+std::vector<PropSpec> FeatureType::props() const { return {}; }
+
+// @impl 0f87-6b30-e7c2-ebe7
+void FeatureType::checkProps(const Feature &f) const
+{
+    if (!f.props.is_object())
+        throw Error("bad-feature", "the props of a feature are an object");
+    for (const PropSpec &spec : props()) {
+        const auto it = f.props.find(spec.name);
+        if (it != f.props.end() && !holds(spec, *it))
+            throw Error("bad-feature", "props." + spec.name + " of a " +
+                                           f.type + " is " + wording(spec) +
+                                           ", not " + it->dump());
+    }
 }
 
 void FeatureType::validate(const Feature &, const Evaluator &) const {}

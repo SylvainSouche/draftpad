@@ -10,18 +10,23 @@
 #include <dp/LocalServer.h>
 #include <dp/Plugin.h>
 #include <dp/Registry.h>
-#include <dp/Script.h>
+#include <dp/Relay.h>
 #include <dp/RpcServer.h>
+#include <dp/Schema.h>
+#include <dp/Script.h>
 #include <dp/Serializer.h>
 #include <dp/Session.h>
 #include <dp/Symbol.h>
 #include <dp/Units.h>
+#include <dp/testing/Documented.h>
 
+#include <algorithm>
 #include <clocale>
 #include <cmath>
 #include <cstring>
 #include <filesystem>
 #include <map>
+#include <sstream>
 #include <thread>
 
 #ifndef _WIN32 // the local socket: POSIX only for now
@@ -386,6 +391,145 @@ ATF_TEST_CASE_BODY(rpc_and_mcp)
 
 using json = nlohmann::json;
 
+/// An answer of a server to a request, given as JSON.
+json asked(RpcServer &server, const json &request)
+{
+    return json::parse(server.handle(request.dump()));
+}
+
+/// The answer to a method, called with an id.
+json asked(RpcServer &server, const char *method, const json &params)
+{
+    return asked(server, {{"jsonrpc", "2.0"},
+                          {"id", 7},
+                          {"method", method},
+                          {"params", params}});
+}
+
+ATF_TEST_CASE_WITHOUT_HEAD(rpc_wrong_requests);
+ATF_TEST_CASE_BODY(rpc_wrong_requests)
+{
+    auto reg = makeRegistry();
+    Session s(*reg);
+    RpcServer server(s);
+    // Valid JSON that is no request is answered, and ends nothing.
+    for (const char *line : {"[]", "5", "null", "\"x\"", "{}",
+                             R"([{"jsonrpc":"2.0","id":1,"method":"ping"}])",
+                             R"({"id":1,"method":5})"}) {
+        const json r = json::parse(server.handle(line));
+        ATF_REQUIRE_EQ(r["error"]["code"], -32600);
+    }
+    ATF_REQUIRE_EQ(asked(server, "ping", json::object())["id"], 7);
+    // Params that are no object, or of the wrong type.
+    json r = asked(server, "feature.get", json::array({1}));
+    ATF_REQUIRE_EQ(r["error"]["data"]["code"], "bad-params");
+    r = asked(server, "tab.create", {{"name", 5}});
+    ATF_REQUIRE_EQ(r["error"]["code"], -32602);
+    // A notification is never answered, whatever comes of it.
+    ATF_REQUIRE_EQ(server.handle(R"({"method":"feature.get"})"), "");
+    // A command is called with the parameters it has.
+    r = asked(server, "feature.list", {{"tpye", "pt"}});
+    ATF_REQUIRE_EQ(r["error"]["data"]["code"], "bad-params");
+    const std::string why = r["error"]["message"];
+    ATF_REQUIRE(why.find("'tpye'") != std::string::npos);
+    ATF_REQUIRE(why.find("role, type") != std::string::npos);
+    r = asked(server, "feature.get", json::object());
+    ATF_REQUIRE_EQ(r["error"]["data"]["code"], "bad-params");
+}
+
+ATF_TEST_CASE_WITHOUT_HEAD(mcp_protocol);
+ATF_TEST_CASE_BODY(mcp_protocol)
+{
+    auto reg = makeRegistry();
+    Session s(*reg);
+    RpcServer server(s);
+    // The version asked for, when it is known; else the latest.
+    auto version = [&](const json &params) {
+        return asked(server, "initialize",
+                     params)["result"]["protocolVersion"];
+    };
+    ATF_REQUIRE_EQ(version({{"protocolVersion", "2024-11-05"}}),
+                   "2024-11-05");
+    ATF_REQUIRE_EQ(version({{"protocolVersion", "1999-01-01"}}),
+                   "2025-06-18");
+    json r = asked(server, "initialize", json::object())["result"];
+    ATF_REQUIRE(!r["instructions"].get<std::string>().empty());
+    ATF_REQUIRE(r["capabilities"].contains("resources"));
+    // The drawing, as its file has it.
+    s.execute("feature.create", {{"type", "pt"}, {"name", "Here"}});
+    r = asked(server, "resources/list", json::object())["result"];
+    ATF_REQUIRE_EQ(r["resources"].size(), 2u);
+    r = asked(server, "resources/read", {{"uri", "draftpad://drawing"}});
+    const std::string text = r["result"]["contents"][0]["text"];
+    ATF_REQUIRE(text.find("\"Here\"") != std::string::npos);
+    ATF_REQUIRE(json::parse(text).is_object());
+    r = asked(server, "resources/read", {{"uri", "draftpad://types"}});
+    ATF_REQUIRE(r.contains("result"));
+    r = asked(server, "resources/read", {{"uri", "draftpad://nothing"}});
+    ATF_REQUIRE_EQ(r["error"]["code"], -32002);
+    // Tool calls that are wrong: the request, or what the tool did.
+    ATF_REQUIRE_EQ(asked(server, "tools/call",
+                         json::object())["error"]["code"], -32602);
+    r = asked(server, "tools/call", {{"name", "no_such"}});
+    ATF_REQUIRE_EQ(r["error"]["code"], -32602);
+    r = asked(server, "tools/call",
+              {{"name", "tab_create"}, {"arguments", {{"name", 5}}}});
+    ATF_REQUIRE_EQ(r["result"]["isError"], true);
+    r = asked(server, "tools/call",
+              {{"name", "feature_get"}, {"arguments", {{"id", "No"}}}});
+    ATF_REQUIRE_EQ(r["result"]["isError"], true);
+}
+
+ATF_TEST_CASE_WITHOUT_HEAD(mcp_images);
+ATF_TEST_CASE_BODY(mcp_images)
+{
+    // A result with a picture gives it as one, apart from the rest.
+    auto reg = makeRegistry();
+    reg->addCommand("test.picture", "A picture", schema::object(),
+                    Access::Reads, [](Session &, const json &) {
+                        return json{{"wide", 2},
+                                    {"image",
+                                     {{"mimeType", "image/png"},
+                                      {"data", "AAAA"}}}};
+                    });
+    Session s(*reg);
+    RpcServer server(s);
+    const json r = asked(server, "tools/call", {{"name", "test_picture"}});
+    const json &content = r["result"]["content"];
+    ATF_REQUIRE_EQ(content.size(), 2u);
+    ATF_REQUIRE_EQ(content[0]["type"], "image");
+    ATF_REQUIRE_EQ(content[0]["data"], "AAAA");
+    ATF_REQUIRE(r["result"]["structuredContent"] == json({{"wide", 2}}));
+}
+
+ATF_TEST_CASE_WITHOUT_HEAD(commands_documented);
+ATF_TEST_CASE_BODY(commands_documented)
+{
+    // Every command says what it does, and what each parameter is; what
+    // clients are told of it agrees with what it does.
+    auto reg = makeRegistry();
+    Session s(*reg);
+    RpcServer server(s);
+    std::map<std::string, json> tools;
+    const json list = asked(server, "tools/list", json::object());
+    for (const json &t : list["result"]["tools"])
+        tools[t["name"]] = t;
+    for (const Command *c : reg->commands()) {
+        ATF_REQUIRE_EQ(dp::testing::undocumented(*c), "");
+        std::string name = c->name();
+        std::replace(name.begin(), name.end(), '.', '_');
+        const json &hints = tools.at(name)["annotations"];
+        ATF_REQUIRE_EQ(hints["readOnlyHint"].get<bool>(),
+                       c->access() == Access::Reads);
+        ATF_REQUIRE(!(hints["readOnlyHint"].get<bool>() &&
+                      c->changesDrawing()));
+    }
+    ATF_REQUIRE_EQ(tools["feature_delete"]["annotations"]["destructiveHint"],
+                   true);
+    ATF_REQUIRE_EQ(tools["feature_create"]["annotations"]["destructiveHint"],
+                   false);
+}
+
 ATF_TEST_CASE_WITHOUT_HEAD(leases_and_branches);
 ATF_TEST_CASE_BODY(leases_and_branches)
 {
@@ -631,6 +775,59 @@ ATF_TEST_CASE_BODY(local_socket_clients)
                    }),
                    "bad-socket-dir");
     rmdir(wide);
+}
+
+/// The lines a descriptor gives until it ends.
+std::vector<json> linesOf(int fd)
+{
+    std::string all;
+    char buf[4096];
+    for (ssize_t n; (n = read(fd, buf, sizeof buf)) > 0;)
+        all.append(buf, std::size_t(n));
+    std::vector<json> lines;
+    std::stringstream ss(all);
+    for (std::string line; std::getline(ss, line);)
+        lines.push_back(json::parse(line));
+    return lines;
+}
+
+ATF_TEST_CASE_WITHOUT_HEAD(relay_to_socket);
+ATF_TEST_CASE_BODY(relay_to_socket)
+{
+    // A client on stdin and stdout, joined to a server found by its
+    // default place.
+    char dir[] = "/tmp/dprelayXXXXXX";
+    ATF_REQUIRE(mkdtemp(dir));
+    setenv("TMPDIR", dir, 1);
+    ATF_REQUIRE(liveSockets().empty());
+    auto reg = makeRegistry();
+    Session s(*reg);
+    LocalServer server(s, LocalServer::defaultSocketPath(), false);
+    std::thread loop([&] { server.run(); });
+    ATF_REQUIRE(liveSockets() == std::vector{server.socketPath()});
+    int in[2], out[2];
+    ATF_REQUIRE(pipe(in) == 0 && pipe(out) == 0);
+    std::thread joined([&] {
+        relay(server.socketPath(), in[0], out[1]);
+        close(out[1]);
+    });
+    // What was asked before the end is answered, however long.
+    const std::string asks =
+        R"({"id":1,"method":"tools/list"})" "\n"
+        R"({"id":2,"method":"feature.create","params":{"type":"pt"}})" "\n";
+    ATF_REQUIRE(write(in[1], asks.data(), asks.size()) ==
+                ssize_t(asks.size()));
+    close(in[1]);
+    const std::vector<json> lines = linesOf(out[0]);
+    joined.join();
+    server.stop();
+    loop.join();
+    ATF_REQUIRE_EQ(lines.size(), 2u);
+    ATF_REQUIRE(lines[0]["result"]["tools"].size() > 40);
+    ATF_REQUIRE(lines[1].contains("result"));
+    ATF_REQUIRE_EQ(s.document().features().size(), 1u);
+    ATF_REQUIRE_EQ(errorCode([] { relay("/tmp/no/such.sock", 0, 1); }),
+                   "socket-failed");
 }
 #endif // _WIN32
 
@@ -1190,6 +1387,7 @@ ATF_INIT_TEST_CASES(tcs)
     ATF_ADD_TEST_CASE(tcs, rpc_clients);
 #ifndef _WIN32
     ATF_ADD_TEST_CASE(tcs, local_socket_clients);
+    ATF_ADD_TEST_CASE(tcs, relay_to_socket);
 #endif
     ATF_ADD_TEST_CASE(tcs, lua_scripts);
     ATF_ADD_TEST_CASE(tcs, lua_macros);
@@ -1206,6 +1404,10 @@ ATF_INIT_TEST_CASES(tcs)
     ATF_ADD_TEST_CASE(tcs, file_lock_and_change);
     ATF_ADD_TEST_CASE(tcs, plugin_abi_check);
     ATF_ADD_TEST_CASE(tcs, rpc_and_mcp);
+    ATF_ADD_TEST_CASE(tcs, rpc_wrong_requests);
+    ATF_ADD_TEST_CASE(tcs, mcp_protocol);
+    ATF_ADD_TEST_CASE(tcs, mcp_images);
+    ATF_ADD_TEST_CASE(tcs, commands_documented);
     ATF_ADD_TEST_CASE(tcs, undo_keeps_focus);
     ATF_ADD_TEST_CASE(tcs, hidden_world);
 }
