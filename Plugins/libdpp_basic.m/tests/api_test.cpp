@@ -165,6 +165,13 @@ ATF_TEST_CASE_BODY(script_values)
                    json({{"a", {1, 2.5}}, {"b", "x"}, {"c", true}}));
     ATF_REQUIRE_EQ(result("return dp.array{}"), json::array());
     ATF_REQUIRE_EQ(result("return {n = dp.null}"), json({{"n", nullptr}}));
+    // Deeper than the stack Lua gives a function without being asked.
+    json nested = 7;
+    for (int i = 0; i < 90; ++i)
+        nested = json({{"t", nested}});
+    ATF_REQUIRE_EQ(result("local t = 7\n"
+                          "for i = 1, 90 do t = {t = t} end\nreturn t"),
+                   nested);
     // The error of a command, as a script catches it.
     ATF_REQUIRE_EQ(result("local ok, e = pcall(dp.feature.get, {id = 'No'})\n"
                           "return {ok, e.code}"),

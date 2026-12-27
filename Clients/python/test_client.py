@@ -15,6 +15,17 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from draftpad import Client, DraftpadError  # noqa: E402
 
 SERVER = os.path.abspath(sys.argv.pop(1)) if len(sys.argv) > 1 else "dpserver"
+ON_WINDOWS = sys.platform in ("win32", "cygwin")
+NEEDS_SOCKETS = unittest.skipIf(
+    ON_WINDOWS, "the server has no sockets on Windows yet")
+
+
+def native(path):
+    """The path as the server knows it, when Python is Cygwin's."""
+    if sys.platform != "cygwin":
+        return path
+    return subprocess.run(["cygpath", "-m", path], check=True, text=True,
+                          capture_output=True).stdout.strip()
 
 
 class ClientTest(unittest.TestCase):
@@ -33,6 +44,7 @@ class ClientTest(unittest.TestCase):
             dp.edit.undo()  # the polyline
             self.assertEqual(len(dp.feature.list()), 0)
 
+    @NEEDS_SOCKETS
     def test_socket_and_notifications(self):
         folder = tempfile.mkdtemp()
         os.chmod(folder, 0o700)
@@ -73,25 +85,29 @@ class ClientTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             script = os.path.join(folder, "draw.lua")
             drawing = os.path.join(folder, "d.json")
-            missing = self.run_server("--run", script)
+            script_arg, drawing_arg = native(script), native(drawing)
+            missing = self.run_server("--run", script_arg)
             self.assertEqual(missing.returncode, 1)
             with open(script, "w", encoding="utf-8") as f:
                 f.write("dp.feature.create{type = 'point', name = 'P'}\n"
-                        f"dp.document.save{{path = [[{drawing}]]}}\n"
+                        f"dp.document.save{{path = [[{drawing_arg}]]}}\n"
                         "print('drawn')\nreturn 7\n")
-            made = self.run_server("--run", script)
+            made = self.run_server("--run", script_arg)
             self.assertEqual((made.returncode, made.stdout),
                              (0, "drawn\n7\n"))
             with open(script, "w", encoding="utf-8") as f:
                 f.write("return dp.feature.get{id = 'P'}.name")
-            read = self.run_server("--run", script, drawing)
+            read = self.run_server("--run", script_arg,
+                                   drawing_arg)
             self.assertEqual(read.stdout, '"P"\n')
             with open(script, "w", encoding="utf-8") as f:
                 f.write("dp.feature.get{id = 'Q'}")
-            failed = self.run_server("--run", script, drawing)
+            failed = self.run_server("--run", script_arg,
+                                   drawing_arg)
             self.assertEqual(failed.returncode, 1)
             self.assertIn("unknown-feature", failed.stderr)
 
+    @NEEDS_SOCKETS
     def test_connect(self):
         """What an MCP client that only speaks on pipes does."""
         folder = tempfile.mkdtemp()
@@ -129,6 +145,7 @@ class ClientTest(unittest.TestCase):
             server.wait(timeout=5)
             os.rmdir(folder)
 
+    @NEEDS_SOCKETS
     def test_network_tls(self):
         folder = tempfile.mkdtemp()
         cert = os.path.join(folder, "cert.pem")

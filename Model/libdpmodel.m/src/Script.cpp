@@ -121,7 +121,9 @@ void toLua(lua_State *L, const json &v, int depth = 0)
 json toJson(lua_State *L, int idx, int depth = 0)
 {
     idx = lua_absindex(L, idx);
-    if (depth > kMaxDepth)
+    // Each level keeps a key and a value on Lua's stack, which grows only
+    // when asked. Not luaL_checkstack: no pcall may be there to catch it.
+    if (depth > kMaxDepth || !lua_checkstack(L, 4))
         throw Error("bad-value", "a table nested too deep, or a cycle");
     switch (lua_type(L, idx)) {
     case LUA_TNIL:
