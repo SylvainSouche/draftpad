@@ -25,7 +25,8 @@ A command is a tool of the MCP server the moment it is registered:
 
 - Its description says what it does, and each parameter has one, made with
   `dp::schema`. The tests refuse a command without.
-- Its `Access` says whether it reads, adds, edits or only moves some state.
+- Its `Access` says whether it reads, adds, edits, writes a file or only
+  moves some state. `script.query` runs those that read, and no other.
 - It checks the values it is given and throws `dp::Error` with a code that a
   program can act on. `Session::execute` has already refused unknown or
   missing parameters.
@@ -64,6 +65,7 @@ A command is a tool of the MCP server the moment it is registered:
 | Test | For |
 |------|-----|
 | `Model/libdpmodel.m/tests/model_test` | the core with no plugin: undo, leases, files, the protocols |
+| `Model/libdpmodel.m/tests/limits_test` | that nothing given to the core stops it: deep input, endless scripts, files written |
 | `Plugins/libdpp_basic.m/tests/basic_test` | features, constraints and operations, through commands |
 | `Plugins/libdpp_basic.m/tests/api_test` | the API at its edges: wrong arguments, odd values, macros |
 | `Plugins/libdpp_basic.m/tests/keep_test` | that no drawing is lost: failed opens and saves, values no file can hold |

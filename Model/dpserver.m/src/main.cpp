@@ -24,6 +24,7 @@
 #include <dp/RpcServer.h>
 #include <dp/Session.h>
 
+#include <cmath>
 #include <csignal>
 #include <cstdlib>
 #include <fstream>
@@ -104,7 +105,22 @@ struct Options {
     std::string tcp, cert, key, tokenFile;
 };
 
+// @impl 0f87-6b38-eb31-7687
+/// A number given to an option, whole, and not below the least it can be.
+/// @throws dp::Error "usage"
+double numberOf(const std::string &option, const char *given, double least)
+{
+    char *end = nullptr;
+    const double v = std::strtod(given, &end);
+    if (end == given || *end || !std::isfinite(v) || v < least || v > 1e9)
+        throw dp::Error("usage", option + " takes a number, not below " +
+                                     (least > 0 ? "0.1" : "0") + ": " +
+                                     given);
+    return v;
+}
+
 /// Reads the command line; none when it is wrong.
+/// @throws dp::Error "usage", when it can say why
 std::optional<Options> optionsOf(int argc, char **argv)
 {
     Options o;
@@ -117,9 +133,17 @@ std::optional<Options> optionsOf(int argc, char **argv)
         {"--token-file", [&](const char *v) { o.tokenFile = v; }},
         {"--run", [&](const char *v) { o.script = v; }},
         {"--lease-seconds",
-         [&](const char *v) { o.leaseSeconds = std::atof(v); }},
+         [&](const char *v) {
+             o.leaseSeconds = numberOf("--lease-seconds", v, 0.1);
+         }},
         {"--lease-extensions",
-         [&](const char *v) { o.leaseExtensions = std::atoi(v); }}};
+         [&](const char *v) {
+             const double n = numberOf("--lease-extensions", v, 0);
+             if (n != std::floor(n))
+                 throw dp::Error("usage", "--lease-extensions takes a "
+                                          "whole number");
+             o.leaseExtensions = static_cast<int>(n);
+         }}};
     for (int i = 1; i < argc; ++i) {
         const std::string a = argv[i];
         if (auto it = valued.find(a); it != valued.end()) {
@@ -309,14 +333,15 @@ void run(const Options &o, const char *argv0)
 // @impl 0f87-6b19-659b-9c7b
 int main(int argc, char **argv)
 {
-    const std::optional<Options> o = optionsOf(argc, argv);
-    const bool served = o && (o->stdio || o->listen || o->socketPath ||
-                              !o->tcp.empty() || !o->script.empty());
-    if (!served || o->help) {
-        usage();
-        return o && o->help ? 0 : 2;
-    }
     try {
+        const std::optional<Options> o = optionsOf(argc, argv);
+        const bool served =
+            o && (o->stdio || o->listen || o->socketPath ||
+                  !o->tcp.empty() || !o->script.empty());
+        if (!served || o->help) {
+            usage();
+            return o && o->help ? 0 : 2;
+        }
         run(*o, argv[0]);
     } catch (const dp::Error &e) {
         std::cerr << "dpserver: " << e.what() << "\n";

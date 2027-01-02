@@ -80,7 +80,10 @@ class ClientTest(unittest.TestCase):
     def test_command_line(self):
         self.assertIn("usage: dpserver", self.run_server("--help").stderr)
         for wrong in (["--nonsense"], ["--tcp", "127.0.0.1:0"],
-                      ["--socket"]):
+                      ["--socket"], ["--lease-seconds", "abc"],
+                      ["--lease-seconds", "0"], ["--lease-seconds", "5x"],
+                      ["--lease-extensions", "-1"],
+                      ["--lease-extensions", "1.5"]):
             self.assertEqual(self.run_server(*wrong).returncode, 2, wrong)
         with tempfile.TemporaryDirectory() as folder:
             script = os.path.join(folder, "draw.lua")
@@ -112,6 +115,57 @@ class ClientTest(unittest.TestCase):
                                    drawing_arg)
             self.assertEqual(failed.returncode, 1)
             self.assertIn("unknown-feature", failed.stderr)
+
+    def test_deep_message(self):
+        """A message nested without end is refused, the next answered."""
+        deep = "[" * 200000 + "]" * 200000
+        ask = '{"jsonrpc": "2.0", "id": 7, "method": "document.info"}'
+        served = self.run_server(input=f"{deep}\n{ask}\n")
+        self.assertEqual(served.returncode, 0)
+        refused, answered = map(json.loads, served.stdout.splitlines())
+        self.assertEqual(refused["error"]["code"], -32700)
+        self.assertEqual(answered["id"], 7)
+
+    def strangers(self, port, ctx):
+        """What clients do that never give the token."""
+        import socket
+
+        def joined():
+            return ctx.wrap_socket(
+                socket.create_connection(("127.0.0.1", port), timeout=20),
+                server_hostname="127.0.0.1")
+
+        def ended(s):
+            try:
+                while s.recv(65536):
+                    pass
+            except TimeoutError:
+                return False
+            except OSError:
+                pass
+            return True
+
+        with joined() as s:  # nested without end
+            s.sendall(b"[" * 4000 + b"\n")
+            self.assertIn(b"unauthorized", s.recv(65536))
+        with joined() as s:  # a message too long for what is asked
+            try:
+                for _ in range(64):
+                    s.sendall(b"x" * 65536)
+            except OSError:
+                pass
+            self.assertTrue(ended(s))
+        # Many that say nothing: the first go to make room, all in time.
+        began = time.monotonic()
+        idle = [joined() for _ in range(40)]
+        try:
+            self.assertTrue(ended(idle[0]))
+            self.assertLess(time.monotonic() - began, 5)
+            self.assertTrue(ended(idle[-1]))
+            self.assertLess(time.monotonic() - began, 15)
+        finally:
+            for s in idle:
+                s.close()
 
     @NEEDS_SOCKETS
     def test_connect(self):
@@ -213,6 +267,11 @@ class ClientTest(unittest.TestCase):
                           b"\r\n")
                 with s.makefile("rb") as f:
                     self.assertTrue(f.readline().startswith(b"HTTP/1.1 403"))
+            # One that has the token stays, whatever strangers do.
+            with Client.connect_tls("127.0.0.1", port, token,
+                                    cafile=cert) as dp:
+                self.strangers(port, ctx)
+                self.assertEqual(dp.feature.get(id="P")["name"], "P")
             # Without TLS, nothing gets through.
             with socket.create_connection(("127.0.0.1", port)) as s:
                 s.sendall(b'{"jsonrpc":"2.0","id":1,'

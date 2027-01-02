@@ -21,6 +21,8 @@ class Session;
 struct ScriptLimits {
     long long instructions = 200'000'000; ///< Lua instructions, at most.
     std::size_t memory = 256u << 20;      ///< Bytes, at most.
+    double seconds = 10;        ///< Time of its own, at most.
+    double commandSeconds = 600; ///< Time in the commands it runs, at most.
 };
 
 /// Runs Lua scripts for the current client of a session.
@@ -35,6 +37,10 @@ struct ScriptLimits {
 /// {code = ..., message = ...} that pcall can catch. dp.null stands for
 /// JSON null, and dp.array{...} marks a table as an array even when
 /// empty. print() writes to the script's output.
+///
+/// A script past a limit ends, whatever errors it catches. To that end
+/// metatables have no __gc, and xpcall runs its handler once the error is
+/// caught.
 class DP_API ScriptEngine {
 public:
     explicit ScriptEngine(Session &session, ScriptLimits limits = {});

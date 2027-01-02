@@ -445,8 +445,9 @@ bool MainWindow::saveFile(const QString &path)
         return !chosen.isEmpty() && saveFile(chosen);
     }
     json p = json::object();
+    // Chosen in a dialog, which asked before replacing a file.
     if (!path.isEmpty())
-        p["path"] = path.toStdString();
+        p = {{"path", path.toStdString()}, {"force", true}};
     if (!core_.run("document.save", p))
         return false;
     addRecentFile(core_.path());

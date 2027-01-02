@@ -3,6 +3,7 @@
 #include "Mcp.h"
 
 #include <dp/Error.h>
+#include <dp/JsonText.h>
 #include <dp/Registry.h>
 #include <dp/RpcServer.h>
 #include <dp/Session.h>
@@ -53,8 +54,8 @@ std::string RpcServer::handle(const std::string &line)
 {
     json request;
     try {
-        request = json::parse(line);
-    } catch (const json::exception &e) {
+        request = parseJson(line);
+    } catch (const Error &e) {
         return errorLine(nullptr, errorObject(kParseError, e.what()));
     }
     // Anything but an object, a batch too, is no request.

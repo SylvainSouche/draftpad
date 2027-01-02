@@ -14,6 +14,7 @@
 #include <dp/Session.h>
 
 #include <QBuffer>
+#include <QFileInfo>
 #include <QPageSize>
 
 #include <algorithm>
@@ -209,6 +210,9 @@ json GuiCommands::exportPdf(const json &p) const
     if (!(ratio > 0))
         throw dp::Error("bad-value", "the ratio is positive");
     const bool portrait = p.value("orientation", "landscape") == "portrait";
+    if (!p.value("force", false) && QFileInfo::exists(
+                                        QString::fromStdString(path)))
+        throw dp::Error("file-exists", path + " exists; force replaces it");
     if (!window_.exportPdf(QString::fromStdString(path),
                            QPageSize(it->second),
                            portrait ? QPageLayout::Portrait
@@ -364,9 +368,10 @@ void addViewCommands(const Adder &a)
                {"ratio", arg::number("The scale: 0.01 for 1:100, the "
                                      "default")},
                {"constraints",
-                arg::flag("Whether the constraints are drawn too")}},
+                arg::flag("Whether the constraints are drawn too")},
+               {"force", arg::flag("Whether to replace a file")}},
               {"path"}),
-          Access::State, &GuiCommands::exportPdf, false);
+          Access::Files, &GuiCommands::exportPdf, false);
 }
 
 } // namespace

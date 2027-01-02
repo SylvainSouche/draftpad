@@ -61,6 +61,10 @@ void SelfTest::windowCommands()
     const QString pdf = dir.filePath("out.pdf");
     run("view.exportPdf", {{"path", pdf.toStdString()}, {"paper", "A3"}});
     check("view.exportPdf writes the file", QFile(pdf).size() > 0);
+    check("view.exportPdf replaces no file by itself",
+          !core.run("view.exportPdf", {{"path", pdf.toStdString()}}) &&
+              core.lastErrorCode() == "file-exists");
+    run("view.exportPdf", {{"path", pdf.toStdString()}, {"force", true}});
     check("an unknown paper is refused",
           !core.run("view.exportPdf",
                     {{"path", pdf.toStdString()}, {"paper", "B9"}}));

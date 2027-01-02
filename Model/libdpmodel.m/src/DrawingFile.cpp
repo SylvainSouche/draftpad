@@ -1,6 +1,7 @@
 // A drawing file and the lock that keeps other instances off it.
 #include <dp/DrawingFile.h>
 #include <dp/Error.h>
+#include <dp/JsonText.h>
 
 #include <cerrno>
 #include <cstdio>
@@ -201,6 +202,9 @@ int openLocked(const std::string &path, int flags, const char *failure)
 {
     for (int tries = 0;; ++tries) {
         const int fd = openFile(path.c_str(), flags, 0666);
+        if (fd < 0 && errno == EEXIST)
+            throw Error("file-exists", path + " exists; force replaces it",
+                        {{"path", path}});
         if (fd < 0)
             ioError(failure, path);
         lockOrThrow(fd, path);
@@ -339,11 +343,13 @@ std::unique_ptr<DrawingFile> DrawingFile::open(const std::string &path,
     return f;
 }
 
-std::unique_ptr<DrawingFile> DrawingFile::create(const std::string &path)
+std::unique_ptr<DrawingFile> DrawingFile::create(const std::string &path,
+                                                 bool replace)
 {
     std::error_code error;
     const bool there = std::filesystem::exists(path, error);
-    const int fd = openLocked(path, O_RDWR | O_CREAT, "cannot create");
+    const int fd = openLocked(
+        path, O_RDWR | O_CREAT | (replace ? 0 : O_EXCL), "cannot create");
     std::unique_ptr<DrawingFile> f(new DrawingFile(path, fd, false));
     f->unwritten_ = !there && !error;
     f->remember();
@@ -395,8 +401,8 @@ nlohmann::json DrawingFile::read()
     }
     remember();
     try {
-        return nlohmann::json::parse(text);
-    } catch (const nlohmann::json::exception &e) {
+        return parseJson(text);
+    } catch (const Error &e) {
         throw Error("bad-file", path_ + " is not JSON: " + e.what());
     }
 }

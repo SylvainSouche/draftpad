@@ -29,8 +29,10 @@ public:
 
     /// Creates a file, or takes over an existing one, for writing. One
     /// that is created and never written is removed with the object.
-    /// @throws dp::Error "file-in-use" or "io-error"
-    static std::unique_ptr<DrawingFile> create(const std::string &path);
+    /// @param replace whether a file already there is taken over
+    /// @throws dp::Error "file-exists", "file-in-use" or "io-error"
+    static std::unique_ptr<DrawingFile> create(const std::string &path,
+                                               bool replace = true);
 
     ~DrawingFile();
     DrawingFile(const DrawingFile &) = delete;

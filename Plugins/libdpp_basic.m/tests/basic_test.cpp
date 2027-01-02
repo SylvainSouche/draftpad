@@ -339,7 +339,8 @@ ATF_TEST_CASE_BODY(legacy_drawings)
                     need(now["tabs"].size() == 1, at + ", one tab");
                 }
                 fx.run("document.save",
-                       {{"path", d.commit + std::string("-again.json")}});
+                       {{"path", d.commit + std::string("-again.json")},
+                        {"force", true}});
             }
             need(read.size() == expect.size(), at);
             for (const json &e : expect) {

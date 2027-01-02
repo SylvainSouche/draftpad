@@ -421,10 +421,10 @@ nlohmann::json Session::nestedCommand(const Command &command,
         if (name.rfind(outside, 0) == 0)
             throw Error("not-in-script", name + " does not run inside a "
                                                 "script");
+    if (readOnly_ && command.access() != Access::Reads)
+        throw Error("read-only-script", "this script may only read");
     if (!command.changesDrawing())
         return runReading(command, p);
-    if (readOnly_)
-        throw Error("read-only-script", "this script may only read");
     if (!command.modifiesModel())
         throw Error("not-in-script", name + " does not run inside a "
                                             "script");
@@ -574,6 +574,13 @@ nlohmann::json Session::execute(const std::string &name,
     if (nested)
         return nestedCommand(*command, p);
     expire();
+    // @impl 0f87-6b38-eb2d-28b3
+    // Whoever has the lease decides what is written, and the user at the
+    // window, who is not to wait for an agent to save.
+    if (command->access() == Access::Files && client != kLocalClient &&
+        lease_ && lease_->client != client)
+        throw Error("no-lease", "another client holds the lease",
+                    {{"holder", lease_->client}});
     if (!command->changesDrawing())
         return runReading(*command, p);
 

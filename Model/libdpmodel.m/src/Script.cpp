@@ -1,7 +1,7 @@
 // Lua scripts: the commands of the API as functions.
+#include "ScriptRun.h"
+
 #include <dp/Document.h>
-#include <dp/Error.h>
-#include <dp/Script.h>
 #include <dp/Session.h>
 
 // Lua built as C++: its errors are exceptions, so destructors run.
@@ -22,28 +22,14 @@ using json = nlohmann::json;
 
 constexpr std::size_t kMaxOutput = 1u << 20;
 constexpr int kMaxDepth = 100;
-constexpr int kHookEvery = 10000;
+constexpr int kHookEvery = 1000;
+constexpr std::size_t kMuch = 1u << 16;     // bytes worth a look at time
+constexpr std::size_t kMaxValues = 1u << 24; // given to a command, returned
 char kNull; // its address is dp.null
-
-/// What one run of a script keeps beside its Lua state.
-struct Run {
-    Session *session = nullptr;
-    ScriptLimits limits;
-    std::size_t used = 0;
-    long long count = 0;
-    bool overLimit = false;
-    int arrayRef = LUA_NOREF;
-    std::string output;
-};
-
-Run &runOf(lua_State *L)
-{
-    return **static_cast<Run **>(lua_getextraspace(L));
-}
 
 void *allocate(void *ud, void *ptr, std::size_t osize, std::size_t nsize)
 {
-    Run &r = *static_cast<Run *>(ud);
+    ScriptRun &r = *static_cast<ScriptRun *>(ud);
     if (!ptr)
         osize = 0; // osize then tells the kind of object
     if (nsize == 0) {
@@ -51,9 +37,12 @@ void *allocate(void *ud, void *ptr, std::size_t osize, std::size_t nsize)
         r.used -= osize;
         return nullptr;
     }
-    if (nsize > osize && r.used - osize + nsize > r.limits.memory) {
-        r.overLimit = true;
-        return nullptr;
+    if (nsize > osize) {
+        if (r.used - osize + nsize > r.limits.memory)
+            return nullptr;
+        // What makes a long text takes time, and no instruction.
+        if (nsize > kMuch && r.running && r.past())
+            return nullptr;
     }
     void *p = std::realloc(ptr, nsize);
     if (p)
@@ -63,12 +52,14 @@ void *allocate(void *ud, void *ptr, std::size_t osize, std::size_t nsize)
 
 void countHook(lua_State *L, lua_Debug *)
 {
-    Run &r = runOf(L);
-    r.count += kHookEvery;
-    if (r.count > r.limits.instructions) {
-        r.overLimit = true;
-        luaL_error(L, "the script ran too long");
-    }
+    runOf(L).count += kHookEvery;
+    checkLimits(L);
+}
+
+double secondsSince(ScriptRun::Clock::time_point t)
+{
+    return std::chrono::duration<double>(ScriptRun::Clock::now() - t)
+        .count();
 }
 
 void toLua(lua_State *L, const json &v, int depth = 0)
@@ -118,14 +109,22 @@ void toLua(lua_State *L, const json &v, int depth = 0)
     }
 }
 
-json toJson(lua_State *L, int idx, int depth = 0)
+/// The value at a place of the stack. A table inside two others is
+/// written twice: left is how much more can be.
+json toJson(lua_State *L, int idx, std::size_t &left, int depth = 0)
 {
     idx = lua_absindex(L, idx);
     // Each level keeps a key and a value on Lua's stack, which grows only
     // when asked. Not luaL_checkstack: no pcall may be there to catch it.
     if (depth > kMaxDepth || !lua_checkstack(L, 4))
         throw Error("bad-value", "a table nested too deep, or a cycle");
-    switch (lua_type(L, idx)) {
+    const int kind = lua_type(L, idx);
+    const std::size_t size =
+        1 + (kind == LUA_TSTRING ? lua_rawlen(L, idx) / 16 : 0);
+    if (size > left)
+        throw Error("bad-value", "a value too large");
+    left -= size;
+    switch (kind) {
     case LUA_TNIL:
         return nullptr;
     case LUA_TBOOLEAN:
@@ -164,7 +163,7 @@ json toJson(lua_State *L, int idx, int depth = 0)
             json a = json::array();
             for (lua_Integer i = 1; i <= n; ++i) {
                 lua_rawgeti(L, idx, i);
-                a.push_back(toJson(L, -1, depth + 1));
+                a.push_back(toJson(L, -1, left, depth + 1));
                 lua_pop(L, 1);
             }
             return a;
@@ -176,7 +175,7 @@ json toJson(lua_State *L, int idx, int depth = 0)
         lua_pushnil(L);
         while (lua_next(L, idx)) {
             std::string key = lua_tostring(L, -2);
-            o[key] = toJson(L, -1, depth + 1);
+            o[key] = toJson(L, -1, left, depth + 1);
             lua_pop(L, 1);
         }
         return o;
@@ -187,6 +186,30 @@ json toJson(lua_State *L, int idx, int depth = 0)
     throw Error("bad-value", std::string("a ") + luaL_typename(L, idx) +
                                  " is not data");
 }
+
+json toJson(lua_State *L, int idx)
+{
+    std::size_t left = kMaxValues;
+    return toJson(L, idx, left);
+}
+
+/// The time a command takes, apart from the script's own.
+struct InCommand {
+    ScriptRun &run;
+
+    explicit InCommand(ScriptRun &r) : run(r)
+    {
+        run.own += secondsSince(run.since);
+        run.since = ScriptRun::Clock::now();
+    }
+    InCommand(const InCommand &) = delete;
+    InCommand &operator=(const InCommand &) = delete;
+    ~InCommand()
+    {
+        run.inCommands += secondsSince(run.since);
+        run.since = ScriptRun::Clock::now();
+    }
+};
 
 void pushError(lua_State *L, const Error &e)
 {
@@ -204,7 +227,8 @@ void pushError(lua_State *L, const Error &e)
 /// dp.call(name, params): runs a command for the session's client.
 int callCommand(lua_State *L)
 {
-    Run &r = runOf(L);
+    checkLimits(L);
+    ScriptRun &r = runOf(L);
     try {
         if (lua_type(L, 1) != LUA_TSTRING)
             throw Error("bad-params", "dp.call takes a command name");
@@ -213,8 +237,12 @@ int callCommand(lua_State *L)
                                             : toJson(L, 2);
         if (params.is_array() && params.empty())
             params = json::object();
-        json result = r.session->execute(name, params,
-                                         r.session->currentClient());
+        json result;
+        {
+            const InCommand timed(r);
+            result = r.session->execute(name, params,
+                                        r.session->currentClient());
+        }
         toLua(L, result);
         return 1;
     } catch (const Error &e) {
@@ -227,7 +255,7 @@ int callCommand(lua_State *L)
 
 int print(lua_State *L)
 {
-    Run &r = runOf(L);
+    ScriptRun &r = runOf(L);
     int n = lua_gettop(L);
     for (int i = 1; i <= n; ++i) {
         std::size_t len;
@@ -260,25 +288,33 @@ dp = setmetatable({
 }, {__index = function(_, name) return group(name) end})
 )lua";
 
-Error scriptError(lua_State *L, int status, const Run &r)
+/// A field of the table on the top of the stack, with no metamethod: what
+/// reads an error runs no more of the script.
+void pushField(lua_State *L, const char *name)
 {
-    if (r.overLimit || status == LUA_ERRMEM)
-        return Error("script-limit", status == LUA_ERRMEM
-                                         ? "the script used too much "
-                                           "memory"
-                                         : "the script ran too long");
+    lua_pushstring(L, name);
+    lua_rawget(L, -2);
+}
+
+/// What ended a script: its error is on the top of the stack.
+Error scriptError(lua_State *L, int status, const ScriptRun &r)
+{
+    if (r.over)
+        return Error("script-limit", "the script ran too long");
+    if (status == LUA_ERRMEM)
+        return Error("script-limit", "the script used too much memory");
     if (lua_istable(L, -1)) {
-        lua_getfield(L, -1, "code");
-        lua_getfield(L, -2, "message");
-        std::string code = lua_isstring(L, -2) ? lua_tostring(L, -2) : "";
-        std::string message = lua_isstring(L, -1) ? lua_tostring(L, -1)
-                                                  : "";
-        lua_pop(L, 2);
+        pushField(L, "code");
+        const char *s = lua_tostring(L, -1);
+        const std::string code = s ? s : "";
+        lua_pop(L, 1);
+        pushField(L, "message");
+        s = lua_tostring(L, -1);
+        const std::string message = s ? s : "";
+        lua_pop(L, 1);
         if (!code.empty()) {
-            json details;
-            lua_getfield(L, -1, "details");
-            if (!lua_isnil(L, -1))
-                details = toJson(L, -1);
+            pushField(L, "details");
+            const json details = toJson(L, -1);
             lua_pop(L, 1);
             return Error(code, message, details);
         }
@@ -287,29 +323,52 @@ Error scriptError(lua_State *L, int status, const Run &r)
     return Error("script-error", msg ? msg : "the script failed");
 }
 
-} // namespace
-
-ScriptEngine::ScriptEngine(Session &session, ScriptLimits limits)
-    : session_(session), limits_(limits)
+/// Runs the script's code, under its limits.
+int runLimited(lua_State *L)
 {
+    ScriptRun &r = runOf(L);
+    r.since = ScriptRun::Clock::now();
+    r.running = true;
+    lua_sethook(L, countHook, LUA_MASKCOUNT, kHookEvery);
+    int status = luaL_loadbufferx(L, r.code->data(), r.code->size(),
+                                  ("=" + *r.name).c_str(), "t");
+    if (status == LUA_OK)
+        status = lua_pcall(L, 0, LUA_MULTRET, 0);
+    lua_sethook(L, nullptr, 0, 0);
+    r.running = false;
+    return status;
 }
 
-// @impl 0f87-6b19-993d-5d2a
-json ScriptEngine::run(const std::string &code, const std::string &name)
+/// Runs the script and keeps what it returns, or its error. Called by
+/// lua_pcall: memory may run out at any time.
+int runScript(lua_State *L)
 {
-    Run r;
-    r.session = &session_;
-    r.limits = limits_;
-    lua_State *L = lua_newstate(allocate, &r);
-    if (!L)
-        throw Error("script-limit", "cannot start Lua");
-    struct Closer {
-        lua_State *L;
-        ~Closer() { lua_close(L); }
-    } closer{L};
-    *static_cast<Run **>(lua_getextraspace(L)) = &r;
+    ScriptRun &r = runOf(L);
+    try {
+        const int status = runLimited(L);
+        if (status != LUA_OK) {
+            r.error = scriptError(L, status, r);
+            return 0;
+        }
+        const int results = lua_gettop(L);
+        if (results == 1) {
+            r.result = toJson(L, 1);
+        } else if (results > 1) {
+            std::size_t left = kMaxValues;
+            r.result = json::array();
+            for (int i = 1; i <= results; ++i)
+                r.result.push_back(toJson(L, i, left));
+        }
+    } catch (const Error &e) {
+        r.error = e;
+    }
+    return 0;
+}
 
-    // The sandbox: no io, os, package or debug, and no loading of code.
+/// Opens the library of a script: no io, os, package or debug, and no
+/// loading of code.
+void openLibrary(lua_State *L)
+{
     static const luaL_Reg libs[] = {{LUA_GNAME, luaopen_base},
                                     {LUA_STRLIBNAME, luaopen_string},
                                     {LUA_TABLIBNAME, luaopen_table},
@@ -326,38 +385,72 @@ json ScriptEngine::run(const std::string &code, const std::string &name)
     }
     lua_pushcfunction(L, print);
     lua_setglobal(L, "print");
+    guardLibrary(L);
     lua_newtable(L);
-    r.arrayRef = luaL_ref(L, LUA_REGISTRYINDEX);
-
+    runOf(L).arrayRef = luaL_ref(L, LUA_REGISTRYINDEX);
     if (luaL_loadbufferx(L, kPrelude, std::strlen(kPrelude), "=dp", "t") !=
         LUA_OK)
         throw Error("internal", lua_tostring(L, -1));
     lua_pushcfunction(L, callCommand);
     lua_pushlightuserdata(L, &kNull);
-    lua_rawgeti(L, LUA_REGISTRYINDEX, r.arrayRef);
+    lua_rawgeti(L, LUA_REGISTRYINDEX, runOf(L).arrayRef);
     if (lua_pcall(L, 3, 0, 0) != LUA_OK)
         throw Error("internal", lua_tostring(L, -1));
+}
 
-    lua_sethook(L, countHook, LUA_MASKCOUNT, kHookEvery);
-    int base = lua_gettop(L);
-    int status = luaL_loadbufferx(L, code.data(), code.size(),
-                                  ("=" + name).c_str(), "t");
-    if (status == LUA_OK)
-        status = lua_pcall(L, 0, LUA_MULTRET, 0);
-    if (status != LUA_OK) {
-        Error e = scriptError(L, status, r);
-        throw e;
-    }
-    int results = lua_gettop(L) - base;
-    json result;
-    if (results == 1) {
-        result = toJson(L, -1);
-    } else if (results > 1) {
-        result = json::array();
-        for (int i = base + 1; i <= lua_gettop(L); ++i)
-            result.push_back(toJson(L, i));
-    }
-    return {{"result", result}, {"output", r.output}};
+} // namespace
+
+ScriptRun &runOf(lua_State *L)
+{
+    return **static_cast<ScriptRun **>(lua_getextraspace(L));
+}
+
+bool ScriptRun::past()
+{
+    over = over || count > limits.instructions ||
+           own + secondsSince(since) > limits.seconds ||
+           inCommands > limits.commandSeconds;
+    return over;
+}
+
+// @impl 0f87-6b38-eb2c-e690
+void checkLimits(lua_State *L)
+{
+    if (!runOf(L).past())
+        return;
+    // At each instruction from now on: caught, it comes back.
+    lua_sethook(L, countHook, LUA_MASKCOUNT, 1);
+    luaL_error(L, "the script ran too long");
+}
+
+ScriptEngine::ScriptEngine(Session &session, ScriptLimits limits)
+    : session_(session), limits_(limits)
+{
+}
+
+// @impl 0f87-6b19-993d-5d2a
+json ScriptEngine::run(const std::string &code, const std::string &name)
+{
+    ScriptRun r;
+    r.session = &session_;
+    r.limits = limits_;
+    r.code = &code;
+    r.name = &name;
+    lua_State *L = lua_newstate(allocate, &r);
+    if (!L)
+        throw Error("script-limit", "cannot start Lua");
+    struct Closer {
+        lua_State *L;
+        ~Closer() { lua_close(L); }
+    } closer{L};
+    *static_cast<ScriptRun **>(lua_getextraspace(L)) = &r;
+    openLibrary(L);
+    lua_pushcfunction(L, runScript);
+    if (lua_pcall(L, 0, 0, 0) != LUA_OK)
+        throw Error("script-limit", "the script used too much memory");
+    if (r.error)
+        throw *r.error;
+    return {{"result", r.result}, {"output", r.output}};
 }
 
 std::string luaLiteral(const json &v,

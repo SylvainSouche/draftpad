@@ -5,6 +5,7 @@
 #include "Sockets.h"
 
 #include <dp/Error.h>
+#include <dp/JsonText.h>
 #include <dp/LocalServer.h>
 #include <dp/RpcServer.h>
 #include <dp/Session.h>
@@ -12,6 +13,7 @@
 #include <nlohmann/json.hpp>
 
 #include <cerrno>
+#include <chrono>
 #include <cstring>
 #include <fstream>
 #include <list>
@@ -37,6 +39,11 @@ using namespace sockets;
 namespace {
 
 constexpr std::size_t kMaxLine = 16u << 20; // a message, at most
+// A network client that has not given the token yet: what it may send, how
+// long it may take, and how many there may be.
+constexpr std::size_t kMaxGreeting = 4096;
+constexpr std::chrono::seconds kGreetingTime{10};
+constexpr int kMaxStrangers = 16;
 
 } // namespace
 
@@ -52,6 +59,10 @@ struct Connection {
     std::unique_ptr<RpcServer> rpc;
     SSL *ssl = nullptr;
     bool wantWrite = false; ///< TLS needs to write before going on
+    std::chrono::steady_clock::time_point since; ///< joined, by the network
+
+    /// Whether it has still to give the token.
+    bool isStranger() const { return ssl && !rpc; }
 };
 
 struct LocalServer::Impl {
@@ -67,6 +78,9 @@ struct LocalServer::Impl {
     }
 
     void acceptTcp(int listening);
+    /// Drops the clients that took too long to give the token, and the
+    /// first of them when there are too many.
+    void dropStrangers();
     void acceptLocal(int listening, Session &session);
     static std::vector<pollfd> waitsOf(const Connection &c);
     /// Reads or writes what a connection is ready for, and answers it.
@@ -118,7 +132,7 @@ std::string authenticate(Connection &c, const std::string &line,
     nlohmann::json id = nullptr;
     std::string given;
     try {
-        nlohmann::json m = nlohmann::json::parse(line);
+        nlohmann::json m = parseJson(line);
         id = m.value("id", nlohmann::json());
         if (m.value("method", "") == "session.authenticate")
             given = m.at("params").at("token").get<std::string>();
@@ -250,17 +264,23 @@ void afterTls(Connection &c, int result)
     ERR_clear_error();
 }
 
-/// Reads what a TLS client sent, which also runs the handshake.
-void readTls(Connection &c)
+/// Reads what a TLS client sent, which also runs the handshake. Returns
+/// whether there may be more, left for when this much is answered.
+bool readTls(Connection &c)
 {
     char buf[65536];
     c.wantWrite = false;
     while (!c.closing && !c.draining) {
+        if (c.input.size() > (c.rpc ? kMaxLine : kMaxGreeting))
+            return true;
         const int n = SSL_read(c.ssl, buf, sizeof buf);
-        if (n <= 0)
-            return afterTls(c, n);
+        if (n <= 0) {
+            afterTls(c, n);
+            break;
+        }
         c.input.append(buf, static_cast<std::size_t>(n));
     }
+    return false;
 }
 
 void writeTls(Connection &c)
@@ -311,6 +331,7 @@ void LocalServer::Impl::acceptTcp(int listening)
     Connection c;
     c.in = c.out = fd;
     c.socket = true;
+    c.since = std::chrono::steady_clock::now();
     c.ssl = SSL_new(tls);
     if (!c.ssl) {
         close(fd);
@@ -319,6 +340,17 @@ void LocalServer::Impl::acceptTcp(int listening)
     SSL_set_fd(c.ssl, fd);
     SSL_set_accept_state(c.ssl);
     connections.push_back(std::move(c));
+}
+
+// @impl 0f87-6b38-eb2e-84d6
+void LocalServer::Impl::dropStrangers()
+{
+    const auto now = std::chrono::steady_clock::now();
+    int room = kMaxStrangers;
+    for (auto c = connections.rbegin(); c != connections.rend(); ++c)
+        if (c->isStranger() &&
+            (--room < 0 || now - c->since > kGreetingTime))
+            c->closing = true;
 }
 
 void LocalServer::Impl::acceptLocal(int listening, Session &session)
@@ -353,7 +385,7 @@ void LocalServer::Impl::answer(Connection &c, Session &session)
         if (!reply.empty())
             c.output += reply + '\n';
     }
-    if (c.input.size() > kMaxLine)
+    if (c.input.size() > (c.isStranger() ? kMaxGreeting : kMaxLine))
         c.closing = true;
 }
 
@@ -361,8 +393,11 @@ void LocalServer::Impl::serve(const pollfd &ready, Connection &c,
                               Session &session)
 {
     if (c.ssl) {
-        readTls(c);
-        answer(c, session);
+        bool more = true;
+        while (more) {
+            more = readTls(c);
+            answer(c, session);
+        }
         writeTls(c);
         if (c.draining && c.output.empty())
             c.closing = true;
@@ -457,6 +492,7 @@ bool LocalServer::step(int timeoutMs)
     for (std::size_t i = first; i < fds.size(); ++i)
         if (fds[i].revents)
             impl_->serve(fds[i], *owner[i], session_);
+    impl_->dropStrangers();
     impl_->finish();
     if (stdio_ && !impl_->stdioOpen)
         return false;

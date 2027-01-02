@@ -153,8 +153,11 @@ public:
     }
 
 private:
+    static constexpr int kMaxDepth = 100;
+
     std::string_view s_;
     std::size_t at_ = 0;
+    int depth_ = 0; ///< Of elements inside one another.
 
     bool startsWith(std::string_view p) const
     {
@@ -221,7 +224,17 @@ private:
             ++at_;
     }
 
+    // @impl 0f87-6b38-eb2a-760c
     std::unique_ptr<Element> element()
+    {
+        if (++depth_ > kMaxDepth)
+            throw bad("elements nested too deep");
+        auto e = elementHere();
+        --depth_;
+        return e;
+    }
+
+    std::unique_ptr<Element> elementHere()
     {
         auto e = std::make_unique<Element>();
         ++at_; // <

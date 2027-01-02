@@ -335,19 +335,19 @@ stdin and stdout, so an MCP client starts one of these:
 | `dpserver [FILE]` | a drawing of its own, with no window |
 | `dpserver --connect [SOCKET]` | the drawing open in draftpad, seen as it changes; the socket is needed only if several are open |
 
-In a window it also has the commands of the window: `view.get`,
-`view.image` (a picture of what the user sees), `view.set`, `view.fit`,
-`view.zoom`, `view.undo`, `view.redo`, `view.show`, `view.exportPdf`,
-`selection.get`, `selection.set`, `tool.get` and `tool.set`. Reading and
-exporting need nothing; driving the window needs a lease of scope `gui` or
-`both`. They change no drawing.
+In a window it also has the commands of the window: `view.get`, `view.image`
+(a picture of what the user sees), `view.set`, `view.fit`, `view.zoom`,
+`view.undo`, `view.redo`, `view.show`, `view.exportPdf`, `selection.get`,
+`selection.set`, `tool.get` and `tool.set`. Reading needs nothing; driving the
+window needs a lease of scope `gui` or `both`. They change no drawing.
 
 MCP over HTTP is not there.
 
 ### Lua
 
 `script.run {"code": "..."}` runs a sandboxed Lua 5.4 script as one
-undoable change (`script.query` only reads); commands are functions:
+undoable change (`script.query` only reads, and can write no file); commands
+are functions:
 
 ```lua
 local r = dp.geometry.polyline{start = {0, 0}, close = true,
@@ -357,6 +357,16 @@ dp.document.save{path = "square.json"}
 
 `dpserver --run SCRIPT.lua [FILE]` runs one headless. `macro.start` and
 `macro.stop` record a client's changes as such a script.
+
+A script ends with `script-limit` after 200 million instructions, 10 seconds
+of its own, 10 minutes in the commands it runs, or 256 MB, and cannot catch
+that. Its metatables have no `__gc`.
+
+### Files
+
+`document.save` and `view.exportPdf` replace no other file, and no drawing
+that changed on disk, unless given `"force": true`. While a client has the
+lease, no other writes a file, the user of the window excepted.
 
 ### Network
 
@@ -370,8 +380,9 @@ dpserver --no-stdio --tcp 127.0.0.1:7820 --tls-cert cert.pem \
 
 A network client's first message is
 `{"method":"session.authenticate","params":{"token":"..."}}`; anything
-else, or a wrong token, ends the connection. Browsers' requests (HTTP)
-are refused.
+else, or a wrong token, ends the connection. It has 10 seconds and 4 KB to
+do so, and 16 clients at most can be that far. Browsers' requests (HTTP)
+are refused. No message may nest more than 100 levels deep.
 
 ### Python
 

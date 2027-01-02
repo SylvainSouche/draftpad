@@ -1319,6 +1319,12 @@
     "status": "proposed",
     "type": "req"
   },
+  "files-written-knowingly": {
+    "active": true,
+    "id": "0f87-6b38-eb29-245a",
+    "status": "proposed",
+    "type": "req"
+  },
   "first-class-not-gui-only": {
     "active": true,
     "id": "0f87-6b19-4064-65a6",
@@ -2039,6 +2045,12 @@
     "status": "verified",
     "type": "impl"
   },
+  "impl-files-written-knowingly": {
+    "active": true,
+    "id": "0f87-6b38-eb2d-28b3",
+    "status": "verified",
+    "type": "impl"
+  },
   "impl-fixed-feature": {
     "active": true,
     "id": "0f87-6b19-7ad3-4d88",
@@ -2231,6 +2243,12 @@
     "status": "verified",
     "type": "impl"
   },
+  "impl-input-depth-limited": {
+    "active": true,
+    "id": "0f87-6b38-eb2a-760c",
+    "status": "verified",
+    "type": "impl"
+  },
   "impl-input-snap": {
     "active": true,
     "id": "0f87-6b19-9fbe-07b0",
@@ -2339,6 +2357,12 @@
     "status": "verified",
     "type": "impl"
   },
+  "impl-options-checked": {
+    "active": true,
+    "id": "0f87-6b38-eb31-7687",
+    "status": "verified",
+    "type": "impl"
+  },
   "impl-param-reference-replace": {
     "active": true,
     "id": "0f87-6b1a-50e3-7276",
@@ -2435,6 +2459,12 @@
     "status": "verified",
     "type": "impl"
   },
+  "impl-script-always-ends": {
+    "active": true,
+    "id": "0f87-6b38-eb2c-e690",
+    "status": "verified",
+    "type": "impl"
+  },
   "impl-shift-snap": {
     "active": true,
     "id": "0f87-6b1f-f1df-5886",
@@ -2462,6 +2492,12 @@
   "impl-storable-values": {
     "active": true,
     "id": "0f87-6b38-c1c7-7763",
+    "status": "verified",
+    "type": "impl"
+  },
+  "impl-strangers-limited": {
+    "active": true,
+    "id": "0f87-6b38-eb2e-84d6",
     "status": "verified",
     "type": "impl"
   },
@@ -2606,6 +2642,12 @@
   "infinite-line-no-extremities": {
     "active": true,
     "id": "0687-6b17-c847-84f2",
+    "status": "proposed",
+    "type": "req"
+  },
+  "input-depth-limited": {
+    "active": true,
+    "id": "0f87-6b38-eb28-5005",
     "status": "proposed",
     "type": "req"
   },
@@ -3389,6 +3431,12 @@
     "status": "recorded",
     "type": "obs"
   },
+  "options-checked": {
+    "active": true,
+    "id": "0f87-6b38-eb2a-905e",
+    "status": "proposed",
+    "type": "req"
+  },
   "origin-reference": {
     "active": true,
     "id": "0687-6b17-c156-b20c",
@@ -3965,6 +4013,12 @@
     "status": "recorded",
     "type": "obs"
   },
+  "script-always-ends": {
+    "active": true,
+    "id": "0f87-6b38-eb28-1dd9",
+    "status": "proposed",
+    "type": "req"
+  },
   "script-solve-once": {
     "active": true,
     "id": "0f87-6b31-5922-6f46",
@@ -4160,6 +4214,12 @@
   "status-bar-layout": {
     "active": true,
     "id": "0f87-6b19-1ca7-dc6b",
+    "status": "proposed",
+    "type": "req"
+  },
+  "strangers-limited": {
+    "active": true,
+    "id": "0f87-6b38-eb29-596a",
     "status": "proposed",
     "type": "req"
   },
@@ -4493,6 +4553,12 @@
     "status": "passing",
     "type": "test"
   },
+  "test-files-written-knowingly": {
+    "active": true,
+    "id": "0f87-6b38-eb2e-d53d",
+    "status": "passing",
+    "type": "test"
+  },
   "test-geometry-before-guide": {
     "active": false,
     "id": "0f87-6b1a-7f99-d6b1",
@@ -4625,6 +4691,12 @@
     "status": "passing",
     "type": "test"
   },
+  "test-input-depth-limited": {
+    "active": true,
+    "id": "0f87-6b38-eb2b-a6c4",
+    "status": "passing",
+    "type": "test"
+  },
   "test-inputs-any-order": {
     "active": true,
     "id": "0f87-6b23-d63d-6bf2",
@@ -4670,6 +4742,12 @@
   "test-openings": {
     "active": true,
     "id": "0f87-6b23-d63d-6f69",
+    "status": "passing",
+    "type": "test"
+  },
+  "test-options-checked": {
+    "active": true,
+    "id": "0f87-6b38-eb32-053a",
     "status": "passing",
     "type": "test"
   },
@@ -4727,6 +4805,12 @@
     "status": "passing",
     "type": "test"
   },
+  "test-script-always-ends": {
+    "active": true,
+    "id": "0f87-6b38-eb2c-6ee1",
+    "status": "passing",
+    "type": "test"
+  },
   "test-script-full-lease": {
     "active": true,
     "id": "0f87-6b19-3f9d-f455",
@@ -4760,6 +4844,12 @@
   "test-storable-values": {
     "active": true,
     "id": "0f87-6b38-c1c7-5004",
+    "status": "passing",
+    "type": "test"
+  },
+  "test-strangers-limited": {
+    "active": true,
+    "id": "0f87-6b38-eb30-af60",
     "status": "passing",
     "type": "test"
   },

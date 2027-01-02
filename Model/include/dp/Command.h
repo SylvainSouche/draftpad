@@ -21,6 +21,7 @@ enum class Access {
     Adds,    ///< An operation that only adds to the drawing.
     Edits,   ///< An operation that may change or delete what is there.
     History, ///< Changes the drawing, or its history, as no operation.
+    Files,   ///< Writes a file, and changes no drawing.
 };
 
 /// One command of the API. The GUI holds no logic: each user action is

@@ -59,25 +59,26 @@ json openDocument(Session &s, const json &p)
                 {"features", s.document().features().size()}};
 }
 
+// @impl 0f87-6b38-eb2d-28b3
 /// document.save
 json saveDocument(Session &s, const json &p)
 {
+    const bool force = p.value("force", false);
     if (p.contains("path")) {
         const std::string path = p.at("path");
         const json content = documentToJson(s.mainDocument());
         if (DrawingFile *own = ownFile(s, path)) {
-            own->write(content, true);
+            own->write(content, force);
             return json{{"path", own->path()}};
         }
-        auto file = DrawingFile::create(path);
+        auto file = DrawingFile::create(path, force);
         file->write(content, true);
         s.setFile(std::move(file));
     } else {
         if (!s.file())
             throw Error("no-file",
                         "the drawing has no file: give a path");
-        s.file()->write(documentToJson(s.mainDocument()),
-                        p.value("force", false));
+        s.file()->write(documentToJson(s.mainDocument()), force);
     }
     return json{{"path", s.file()->path()}};
 }
@@ -151,13 +152,14 @@ void addDocumentCommands(Registry &r)
         Access::History, openDocument);
     r.addCommand(
         "document.save",
-        "Saves the drawing; with a path, saves it as that file",
+        "Saves the drawing; with a path, saves it as that file, which is "
+        "then its own",
         arg::object({{"path", arg::text(
                          "The file to save it as; its own by default")},
                      {"force", arg::flag(
-                         "Whether to write it even if the file changed since "
-                         "it was read")}}),
-        Access::State, saveDocument);
+                         "Whether to replace another file, or its own when "
+                         "that changed since it was read")}}),
+        Access::Files, saveDocument);
     r.addCommand(
         "document.close", "Closes the drawing",
         arg::object(), Access::History, closeDocument);
