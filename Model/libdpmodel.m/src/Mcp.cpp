@@ -5,6 +5,7 @@
 #include <dp/Command.h>
 #include <dp/Document.h>
 #include <dp/Error.h>
+#include <dp/JsonText.h>
 #include <dp/Registry.h>
 #include <dp/Serializer.h>
 
@@ -125,7 +126,7 @@ json resultContent(json result)
         content.push_back(std::move(picture));
         result.erase("image");
     }
-    content.push_back({{"type", "text"}, {"text", result.dump()}});
+    content.push_back({{"type", "text"}, {"text", textOf(result)}});
     return {{"content", content},
             {"structuredContent",
              result.is_object() ? result : json{{"result", result}}},
@@ -149,7 +150,7 @@ json toolsCall(Session &s, const json &params, ClientId client)
     } catch (const json::exception &e) { // a value of the wrong type
         err = {{"error", "bad-params"}, {"message", e.what()}};
     }
-    return {{"content", {{{"type", "text"}, {"text", err.dump()}}}},
+    return {{"content", {{{"type", "text"}, {"text", textOf(err)}}}},
             {"isError", true}};
 }
 
@@ -173,9 +174,9 @@ json resourcesRead(Session &s, const json &params, ClientId client)
     const std::string uri = textParam(params, "uri");
     std::string text;
     if (uri == kDrawing)
-        text = s.drawingOf(client).dump(1);
+        text = textOf(s.drawingOf(client), 1);
     else if (uri == kTypes)
-        text = s.execute("types.list", json::object(), client).dump(1);
+        text = textOf(s.execute("types.list", json::object(), client), 1);
     else
         throw RequestError(kNoResource, "no resource " + uri);
     return {{"contents",

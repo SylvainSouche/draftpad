@@ -69,13 +69,15 @@ A command is a tool of the MCP server the moment it is registered:
 | `Plugins/libdpp_basic.m/tests/basic_test` | features, constraints and operations, through commands |
 | `Plugins/libdpp_basic.m/tests/api_test` | the API at its edges: wrong arguments, odd values, macros |
 | `Plugins/libdpp_basic.m/tests/keep_test` | that no drawing is lost: failed opens and saves, values no file can hold |
+| `Plugins/libdpp_basic.m/tests/damage_test` | files and messages damaged from a fixed seed: refused or read, and nothing stops |
 | `Plugins/libdpp_basic.m/tests/samples` | the sample drawings |
 | `solver_compare`, `solver_scale` | the sparse solver against the dense one, and how it grows |
-| `draftpad --selftest` (`SelfTest*.cpp`) | the window, driven as a user would |
-| `Clients/python/test_client.py` | the server from outside: pipes, sockets, TLS, its options |
+| `Gui/window.tst` | the window: its self test (`SelfTest*.cpp`), driven as a user would, in two locales; the time of a change to the largest sample; the README's images |
+| `Plugins/client.tst` | `Clients/python/test_client.py`: the server from outside: pipes, sockets, TLS, its options |
 
 - A fix comes with a test that failed before it.
 - A test goes through commands or through the mouse and keyboard, not
   through what is inside.
-- `python3 scripts/test_coverage.py --floor 85` measures the lines run, and
-  fails when a framework is under the floor.
+- `bmake test` runs them all. So does `bmake sanitize`, with the address and
+  undefined behavior sanitizers, and `bmake coverage`, which fails when a
+  framework has under 85% of its lines run; both but for `solver_scale`.

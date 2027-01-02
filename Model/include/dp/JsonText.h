@@ -18,4 +18,9 @@ constexpr int kMaxJsonDepth = 100;
 /// @throws dp::Error "bad-json"
 DP_API nlohmann::json parseJson(const std::string &text);
 
+/// A JSON value as text to send, on one line unless given an indentation.
+/// It can always be written: a byte that is not UTF-8, as an error's
+/// message may quote from what was read, is replaced.
+DP_API std::string textOf(const nlohmann::json &value, int indent = -1);
+
 } // namespace dp

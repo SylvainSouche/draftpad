@@ -1,0 +1,124 @@
+# Every test on each push: on Linux, macOS and FreeBSD, and on Linux again
+# with the sanitizers. Windows is tested by hand.
+# @impl 0f87-6b39-07d2-9f5a
+name: Tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A newer push to the same branch replaces the run in progress.
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # bmake-it, at the version the tests passed with.
+  BMAKE_IT: d35a7024866de9293046a4cd33e7b7093d1f2f2e
+
+jobs:
+  linux:
+    name: Linux, ${{ matrix.target }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [test, sanitize]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          repository: SylvainSouche/bmake-it
+          ref: ${{ env.BMAKE_IT }}
+          path: build/bmake-it
+      - name: Install what it needs
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends \
+            bmake clang pkgconf kyua atf-sh libatf-dev libeigen3-dev \
+            nlohmann-json3-dev liblua5.4-dev libssl-dev openssl \
+            qt6-base-dev libgl-dev libopengl-dev fonts-dejavu-core locales
+          sudo locale-gen fr_FR.UTF-8
+      - name: Build and test
+        run: |
+          export MAKESYSPATH="$PWD/build/bmake-it/mk"
+          [ '${{ matrix.target }}' = sanitize ] || bmake -j4
+          bmake '${{ matrix.target }}'
+      - name: Keep the logs
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: logs-linux-${{ matrix.target }}
+          path: |
+            build/sanitize/*.log
+            */*/build/*/runs/latest/test-results.xml
+
+  macos:
+    name: macOS
+    runs-on: macos-15
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          repository: SylvainSouche/bmake-it
+          ref: ${{ env.BMAKE_IT }}
+          path: build/bmake-it
+      - name: Install what it needs
+        run: |
+          brew install --quiet bmake pkgconf kyua atf eigen@3 \
+            nlohmann-json openssl@3 qtbase
+          sh scripts/build_lua.sh "$RUNNER_TEMP/lua"
+      - name: Build and test
+        run: |
+          export MAKESYSPATH="$PWD/build/bmake-it/mk"
+          PKG_CONFIG_PATH="$RUNNER_TEMP/lua/lib/pkgconfig"
+          for package in eigen@3 openssl@3; do
+            there=$(brew --prefix "$package")
+            PKG_CONFIG_PATH="$PKG_CONFIG_PATH:$there/lib/pkgconfig"
+            PKG_CONFIG_PATH="$PKG_CONFIG_PATH:$there/share/pkgconfig"
+          done
+          export PKG_CONFIG_PATH
+          bmake -j3
+          bmake test
+      - name: Keep the logs
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: logs-macos
+          path: '*/*/build/*/runs/latest/test-results.xml'
+
+  freebsd:
+    name: FreeBSD
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          repository: SylvainSouche/bmake-it
+          ref: ${{ env.BMAKE_IT }}
+          path: build/bmake-it
+      - name: Build and test
+        uses: vmactions/freebsd-vm@c988f98e3e04e1964deb98d515dcecb3ab6bee60 # v1
+        with:
+          release: '15.1'
+          usesh: true
+          copyback: false
+          prepare: |
+            pkg install -y git pkgconf python3 qt6-base eigen \
+              nlohmann-json atf dejavu
+          run: |
+            set -e
+            git config --global --add safe.directory '*'
+            sh scripts/build_lua.sh /root/lua
+            export PKG_CONFIG_PATH=/root/lua/lib/pkgconfig
+            export MAKESYSPATH="$PWD/build/bmake-it/mk:/usr/share/mk"
+            make -j4
+            make test

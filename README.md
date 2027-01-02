@@ -22,18 +22,25 @@ compiler, Eigen, nlohmann/json, Lua 5.4 (built as C++), OpenSSL 3, Qt 6
 
 ```sh
 bmake            # build everything
-bmake test       # check the style, run the unit tests
+bmake test       # check the style, run every test
 bmake style      # check the style only
-QT_QPA_PLATFORM=offscreen build/macos-arm64/bin/draftpad --selftest
+bmake sanitize   # every test, watched for misuse of memory
+bmake coverage   # every test, and the lines they run
 ```
 
 The build goes to `build/<os>-<arch>` (`macos-arm64`, `freebsd-amd64`);
-the examples below use the macOS one. The self test drives the window
-as a user would, headless, and prints one PASS or FAIL per check.
+the examples below use the macOS one. `bmake -j4` builds faster.
+
+`bmake test` includes the self test, which drives the window as a user
+would, without a screen. To see its checks, one PASS or FAIL each:
+`QT_QPA_PLATFORM=offscreen build/macos-arm64/bin/draftpad --selftest`.
+With a drawing after it, it times one change to that drawing instead.
+`.github/workflows/tests.yml` runs the tests on each push, on Linux, macOS
+and FreeBSD.
 
 [CONTRIBUTING.md](CONTRIBUTING.md) has the rules of the code: layers,
-commands, comments, tests. `python3 scripts/test_coverage.py` builds a copy
-apart, runs the tests there and prints the lines run of each file.
+commands, comments, tests. `bmake sanitize` and `bmake coverage` build a
+copy apart, in `build/sanitize` and `build/coverage`.
 
 `(cd Plugins/libdpp_basic.m && bmake scale)` measures how the constraint
 solver scales: time and peak memory for chains of 10 to 4000 constraints
@@ -78,13 +85,11 @@ A script that makes thousands of features, as `house` does, gives
 `solve = false` to feature.create and feature.set: the drawing is then
 solved once, at its end, or when a command that solves is run.
 
-Build without `-j`: a clean parallel build fails in bmake-it.
-
 On FreeBSD (tested on 15.1, amd64): `pkg install qt6-base eigen
 nlohmann-json atf lua54`; OpenSSL and Kyua are in the base system. The
-`lua54` package is built as C, so build Lua 5.4 as C++ into a prefix
-of your own, as a library `liblua5.4-c++` with a `lua5.4-c++.pc`, and
-put its pkgconfig directory in `PKG_CONFIG_PATH`.
+`lua54` package is built as C: `sh scripts/build_lua.sh PREFIX` builds
+Lua 5.4 as C++ into a prefix of your own; then put `PREFIX/lib/pkgconfig`
+in `PKG_CONFIG_PATH`. Homebrew needs the same; MacPorts and Debian have it.
 
 ## The GUI
 

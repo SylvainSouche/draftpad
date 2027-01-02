@@ -17,6 +17,7 @@
 //                 [--run SCRIPT.lua] [FILE]
 //        dpserver --connect [PATH]
 #include <dp/Error.h>
+#include <dp/JsonText.h>
 #include <dp/LocalServer.h>
 #include <dp/Plugin.h>
 #include <dp/Registry.h>
@@ -222,7 +223,7 @@ void runScript(dp::Session &session, const std::string &script)
     }
     std::cout << r["output"].get<std::string>();
     if (!r["result"].is_null())
-        std::cout << r["result"].dump() << "\n";
+        std::cout << dp::textOf(r["result"]) << "\n";
 }
 
 // @impl 0f87-6b19-a4b8-4fd2

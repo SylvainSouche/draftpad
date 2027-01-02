@@ -20,6 +20,10 @@ public:
     SelfTest(MainWindow &window, Core &core);
     /// Runs the checks; returns the process exit code (1 if any failed).
     int run();
+    /// Opens a large drawing and times one change to it, which may take the
+    /// window a few times what it takes the core, on a slow machine too.
+    /// Returns the process exit code.
+    int changeTime(const QString &file);
 
 private:
     void commands();

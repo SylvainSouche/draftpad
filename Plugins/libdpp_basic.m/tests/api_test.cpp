@@ -130,6 +130,22 @@ ATF_TEST_CASE_BODY(places_evaluated)
     ATF_REQUIRE(near(d["vertices"]["start"][1], 5));
 }
 
+// A feature of any type, made without what it is on, is made or refused.
+ATF_TEST_CASE_WITHOUT_HEAD(made_on_nothing);
+ATF_TEST_CASE_BODY(made_on_nothing)
+{
+    Fixture fx;
+    for (const json &type : fx.run("types.list"))
+        for (const json &refs : {json::array(), json::array({{{"frame",
+                                                               "origin"}}})})
+            errorCode(fx, "feature.create",
+                      {{"type", type["name"]}, {"refs", refs}});
+    for (const char *dimension : {"angle", "distance", "dx", "dy", "length"})
+        ATF_REQUIRE_EQ(
+            errorCode(fx, "feature.create", {{"type", dimension}}),
+            "bad-feature");
+}
+
 // Whatever a name holds, a macro says it back, and runs nothing of it.
 ATF_TEST_CASE_WITHOUT_HEAD(macro_quotes);
 ATF_TEST_CASE_BODY(macro_quotes)
@@ -236,6 +252,7 @@ ATF_INIT_TEST_CASES(tcs)
     ATF_ADD_TEST_CASE(tcs, wrong_arguments);
     ATF_ADD_TEST_CASE(tcs, properties_checked);
     ATF_ADD_TEST_CASE(tcs, places_evaluated);
+    ATF_ADD_TEST_CASE(tcs, made_on_nothing);
     ATF_ADD_TEST_CASE(tcs, macro_quotes);
     ATF_ADD_TEST_CASE(tcs, script_values);
     ATF_ADD_TEST_CASE(tcs, script_solves_once);

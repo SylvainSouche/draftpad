@@ -117,6 +117,21 @@ ATF_TEST_CASE_BODY(deep_input)
     }
 }
 
+// A message with a byte that is not UTF-8, which the error quotes, gets its
+// answer like another.
+ATF_TEST_CASE_WITHOUT_HEAD(odd_bytes);
+ATF_TEST_CASE_BODY(odd_bytes)
+{
+    Bench b;
+    RpcServer server(*b.session);
+    for (const char *line :
+         {"{\"id\":1,\"m\xADthod\":\"document.info\"}", "\xFF",
+          "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"no\xC3such\"}"}) {
+        const json answer = json::parse(server.handle(line));
+        ATF_REQUIRE_EQ(answer["error"]["code"], -32700);
+    }
+}
+
 // Whatever a script does, it ends: nothing in it outlives its limits.
 ATF_TEST_CASE(endless_scripts);
 ATF_TEST_CASE_HEAD(endless_scripts) { set_md_var("timeout", "250"); }
@@ -310,6 +325,7 @@ ATF_TEST_CASE_BODY(written_files)
 ATF_INIT_TEST_CASES(tcs)
 {
     ATF_ADD_TEST_CASE(tcs, deep_input);
+    ATF_ADD_TEST_CASE(tcs, odd_bytes);
     ATF_ADD_TEST_CASE(tcs, endless_scripts);
     ATF_ADD_TEST_CASE(tcs, text_patterns);
     ATF_ADD_TEST_CASE(tcs, written_files);

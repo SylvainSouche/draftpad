@@ -3,6 +3,8 @@
 //
 // Usage: draftpad [--selftest | --screenshots DIR] [--no-socket] [FILE]
 //
+// The self test, with a FILE, times a change to it instead.
+//
 // Unless --no-socket, scripts and agents reach the open drawing on a
 // local socket only the user can open; its path is printed on stderr,
 // and shown in Help > About.
@@ -57,7 +59,7 @@ int main(int argc, char **argv)
     int plugins = 0;
     for (const QString &dir :
          qEnvironmentVariable("DRAFTPAD_PLUGIN_PATH")
-             .split(':', Qt::SkipEmptyParts))
+             .split(QDir::listSeparator(), Qt::SkipEmptyParts))
         plugins += core.loadPlugins(dir);
     plugins += core.loadPlugins(
         QDir(QApplication::applicationDirPath()).filePath("../lib"));
@@ -85,7 +87,9 @@ int main(int argc, char **argv)
         window.setAttribute(Qt::WA_DontShowOnScreen);
     window.show();
     if (selfTest)
-        return SelfTest(window, core).run();
+        return args.isEmpty()
+                   ? SelfTest(window, core).run()
+                   : SelfTest(window, core).changeTime(args.first());
     if (!shots.isEmpty())
         return args.isEmpty()
                    ? 2

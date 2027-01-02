@@ -1,11 +1,16 @@
 // The self test's run, and what its topics share.
 #include "SelfTest.h"
 
+#include <dp/Session.h>
+
 #include <QApplication>
+#include <QElapsedTimer>
 #include <QTreeWidget>
 #include <QTreeWidgetItemIterator>
 
+#include <algorithm>
 #include <cstdio>
+#include <vector>
 
 using testinput::mouse;
 
@@ -53,6 +58,44 @@ int SelfTest::run()
     windowCommands();
     windowLeases();
     std::printf("%d failed\n", failures);
+    return failures ? 1 : 0;
+}
+
+int SelfTest::changeTime(const QString &file)
+{
+    window.resize(1000, 700);
+    check("change time: opened", window.openFile(file));
+    core.run("feature.create", {{"type", "point"}, {"name", "Probe"}});
+    QApplication::processEvents();
+    // The same change by the core alone, then through the window, which
+    // shows it: lists the features, fills the tree, draws.
+    std::vector<double> alone, shown;
+    for (int i = 0; i < 7 && failures == 0; ++i) {
+        QElapsedTimer t;
+        t.start();
+        core.session().execute(
+            "feature.set", {{"id", "Probe"}, {"params", {-100 - i, 0}}});
+        alone.push_back(double(t.nsecsElapsed()) / 1e6);
+        t.start();
+        core.run("feature.set",
+                 {{"id", "Probe"}, {"params", {-200 - i, 0}}});
+        v.repaint();
+        QApplication::processEvents();
+        shown.push_back(double(t.nsecsElapsed()) / 1e6);
+    }
+    std::sort(alone.begin(), alone.end());
+    std::sort(shown.begin(), shown.end());
+    if (failures == 0) {
+        const double limit = 8;
+        const double a = alone[alone.size() / 2], s = shown[shown.size() / 2];
+        const QString times =
+            QString("%1 features, %2 ms in the core, %3 ms in the window")
+                .arg(core.shapes().size())
+                .arg(a, 0, 'f', 0)
+                .arg(s, 0, 'f', 0);
+        std::printf("%s\n", qPrintable(times));
+        check("change time: a few times the core's", s < limit * a, times);
+    }
     return failures ? 1 : 0;
 }
 

@@ -22,8 +22,9 @@ namespace fs = std::filesystem;
 namespace {
 
 const fs::path kSamples = SAMPLES_DIR;
-/// In seconds: the house has hundreds of dimensions to change.
-const char *const kTimeout = "1200";
+/// In seconds: the house has hundreds of dimensions to change, and takes
+/// five times as long with the sanitizers.
+const char *const kTimeout = "3600";
 
 bool near(double a, double b)
 {

@@ -466,6 +466,9 @@ public:
     {
         if (!f.props.contains("constraint"))
             f.props["constraint"] = true;
+        // @impl 0f87-6b39-07d2-9f31
+        // It measures its inputs: refused here when they are not its own.
+        validate(f, ev);
         if (!f.props.contains("value"))
             if (auto m = measure(f, ev))
                 f.props["value"] = *m;

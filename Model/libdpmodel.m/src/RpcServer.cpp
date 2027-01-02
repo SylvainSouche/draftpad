@@ -43,8 +43,8 @@ json errorData(const Error &e)
 
 std::string errorLine(const json &id, json error)
 {
-    return json{{"jsonrpc", "2.0"}, {"id", id}, {"error", std::move(error)}}
-        .dump();
+    return textOf(
+        {{"jsonrpc", "2.0"}, {"id", id}, {"error", std::move(error)}});
 }
 
 } // namespace
@@ -73,10 +73,9 @@ std::string RpcServer::handle(const std::string &line)
     try {
         json result = run(method, request.value("params", json::object()));
         return notification ? std::string()
-                            : json{{"jsonrpc", "2.0"},
-                                   {"id", id},
-                                   {"result", std::move(result)}}
-                                  .dump();
+                            : textOf({{"jsonrpc", "2.0"},
+                                      {"id", id},
+                                      {"result", std::move(result)}});
     } catch (const mcp::RequestError &e) {
         error = errorObject(e.code(), e.what());
     } catch (const Error &e) {
@@ -107,7 +106,7 @@ std::vector<std::string> RpcServer::notifications()
 {
     std::vector<std::string> lines;
     for (const json &n : session_.takeNotifications(client_))
-        lines.push_back(n.dump());
+        lines.push_back(textOf(n));
     return lines;
 }
 

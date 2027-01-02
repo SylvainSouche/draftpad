@@ -46,4 +46,11 @@ nlohmann::json parseJson(const std::string &text)
     }
 }
 
+// @impl 0f87-6b39-07d2-c2f3
+std::string textOf(const nlohmann::json &value, int indent)
+{
+    return value.dump(indent, ' ', false,
+                      nlohmann::json::error_handler_t::replace);
+}
+
 } // namespace dp

@@ -4,28 +4,27 @@
     python3 scripts/test_coverage.py [--dir DIR] [--floor PERCENT]
 
 Builds a copy of the sources in DIR (build/coverage), instrumented by
-clang, runs every test there (the unit tests, the GUI's self test and the
-Python client's), and prints the lines covered of each source file. The
-build in build/<os>-<arch> is not touched. With --floor, fails when a
-framework is under that percentage of lines.
+clang, runs every test there (the unit tests, the window's and the Python
+client's), and prints the lines covered of each source file. The build in
+build/<os>-<arch> is not touched. Fails when a framework is under the floor,
+85 percent of its lines. `bmake coverage` runs this.
 
 Needs clang and the llvm-profdata and llvm-cov of its version.
 """
 
 import argparse
 import collections
-import concurrent.futures
 import json
 import os
 import shutil
 import subprocess
 import sys
 
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+from built_apart import FRAMEWORKS, ROOT, build, run_tests
+
 # Optimized, for Eigen: the solver is many times slower without. What
 # lines run is recorded before that, and stays right.
 FLAGS = "-O1 -fprofile-instr-generate -fcoverage-mapping"
-FRAMEWORKS = ("Model", "Plugins", "Gui")
 
 
 def tool(name):
@@ -38,44 +37,6 @@ def tool(name):
     if not shutil.which(path):
         sys.exit(f"{name} is needed, of the version of {compiler}")
     return [path]
-
-
-def copy_sources(to):
-    """Brings the copy in line with the working tree, uncommitted files
-    included; what did not change keeps its date, and its objects."""
-    names = subprocess.run(
-        ["git", "ls-files", "-co", "--exclude-standard", "-z"], cwd=ROOT,
-        check=True, capture_output=True, text=True).stdout.split("\0")
-    kept = set()
-    for name in filter(None, names):
-        source, target = os.path.join(ROOT, name), os.path.join(to, name)
-        if not os.path.isfile(source):
-            continue
-        kept.add(name)
-        with open(source, "rb") as f:
-            data = f.read()
-        if os.path.isfile(target):
-            with open(target, "rb") as f:
-                if f.read() == data:
-                    continue
-        os.makedirs(os.path.dirname(target), exist_ok=True)
-        with open(target, "wb") as f:
-            f.write(data)
-    # A source deleted or renamed must not be compiled any more.
-    for framework in FRAMEWORKS:
-        for folder, dirs, files in os.walk(os.path.join(to, framework)):
-            dirs[:] = [d for d in dirs if d != "build"]
-            for file in files:
-                path = os.path.join(folder, file)
-                if os.path.relpath(path, to) not in kept:
-                    os.remove(path)
-
-
-def run(command, log, env, cwd):
-    """Runs a command, its output in a log; returns whether it passed."""
-    with open(log, "w", encoding="utf-8") as out:
-        return subprocess.run(command, cwd=cwd, env=env, stdout=out,
-                              stderr=subprocess.STDOUT).returncode == 0
 
 
 def programs(to):
@@ -122,41 +83,17 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("--dir",
                         default=os.path.join(ROOT, "build", "coverage"))
-    parser.add_argument("--floor", type=float, default=0)
+    parser.add_argument("--floor", type=float, default=85)
     args = parser.parse_args()
     to = os.path.realpath(os.path.abspath(args.dir))
     profiles = os.path.join(to, "profiles")
-    os.makedirs(to, exist_ok=True)
-    copy_sources(to)
     shutil.rmtree(profiles, ignore_errors=True)
     os.makedirs(profiles)
     env = dict(os.environ, QT_QPA_PLATFORM="offscreen",
                CXXFLAGS=FLAGS, LDFLAGS=FLAGS,
                LLVM_PROFILE_FILE=os.path.join(profiles, "%m-%p.profraw"))
-    print("building in", to, flush=True)
-    if not run(["bmake"], os.path.join(to, "build.log"), env, to):
-        sys.exit("the build failed: see " + os.path.join(to, "build.log"))
-    binaries = [os.path.join(to, "build", d, "bin")
-                for d in os.listdir(os.path.join(to, "build"))][0]
-    tests = {
-        "model": (["bmake", "test"], os.path.join(to, "Model")),
-        # One after another, as they build in one place. solver_scale, a
-        # benchmark, is left out: it runs nothing that solver_compare
-        # does not, and is slow instrumented.
-        "plugins": (["sh", "-e", "-c",
-                     "for t in basic_test api_test samples solver_compare; "
-                     "do bmake test TEST=$t; done"],
-                    os.path.join(to, "Plugins", "libdpp_basic.m")),
-        "gui": ([os.path.join(binaries, "draftpad"), "--selftest"], to),
-        "python": ([sys.executable, "Clients/python/test_client.py",
-                    os.path.join(binaries, "dpserver")], to),
-    }
-    with concurrent.futures.ThreadPoolExecutor() as pool:
-        passed = {name: pool.submit(run, command,
-                                    os.path.join(to, name + ".log"), env,
-                                    cwd)
-                  for name, (command, cwd) in tests.items()}
-    failed = [name for name, result in passed.items() if not result.result()]
+    build(to, env)
+    failed = run_tests(to, env)
     lines = measure(to, profiles)
     sums = collections.defaultdict(lambda: [0, 0])
     for name in sorted(lines, key=lambda n: lines[n][0] / (lines[n][1] or 1)):
