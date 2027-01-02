@@ -58,8 +58,9 @@ public:
     bool changedOnDisk() const;
 
     /// Writes the file: whole, or not at all. It is written beside, then
-    /// put in its place; where no file can be made beside it, and when it
-    /// has several names, it is written over.
+    /// put in its place. It is written over where no file can be made beside
+    /// it, when it has several names, and when another program keeps it from
+    /// being replaced (on Windows).
     /// @param content the document
     /// @param force   write even if the file changed on disk
     /// @throws dp::Error "read-only", "file-changed" or "io-error"

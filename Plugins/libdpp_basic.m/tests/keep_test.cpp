@@ -197,6 +197,34 @@ ATF_TEST_CASE_BODY(own_file)
     ATF_REQUIRE(contentOf("d.json") == good);
 }
 
+// Whoever reads the file, an instance or another program, keeps no one from
+// saving it, and it has no other copy afterwards.
+ATF_TEST_CASE_WITHOUT_HEAD(saved_while_read);
+ATF_TEST_CASE_BODY(saved_while_read)
+{
+    Fixture fx, reader, other;
+    drawAndSave(fx, "d.json");
+    reader.run("document.open", {{"path", "d.json"}, {"readOnly", true}});
+    fx.create({{"type", "point"}});
+    fx.run("document.save");
+    ATF_REQUIRE_EQ(json::parse(contentOf("d.json"))["features"].size(), 4u);
+    {
+        std::ifstream program("d.json");
+        ATF_REQUIRE(program.good());
+        fx.create({{"type", "point"}});
+        fx.run("document.save");
+    }
+    ATF_REQUIRE_EQ(json::parse(contentOf("d.json"))["features"].size(), 5u);
+    ATF_REQUIRE_EQ(errorCode(other, "document.open", {{"path", "d.json"}}),
+                   "file-in-use");
+    reader.run("document.close");
+    ATF_REQUIRE_EQ(entriesHere(), 1);
+    fs::create_hard_link("d.json", "hard.json");
+    fx.create({{"type", "point"}});
+    fx.run("document.save");
+    ATF_REQUIRE(contentOf("hard.json") == contentOf("d.json"));
+}
+
 // What no file can hold is refused where it is given.
 ATF_TEST_CASE_WITHOUT_HEAD(values_kept);
 ATF_TEST_CASE_BODY(values_kept)
@@ -268,6 +296,7 @@ ATF_INIT_TEST_CASES(tcs)
     ATF_ADD_TEST_CASE(tcs, saved_in_place);
 #endif
     ATF_ADD_TEST_CASE(tcs, own_file);
+    ATF_ADD_TEST_CASE(tcs, saved_while_read);
     ATF_ADD_TEST_CASE(tcs, values_kept);
     ATF_ADD_TEST_CASE(tcs, branch_symbols);
 }

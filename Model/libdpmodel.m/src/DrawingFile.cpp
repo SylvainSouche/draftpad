@@ -35,9 +35,42 @@ using Stat = struct _stat64;
 using Offset = long long;
 int fstatOf(int fd, Stat *st) { return ::_fstat64(fd, st); }
 int statOf(const char *path, Stat *st) { return ::_stat64(path, st); }
-int openFile(const char *path, int flags, int mode = 0)
+/// As _open, but the file can be renamed and removed while it is open, as
+/// elsewhere: an instance that reads it keeps no other from saving.
+int openFile(const char *path, int flags, int = 0)
 {
-    return ::_open(path, flags | _O_BINARY | _O_NOINHERIT, mode);
+    const DWORD access =
+        flags & O_RDWR ? GENERIC_READ | GENERIC_WRITE : GENERIC_READ;
+    const DWORD how = !(flags & O_CREAT) ? OPEN_EXISTING
+                      : flags & O_EXCL   ? CREATE_NEW
+                                         : OPEN_ALWAYS;
+    HANDLE h = ::CreateFileA(
+        path, access, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+        nullptr, how, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (h != INVALID_HANDLE_VALUE)
+        return ::_open_osfhandle(reinterpret_cast<intptr_t>(h),
+                                 (flags & O_RDWR) | _O_BINARY |
+                                     _O_NOINHERIT);
+    switch (::GetLastError()) {
+    case ERROR_FILE_NOT_FOUND:
+    case ERROR_PATH_NOT_FOUND:
+        errno = ENOENT;
+        break;
+    case ERROR_ACCESS_DENIED:
+    case ERROR_SHARING_VIOLATION:
+    case ERROR_WRITE_PROTECT:
+        errno = EACCES;
+        break;
+    case ERROR_FILE_EXISTS:
+        errno = EEXIST;
+        break;
+    case ERROR_DISK_FULL:
+        errno = ENOSPC;
+        break;
+    default:
+        errno = EIO;
+    }
+    return -1;
 }
 void closeFile(int fd) { ::_close(fd); }
 long long readAt(int fd, char *buf, std::size_t n, Offset at)
@@ -70,6 +103,17 @@ bool tryLock(int fd)
     return false;
 }
 long long mtimeOf(const Stat &st) { return st.st_mtime * 1000000000LL; }
+/// What stat does not tell here: which file it is, and its names.
+bool identityOf(int fd, BY_HANDLE_FILE_INFORMATION *info)
+{
+    return ::GetFileInformationByHandle(
+        reinterpret_cast<HANDLE>(::_get_osfhandle(fd)), info);
+}
+bool hasOtherNames(int fd)
+{
+    BY_HANDLE_FILE_INFORMATION info;
+    return identityOf(fd, &info) && info.nNumberOfLinks > 1;
+}
 #else
 using Stat = struct stat;
 using Offset = off_t;
@@ -92,6 +136,11 @@ int truncateFile(int fd) { return ::ftruncate(fd, 0); }
 int syncFile(int fd) { return ::fsync(fd); }
 int processId() { return ::getpid(); }
 bool tryLock(int fd) { return ::flock(fd, LOCK_EX | LOCK_NB) == 0; }
+bool hasOtherNames(int fd)
+{
+    Stat st;
+    return fstatOf(fd, &st) == 0 && st.st_nlink > 1;
+}
 long long mtimeOf(const Stat &st)
 {
 #if defined(__APPLE__)
@@ -130,9 +179,15 @@ void lockOrThrow(int fd, const std::string &path)
 bool isFileAt(int fd, const std::string &path)
 {
 #ifdef _WIN32
-    (void)fd; // a file open here cannot be replaced
-    (void)path;
-    return true;
+    const int other = openFile(path.c_str(), O_RDONLY);
+    if (other < 0)
+        return false;
+    BY_HANDLE_FILE_INFORMATION open, there;
+    const bool known = identityOf(fd, &open) && identityOf(other, &there);
+    closeFile(other);
+    return known && open.dwVolumeSerialNumber == there.dwVolumeSerialNumber &&
+           open.nFileIndexHigh == there.nFileIndexHigh &&
+           open.nFileIndexLow == there.nFileIndexLow;
 #else
     Stat open, there;
     return fstatOf(fd, &open) == 0 && statOf(path.c_str(), &there) == 0 &&
@@ -217,23 +272,27 @@ bool dressAs(int fd, int like)
 }
 
 /// Puts a file written beside in the place of an open one, and returns it
-/// open and locked; the other one is closed.
+/// open and locked; the other one is closed. Returns -1, with the other one
+/// still open, when a program that has it open keeps it from being replaced.
 int putInPlace(Beside &made, int old, const std::string &target)
 {
 #ifdef _WIN32
-    // Neither can be open meanwhile.
-    closeFile(std::exchange(made.fd, -1));
+    closeFile(std::exchange(made.fd, -1)); // it cannot be open meanwhile
+    if (!::ReplaceFileA(target.c_str(), made.path.c_str(), nullptr, 0,
+                        nullptr, nullptr)) {
+        if (::GetFileAttributesA(target.c_str()) != INVALID_FILE_ATTRIBUTES) {
+            std::remove(made.path.c_str());
+            return -1;
+        }
+        // Nothing has the name, and what was written is the only copy.
+        if (!::MoveFileExA(made.path.c_str(), target.c_str(),
+                           MOVEFILE_WRITE_THROUGH))
+            throw Error("io-error", "cannot write " + target +
+                                        "; the drawing is in " + made.path);
+    }
+    const int fd = openLocked(target, O_RDWR, "cannot open again");
     closeFile(old);
-    const bool done =
-        ::ReplaceFileA(target.c_str(), made.path.c_str(), nullptr, 0,
-                       nullptr, nullptr) ||
-        ::MoveFileExA(made.path.c_str(), target.c_str(),
-                      MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH);
-    if (done)
-        return openLocked(target, O_RDWR, "cannot open again");
-    std::remove(made.path.c_str());
-    errno = EACCES;
-    ioError("cannot replace", target);
+    return fd;
 #else
     if (!tryLock(made.fd) ||
         std::rename(made.path.c_str(), target.c_str()) != 0)
@@ -293,12 +352,7 @@ std::unique_ptr<DrawingFile> DrawingFile::create(const std::string &path)
 
 bool DrawingFile::isAt(const std::string &path) const
 {
-#ifdef _WIN32
-    std::error_code error;
-    return std::filesystem::equivalent(path_, path, error);
-#else
     return isFileAt(fd_, path);
-#endif
 }
 
 void DrawingFile::readAs(const DrawingFile &reader)
@@ -370,7 +424,7 @@ bool DrawingFile::replaceWith(const std::string &text)
         ioError("cannot stat", path_);
     // Another name of it would be left with the old content.
     if ((st.st_mode & S_IFMT) != S_IFREG ||
-        (st.st_nlink > 1 && isAt(path_)))
+        (hasOtherNames(fd_) && isAt(path_)))
         return false;
     // Behind a link, what it leads to: the link stays one.
     std::error_code error;
@@ -389,17 +443,10 @@ bool DrawingFile::replaceWith(const std::string &text)
     if (!dressAs(made.fd, fd_))
         return false;
     writeAll(made.fd, text, path_);
-    const int old = std::exchange(fd_, -1);
-    try {
-        fd_ = putInPlace(made, old, target);
-    } catch (const Error &) {
-#ifdef _WIN32
-        fd_ = openLocked(target, O_RDWR, "cannot open again");
-#else
-        fd_ = old; // still open
-#endif
-        throw;
-    }
+    const int placed = putInPlace(made, fd_, target);
+    if (placed < 0)
+        return false;
+    fd_ = placed;
     return true;
 }
 
