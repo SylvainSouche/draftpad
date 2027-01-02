@@ -48,6 +48,8 @@ jobs:
       - name: Build and test
         run: |
           export MAKESYSPATH="$PWD/build/bmake-it/mk:/usr/share/mk"
+          # Ubuntu's nlohmann_json.pc does not say where its headers are.
+          export JSON_PREFIX=/usr
           [ '${{ matrix.target }}' = sanitize ] || bmake -j4
           bmake '${{ matrix.target }}'
       - name: Keep the logs
