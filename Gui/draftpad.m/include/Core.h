@@ -16,6 +16,7 @@
 #include <optional>
 #include <set>
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 namespace dp {
@@ -280,6 +281,7 @@ private:
     /// and its current layer, which change no version.
     std::pair<std::uint64_t, std::uint64_t> viewState_;
     std::vector<Shape> shapes_, frames_;
+    std::unordered_map<std::string, std::size_t> places_; ///< In shapes_.
     std::vector<TabInfo> tabs_;
     std::set<std::string> fullGroup_; ///< in a group with no freedom
     std::vector<std::string> selection_;

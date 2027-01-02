@@ -2295,6 +2295,63 @@ ATF_TEST_CASE_BODY(newer_input_reopens)
     }
 }
 
+// An arc across 180 degrees is the same arc once copied, mirrored or
+// pasted; one saved with its end before its start goes around to it.
+ATF_TEST_CASE_WITHOUT_HEAD(arcs_across_180);
+ATF_TEST_CASE_BODY(arcs_across_180)
+{
+    // Turns counterclockwise from start to end, in degrees.
+    auto sweep = [](Fixture &fx, const json &id) {
+        const json p = fx.run("feature.get", {{"id", id}})["params"];
+        return p[4].get<double>() - p[3].get<double>();
+    };
+    for (const auto &[start, end] : std::vector<std::pair<double, double>>{
+             {170, 200}, {10, 350}, {-30, 30}, {0, 360}, {200, 530}}) {
+        Fixture fx;
+        fx.create({{"type", "arc"}, {"name", "K"},
+                   {"params", {0, 0, 10, start, end}}});
+        fx.create({{"type", "line"}, {"name", "Axis"},
+                   {"refs", {{50, 0}, {50, 10}}}});
+        const double mid = (start + end) / 2 * std::acos(-1.0) / 180;
+        const double x = 10 * std::cos(mid), y = 10 * std::sin(mid);
+        fx.run("edit.copy", {{"ids", {"K"}}});
+        struct Copy {
+            json id;
+            double x, y; ///< where its middle is
+        };
+        const std::vector<Copy> copies = {
+            {fx.run("edit.duplicate", {{"ids", {"K"}}, {"offset", {5, 7}}})
+                 ["created"][0]["id"], x + 5, y + 7},
+            {fx.run("geometry.symmetry", {{"ids", {"K"}}, {"about", "Axis"}})
+                 ["created"][0]["id"], 100 - x, y},
+            {fx.run("geometry.symmetry",
+                    {{"ids", {"K"}}, {"about", {{"frame", "origin"}}}})
+                 ["created"][0]["id"], -x, -y},
+            {fx.run("edit.paste")["created"][0]["id"], x, y}};
+        for (const Copy &c : copies) {
+            ATF_REQUIRE(near(sweep(fx, c.id), end - start));
+            const json at = fx.run("feature.get", {{"id", c.id}})
+                                ["vertices"]["middle"];
+            ATF_REQUIRE(near(at[0], c.x));
+            ATF_REQUIRE(near(at[1], c.y));
+        }
+        if (end - start < 360) // cut where its middle is
+            fx.run("geometry.split",
+                   {{"id", copies[0].id},
+                    {"at", {{copies[0].x, copies[0].y}}}});
+    }
+    // As copies were saved before: 30 degrees across 180, not 330 back.
+    Fixture fx;
+    fx.create({{"type", "arc"}, {"name", "Old"},
+               {"params", {0, 0, 10, 170, -160}}});
+    const json middle = fx.run("feature.get", {{"id", "Old"}})
+                            ["vertices"]["middle"];
+    const double a = 185 * std::acos(-1.0) / 180;
+    ATF_REQUIRE(near(middle[0], 10 * std::cos(a)));
+    ATF_REQUIRE(near(middle[1], 10 * std::sin(a)));
+    fx.run("geometry.split", {{"id", "Old"}, {"at", {middle}}});
+}
+
 ATF_TEST_CASE_WITHOUT_HEAD(opening_measured_from);
 ATF_TEST_CASE_BODY(opening_measured_from)
 {
@@ -2380,6 +2437,7 @@ ATF_INIT_TEST_CASES(tcs)
     ATF_ADD_TEST_CASE(tcs, walls_line_first);
     ATF_ADD_TEST_CASE(tcs, walls_driven);
     ATF_ADD_TEST_CASE(tcs, walls_cut_and_copied);
+    ATF_ADD_TEST_CASE(tcs, arcs_across_180);
     ATF_ADD_TEST_CASE(tcs, openings_split_their_wall);
     ATF_ADD_TEST_CASE(tcs, openings_fit_and_slide);
     ATF_ADD_TEST_CASE(tcs, openings_cut_copied_saved);

@@ -333,9 +333,13 @@ void Core::refresh()
     version_ = session_->version();
     symbols_.clear();
     shapes_.clear();
+    places_.clear();
     try {
-        for (const json &f : session_->execute("feature.list", json::object()))
+        for (const json &f :
+             session_->execute("feature.list", json::object())) {
             shapes_.push_back(shapeOf(f));
+            places_[shapes_.back().id] = shapes_.size() - 1;
+        }
         // @impl 0f87-6b22-88ef-7110
         // The lines that walls are on.
         std::set<std::string> axes;
@@ -554,10 +558,9 @@ const Shape *Core::shape(const std::string &id) const
     for (const Shape &s : frames_)
         if (s.id == id)
             return &s;
-    for (const Shape &s : shapes_)
-        if (s.id == id)
-            return &s;
-    return nullptr;
+    // @impl 0f87-6b38-fd8a-aac2
+    const auto it = places_.find(id);
+    return it == places_.end() ? nullptr : &shapes_[it->second];
 }
 
 bool Core::modified() const { return version_ != savedVersion_; }

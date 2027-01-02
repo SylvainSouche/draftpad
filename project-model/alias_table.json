@@ -233,6 +233,12 @@
     "status": "proposed",
     "type": "req"
   },
+  "arc-turn-kept": {
+    "active": true,
+    "id": "0f87-6b38-fd87-9304",
+    "status": "proposed",
+    "type": "req"
+  },
   "architecture-mvc": {
     "active": true,
     "id": "0f87-6b19-35d3-bd5a",
@@ -1847,6 +1853,12 @@
     "status": "verified",
     "type": "impl"
   },
+  "impl-arc-turn-kept": {
+    "active": true,
+    "id": "0f87-6b38-fd89-de4d",
+    "status": "verified",
+    "type": "impl"
+  },
   "impl-arc-two-points": {
     "active": true,
     "id": "0f87-6b19-79bd-95bb",
@@ -2231,6 +2243,12 @@
     "status": "verified",
     "type": "impl"
   },
+  "impl-icons-drawn-once": {
+    "active": true,
+    "id": "0f87-6b38-fd89-f7e6",
+    "status": "verified",
+    "type": "impl"
+  },
   "impl-ids": {
     "active": true,
     "id": "0f87-6b19-6599-2274",
@@ -2462,6 +2480,12 @@
   "impl-script-always-ends": {
     "active": true,
     "id": "0f87-6b38-eb2c-e690",
+    "status": "verified",
+    "type": "impl"
+  },
+  "impl-shape-index": {
+    "active": true,
+    "id": "0f87-6b38-fd8a-aac2",
     "status": "verified",
     "type": "impl"
   },
@@ -2758,6 +2782,12 @@
     "id": "0687-6b16-c8d4-71a6",
     "status": "recorded",
     "type": "dec"
+  },
+  "large-drawing-change-fast": {
+    "active": true,
+    "id": "0f87-6b38-fd88-150b",
+    "status": "proposed",
+    "type": "req"
   },
   "layer-current": {
     "active": true,
@@ -4481,6 +4511,12 @@
     "status": "passing",
     "type": "test"
   },
+  "test-arc-turn-kept": {
+    "active": true,
+    "id": "0f87-6b38-fd8b-8e9c",
+    "status": "passing",
+    "type": "test"
+  },
   "test-branch-symbols": {
     "active": true,
     "id": "0f87-6b38-c1c8-0283",
@@ -4682,6 +4718,12 @@
   "test-house-layers": {
     "active": true,
     "id": "0f87-6b31-5922-e656",
+    "status": "passing",
+    "type": "test"
+  },
+  "test-icons-drawn-once": {
+    "active": true,
+    "id": "0f87-6b38-fd8b-443a",
     "status": "passing",
     "type": "test"
   },

@@ -5,6 +5,7 @@
 #include "Palette.h"
 
 #include <QByteArray>
+#include <QCoreApplication>
 #include <QPainter>
 #include <QPainterPath>
 #include <QPixmap>
@@ -17,6 +18,7 @@
 #include <numbers>
 #include <functional>
 #include <map>
+#include <utility>
 
 namespace {
 
@@ -558,13 +560,24 @@ QPainterPath svgPath(const char *d)
     return PathReader(d).read();
 }
 
-QIcon dpIcon(const QString &k, IconStyle style)
+namespace {
+
+// @impl 0f87-6b38-fd89-f7e6
+/// The icons drawn so far. Each is for every size and screen, so that it
+/// is drawn once; they go with the application, as pixmaps must.
+std::map<std::pair<QString, IconStyle>, QIcon> &drawnIcons()
 {
-    // The annotation tools draw as the type they make.
-    static const std::map<QString, QString> same = {
-        {"lengthNote", "length"}, {"distanceNote", "distance"},
-        {"angleNote", "angle"}};
-    QString key = same.count(k) ? same.at(k) : k;
+    static std::map<std::pair<QString, IconStyle>, QIcon> icons;
+    static const bool cleared = [] {
+        qAddPostRoutine([] { icons.clear(); });
+        return true;
+    }();
+    (void)cleared;
+    return icons;
+}
+
+QIcon drawIcon(const QString &key, IconStyle style)
+{
     QColor color = style == IconStyle::Constraint   ? palette::constraint
                    : style == IconStyle::Full       ? palette::full
                    : style == IconStyle::Over       ? palette::over
@@ -581,6 +594,21 @@ QIcon dpIcon(const QString &k, IconStyle style)
             icon.addPixmap(render(key, palette::disabled, size, ratio),
                            QIcon::Disabled);
         }
+    return icon;
+}
+
+} // namespace
+
+QIcon dpIcon(const QString &k, IconStyle style)
+{
+    // The annotation tools draw as the type they make.
+    static const std::map<QString, QString> same = {
+        {"lengthNote", "length"}, {"distanceNote", "distance"},
+        {"angleNote", "angle"}};
+    const QString key = same.count(k) ? same.at(k) : k;
+    QIcon &icon = drawnIcons()[{key, style}];
+    if (icon.isNull())
+        icon = drawIcon(key, style);
     return icon;
 }
 

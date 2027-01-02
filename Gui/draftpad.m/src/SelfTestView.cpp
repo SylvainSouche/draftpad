@@ -423,6 +423,17 @@ void SelfTest::icons()
                         off.rgb() == palette::disabled.rgb();
             }
         check("icons: disabled ones drawn whole, in gray", whole);
+        // Drawn once: the tree asks for one a row, at each change.
+        const auto drawn = [](const char *name, IconStyle style) {
+            return dpIcon(name, style).cacheKey();
+        };
+        check("icons: each drawn once",
+              drawn("line", IconStyle::Geometry) ==
+                      drawn("line", IconStyle::Geometry) &&
+                  drawn("line", IconStyle::Geometry) !=
+                      drawn("line", IconStyle::Over) &&
+                  drawn("line", IconStyle::Geometry) !=
+                      drawn("arc", IconStyle::Geometry));
         // @impl 0f87-6b1b-d5e6-e931
         // The same outlines under a French locale, whose decimal point is
         // a comma: the path data's ".5" must still be a half.

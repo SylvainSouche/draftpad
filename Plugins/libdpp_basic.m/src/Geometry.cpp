@@ -40,6 +40,16 @@ double normalDegrees(double deg)
     return deg < 0 ? deg + 360 : deg;
 }
 
+// @impl 0f87-6b38-fd89-de4d
+/// The end of an arc from a start, both in degrees: an arc turns
+/// counterclockwise, so that an end before its start is turns further on.
+double endAfter(double start, double end)
+{
+    if (end >= start)
+        return end;
+    return end + 360 * (std::floor((start - end) / 360) + 1);
+}
+
 /// The direction angle of a vector, in degrees.
 double angleOf(Vec2 v) { return toDegrees(std::atan2(v.y, v.x)); }
 
@@ -283,11 +293,12 @@ public:
                 return angleOf(m.linear({std::cos(toRadians(deg)),
                                          std::sin(toRadians(deg))}));
             };
-            double s = turn(f.params[k + 1]), e = turn(f.params[k + 2]);
-            if (m.mirrors())
-                std::swap(s, e);
-            f.params[k + 1] = s;
-            f.params[k + 2] = e;
+            // The turn is kept as it is: an angle alone is known but for
+            // whole turns. A mirror makes the end the start.
+            const double start = f.params[k + 1];
+            const double end = endAfter(start, f.params[k + 2]);
+            f.params[k + 1] = turn(m.mirrors() ? end : start);
+            f.params[k + 2] = f.params[k + 1] + (end - start);
         }
     }
     Shape shape(const Feature &) const override { return Shape::Circle; }
@@ -328,7 +339,7 @@ public:
         c.arc = arc_;
         if (arc_) {
             c.start = f.params[k + 1];
-            c.end = f.params[k + 2];
+            c.end = endAfter(c.start, f.params[k + 2]);
         }
         return c;
     }
