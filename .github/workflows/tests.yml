@@ -50,6 +50,8 @@ jobs:
           export MAKESYSPATH="$PWD/build/bmake-it/mk:/usr/share/mk"
           # Ubuntu's nlohmann_json.pc does not say where its headers are.
           export JSON_PREFIX=/usr
+          # bmake's rules for Linux do not optimize.
+          export CXXFLAGS='-O2 -g'
           [ '${{ matrix.target }}' = sanitize ] || bmake -j4
           bmake '${{ matrix.target }}'
       - name: Keep the logs
@@ -121,6 +123,16 @@ jobs:
             set -e
             git config --global --add safe.directory '*'
             sh scripts/build_lua.sh /root/lua
+            # This machine has the system's Kyua without its data.
+            if [ ! -f /usr/share/kyua/store/schema_v3.sql ]; then
+              mkdir -p /usr/share/kyua/store
+              src=https://raw.githubusercontent.com/freebsd/freebsd-src
+              fetch -q -o /usr/share/kyua/store/schema_v3.sql \
+                $src/releng/15.1/contrib/kyua/store/schema_v3.sql
+              sha256 -q -c \
+                c5ef9e69fe200f66aeced0a6bd65931b4078a4b3c064f5b06dd19ff99a86b484 \
+                /usr/share/kyua/store/schema_v3.sql
+            fi
             export PKG_CONFIG_PATH=/root/lua/lib/pkgconfig
             export MAKESYSPATH="$PWD/build/bmake-it/mk:/usr/share/mk"
             make -j4

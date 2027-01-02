@@ -91,6 +91,10 @@ nlohmann-json atf lua54`; OpenSSL and Kyua are in the base system. The
 Lua 5.4 as C++ into a prefix of your own; then put `PREFIX/lib/pkgconfig`
 in `PKG_CONFIG_PATH`. Homebrew needs the same; MacPorts and Debian have it.
 
+On Debian and Ubuntu, set `CXXFLAGS=-O2` and `JSON_PREFIX=/usr` in the
+environment of bmake: its rules for Linux do not optimize, and the package
+of nlohmann/json does not say where its headers are.
+
 ## The GUI
 
 ```sh

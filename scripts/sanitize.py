@@ -16,8 +16,7 @@ import sys
 from built_apart import ROOT, build, run_tests
 
 # Optimized, for Eigen: the solver is many times slower without.
-FLAGS = ("-O1 -g -fsanitize=address,undefined "
-         "-fno-sanitize-recover=undefined -fno-omit-frame-pointer")
+FLAGS = "-O1 -g"
 
 
 def main():
@@ -28,7 +27,7 @@ def main():
     to = os.path.realpath(os.path.abspath(args.dir))
     # Not what is still held at the end: Qt and the fonts keep much.
     env = dict(os.environ, QT_QPA_PLATFORM="offscreen", CXXFLAGS=FLAGS,
-               LDFLAGS=FLAGS, ASAN_OPTIONS="detect_leaks=0")
+               SANITIZE="address,undefined", ASAN_OPTIONS="detect_leaks=0")
     build(to, env)
     failed = run_tests(to, env)
     if failed:
