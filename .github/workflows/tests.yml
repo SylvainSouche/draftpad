@@ -61,6 +61,7 @@ jobs:
           name: logs-linux-${{ matrix.target }}
           path: |
             build/sanitize/*.log
+            build/sanitize/*/*/build/*/runs/*/test-results.xml
             */*/build/*/runs/latest/test-results.xml
 
   macos:

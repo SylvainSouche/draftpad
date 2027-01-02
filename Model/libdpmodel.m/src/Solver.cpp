@@ -502,12 +502,12 @@ Found analysePart(Part &p, const SolveOptions &opt)
     while (rank < sv.size() && sv[rank] > cut)
         ++rank;
     found.rank = rank;
-    const MatrixXd null = svd.matrixV().rightCols(p.n() - rank);
+    // The null spaces are the last columns, and may have none.
+    const MatrixXd &v = svd.matrixV(), &u = svd.matrixU();
     for (int i = 0; i < p.n(); ++i)
-        found.determined[i] = null.row(i).norm() < 1e-6;
-    const MatrixXd leftNull = svd.matrixU().rightCols(m - rank);
+        found.determined[i] = v.row(i).tail(p.n() - rank).norm() < 1e-6;
     for (int e = 0; e < m; ++e)
-        found.redundant[rows[e]] = leftNull.row(e).norm() > 1e-6;
+        found.redundant[rows[e]] = u.row(e).tail(m - rank).norm() > 1e-6;
     return found;
 }
 
@@ -878,6 +878,8 @@ Solver::blocking(const Document &doc, Id constraint, const SolveOptions &opt)
     int rank = 0;
     while (rank < sv.size() && sv[rank] > cut)
         ++rank;
+    if (rank == m)
+        return others; // none depends on another: they stop the solve
     // The dependencies between the equations, one a column, and what
     // the constraint asks that they do not allow.
     const MatrixXd ties = svd.matrixU().rightCols(m - rank);
