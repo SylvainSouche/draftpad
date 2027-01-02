@@ -10,6 +10,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <utility>
 
 namespace dp {
@@ -245,6 +246,10 @@ std::size_t Session::commit()
                                     "branch started: it cannot be "
                                     "committed");
     std::size_t n = b->pending.size();
+    // @impl 0f87-6b38-c1c7-bc7f
+    // What the styles on the branch use: no operation has them.
+    for (const auto &[key, svg] : b->doc.symbols())
+        doc_.defineSymbol(key, svg);
     for (const Branch::Entry &e : b->pending) {
         if (e.negative) {
             journal_.undo(doc_);
@@ -428,11 +433,13 @@ nlohmann::json Session::nestedCommand(const Command &command,
     bool solvedBefore = solved_;
     const SolveReport reportBefore = lastSolve_;
     try {
-        solved_ = false;
+        solved_ = later_ = false;
         nlohmann::json result = command.run(*this, p);
-        if (!solved_)
+        if (!solved_ && !later_)
             solve();
-        solved_ = solvedBefore || solved_;
+        // @impl 0f87-6b31-5922-4f01
+        // Left for later, the script is to solve even if it did before.
+        solved_ = !later_ && (solvedBefore || solved_);
         auto macro = macros_.find(current_);
         if (macro != macros_.end())
             macro->second.record(name, p, result, doc,
@@ -481,6 +488,63 @@ std::string Session::stopMacro()
     return script;
 }
 
+namespace {
+
+/// Whether a text is UTF-8: no byte astray, no form longer than it takes,
+/// no surrogate, nothing past U+10FFFF.
+bool isUtf8(const std::string &s)
+{
+    for (std::size_t i = 0; i < s.size();) {
+        const auto byte = [&s](std::size_t k) {
+            return k < s.size() ? static_cast<unsigned char>(s[k]) : 0u;
+        };
+        const unsigned lead = byte(i);
+        const std::size_t more = lead < 0x80   ? 0
+                                 : lead < 0xc2 ? 4
+                                 : lead < 0xe0 ? 1
+                                 : lead < 0xf0 ? 2
+                                 : lead < 0xf5 ? 3
+                                               : 4;
+        if (more == 4)
+            return false;
+        for (std::size_t k = 1; k <= more; ++k)
+            if ((byte(i + k) & 0xc0) != 0x80)
+                return false;
+        const unsigned next = byte(i + 1);
+        if ((lead == 0xe0 && next < 0xa0) || (lead == 0xed && next > 0x9f) ||
+            (lead == 0xf0 && next < 0x90) || (lead == 0xf4 && next > 0x8f))
+            return false;
+        i += more + 1;
+    }
+    return true;
+}
+
+// @impl 0f87-6b38-c1c7-7763
+/// Checks that a file can hold what a command is given: JSON has no
+/// infinite number, and only UTF-8 text.
+/// @throws dp::Error "bad-value"
+void checkStorable(const nlohmann::json &given)
+{
+    std::vector<const nlohmann::json *> left{&given};
+    while (!left.empty()) {
+        const nlohmann::json &v = *left.back();
+        left.pop_back();
+        if (v.is_number_float() && !std::isfinite(v.get<double>()))
+            throw Error("bad-value", "a number is finite");
+        if (v.is_string() && !isUtf8(v.get_ref<const std::string &>()))
+            throw Error("bad-value", "a text is UTF-8");
+        if (!v.is_structured())
+            continue;
+        for (const auto &[key, inside] : v.items()) {
+            if (v.is_object() && !isUtf8(key))
+                throw Error("bad-value", "a name is UTF-8");
+            left.push_back(&inside);
+        }
+    }
+}
+
+} // namespace
+
 // @impl 0f87-6b19-659a-1f4f
 nlohmann::json Session::execute(const std::string &name,
                                 const nlohmann::json &params,
@@ -494,6 +558,8 @@ nlohmann::json Session::execute(const std::string &name,
     if (!p.is_object())
         throw Error("bad-params", "parameters must be an object");
     schema::check(name, command->inputSchema(), p);
+    if (name.rfind("script.", 0) != 0) // its text is no value kept
+        checkStorable(p);
     struct Current {
         ClientId &slot, saved;
         int &depth;

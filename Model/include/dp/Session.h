@@ -128,6 +128,11 @@ public:
     /// @throws dp::Error "unknown-symbol"
     void useSymbol(const std::string &key);
 
+    // @impl 0f87-6b31-5922-4f01
+    /// Leaves what a command of a script changed to the next solve, or to
+    /// the end of the script.
+    void solveLater() { later_ = true; }
+
     /// The report of the last solve.
     const SolveReport &lastSolve() const { return lastSolve_; }
 
@@ -267,6 +272,7 @@ private:
     std::unique_ptr<DrawingFile> file_;
     SolveReport lastSolve_;
     bool solved_ = false;
+    bool later_ = false; ///< The command run leaves its solve for later.
     nlohmann::json clipboard_;
     SymbolLibraries libraries_;
 

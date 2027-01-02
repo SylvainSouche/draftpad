@@ -100,6 +100,12 @@ class ClientTest(unittest.TestCase):
             read = self.run_server("--run", script_arg,
                                    drawing_arg)
             self.assertEqual(read.stdout, '"P"\n')
+            broken = os.path.join(folder, "broken.json")
+            with open(broken, "w", encoding="utf-8") as f:
+                f.write('{"format": 1}')
+            refused = self.run_server("--run", script_arg, native(broken))
+            self.assertEqual(refused.returncode, 1)
+            self.assertIn("not a draftpad drawing", refused.stderr)
             with open(script, "w", encoding="utf-8") as f:
                 f.write("dp.feature.get{id = 'Q'}")
             failed = self.run_server("--run", script_arg,

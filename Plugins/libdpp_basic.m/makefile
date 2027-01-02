@@ -4,7 +4,7 @@ LIB=dpp_basic
 SHLIB_MAJOR=1
 CXXSTD=c++20
 LIBS=dpmodel
-TESTS_CXX=basic_test api_test solver_scale solver_compare samples
+TESTS_CXX=basic_test api_test keep_test solver_scale solver_compare samples
 # Where the test of the sample drawings finds them. A Windows program does
 # not know Cygwin's paths.
 SAMPLES_DIR!=cygpath -m ${.CURDIR:H:H:Q}/test/samples 2>/dev/null || \

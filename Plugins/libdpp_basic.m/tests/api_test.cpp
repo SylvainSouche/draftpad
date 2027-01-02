@@ -4,6 +4,7 @@
 
 #include "fixture.h"
 
+#include <cmath>
 #include <iostream>
 #include <map>
 #include <string>
@@ -184,6 +185,52 @@ ATF_TEST_CASE_BODY(script_values)
         ATF_REQUIRE(errorCode(fx, "script.run", {{"code", code}}) != "none");
 }
 
+// solve = false leaves the solving to the end of a script, or to the
+// command of it that solves; outside a script, nothing changes.
+ATF_TEST_CASE_WITHOUT_HEAD(script_solves_once);
+ATF_TEST_CASE_BODY(script_solves_once)
+{
+    const std::string make =
+        "local function make(t) t.solve = false\n"
+        "  return dp.feature.create(t) end\n"
+        "local p = make{type = 'point', name = 'P', params = {3, 4}}\n"
+        "make{type = 'coincident', refs = {p.id, {frame = 'origin'}}}\n";
+    const std::string place =
+        "return dp.feature.get{id = 'P'}.params";
+    auto atOrigin = [](const json &p) {
+        return std::abs(p[0].get<double>()) < 1e-6 &&
+               std::abs(p[1].get<double>()) < 1e-6;
+    };
+    auto at = [](Fixture &fx) {
+        return fx.run("feature.get", {{"id", "P"}})["params"];
+    };
+    {
+        Fixture fx;
+        ATF_REQUIRE_EQ(
+            fx.run("script.run", {{"code", make + place}})["result"],
+            json({3, 4}));
+        ATF_REQUIRE(atOrigin(at(fx)));
+    }
+    {
+        Fixture fx;
+        const std::string code = make + "dp.solver.solve()\n" + place;
+        ATF_REQUIRE(atOrigin(
+            fx.run("script.run", {{"code", code}})["result"]));
+        // Changed after a command that solved, and left again.
+        fx.run("script.run",
+               {{"code", "dp.solver.solve()\ndp.feature.set{id = 'P', "
+                         "params = {5, 6}, solve = false}"}});
+        ATF_REQUIRE(atOrigin(at(fx)));
+    }
+    Fixture fx;
+    fx.run("feature.create",
+           {{"type", "point"}, {"name", "P"}, {"params", {3, 4}}});
+    fx.run("feature.create",
+           {{"type", "coincident"},
+            {"refs", {"P", {{"frame", "origin"}}}}, {"solve", false}});
+    ATF_REQUIRE(atOrigin(at(fx)));
+}
+
 ATF_INIT_TEST_CASES(tcs)
 {
     ATF_ADD_TEST_CASE(tcs, wrong_arguments);
@@ -191,4 +238,5 @@ ATF_INIT_TEST_CASES(tcs)
     ATF_ADD_TEST_CASE(tcs, places_evaluated);
     ATF_ADD_TEST_CASE(tcs, macro_quotes);
     ATF_ADD_TEST_CASE(tcs, script_values);
+    ATF_ADD_TEST_CASE(tcs, script_solves_once);
 }

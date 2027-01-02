@@ -90,9 +90,13 @@ void tabsFromJson(Document &doc, const nlohmann::json &j)
 
 void documentFromJson(Document &doc, const nlohmann::json &j)
 {
-    if (!j.is_object() || j.value("format", "") != "draftpad")
+    const auto format = j.is_object() ? j.find("format") : j.end();
+    if (format == j.end() || *format != "draftpad")
         throw Error("bad-file", "not a draftpad drawing");
-    int version = j.value("schema_version", 0);
+    const auto number = j.find("schema_version");
+    const int version = number != j.end() && number->is_number_integer()
+                            ? number->get<int>()
+                            : 0;
     if (version < 1 || version > kSchemaVersion)
         throw Error("unsupported-schema",
                     "unsupported schema version " +

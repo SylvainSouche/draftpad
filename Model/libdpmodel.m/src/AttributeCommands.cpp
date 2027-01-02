@@ -103,6 +103,7 @@ json styleFeatures(Session &s, const json &p)
         ids.push_back(idToString(f.id));
         doc.replace(std::move(f));
     }
+    s.solveLater(); // nothing moved
     return json{{"styled", ids}};
 }
 

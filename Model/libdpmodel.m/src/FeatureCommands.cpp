@@ -179,6 +179,15 @@ json inputs()
         "reference such as {\"frame\": \"origin\"}");
 }
 
+/// Whether they solve, as they take it.
+json solving()
+{
+    return arg::flag(
+        "Whether to solve the drawing, the default; false, in a script that "
+        "makes many features, leaves it to the next command that solves, or "
+        "to the script's end");
+}
+
 /// feature.create
 json createFeature(Session &s, const json &p)
 {
@@ -211,6 +220,10 @@ json createFeature(Session &s, const json &p)
             preferred.push_back(r->id);
     Id id = doc.add(std::move(f));
     const Feature &added = doc.get(id);
+    if (!p.value("solve", true)) {
+        s.solveLater();
+        return describe(s, added);
+    }
     auto kept = doc.typeOf(added).kept(added, Evaluator(doc));
     s.solve({}, preferred, {kept.begin(), kept.end()});
     json j = describe(s, doc.get(id));
@@ -364,6 +377,10 @@ json setFeature(Session &s, const json &p)
     }
     doc.replace(f);
     followParts(doc, f);
+    if (!p.value("solve", true) && !p.value("strict", false)) {
+        s.solveLater();
+        return describe(s, doc.get(f.id));
+    }
     // @impl 0f87-6b19-659a-5e4b
     // The rest follows what was edited, and an edited constraint
     // keeps what it does not measure.
@@ -455,7 +472,9 @@ void addReadingCommands(Registry &r)
                          "Its graphics, as feature.style takes them")},
                      {"layer", arg::text(
                          "The layer it goes on, by id or name; the current one "
-                         "by default")}}, {"type"}),
+                         "by default")},
+                     {"solve", solving()}},
+                    {"type"}),
         Access::Adds, createFeature);
     r.addCommand(
         "feature.get", "Describes a feature",
@@ -507,7 +526,8 @@ void addEditingCommands(Registry &r)
                      {"active", arg::flag("Whether it is solved and drawn")},
                      {"hidden", arg::flag(
                          "Whether it is in the hidden world")},
-                     {"layer", arg::text("A layer of its tab, by id or name")}},
+                     {"layer", arg::text("A layer of its tab, by id or name")},
+                     {"solve", solving()}},
                     {"id"}),
         Access::Edits, setFeature);
     r.addCommand(

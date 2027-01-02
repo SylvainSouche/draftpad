@@ -8,6 +8,9 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cmath>
+#include <set>
+#include <string_view>
 
 namespace dp {
 
@@ -82,6 +85,9 @@ void Document::check(const Feature &f) const
                     "a " + f.type + " has " + std::to_string(expected) +
                         " parameters, not " +
                         std::to_string(f.params.size()));
+    for (double v : f.params)
+        if (!std::isfinite(v))
+            throw Error("bad-value", "a parameter is a finite number");
     if (f.anonymous && !f.name.empty())
         throw Error("bad-feature", "an anonymous feature has no name");
     if (!f.anonymous) {
@@ -133,12 +139,17 @@ void Document::check(const Feature &f) const
 
 std::string Document::uniqueName(const std::string &type) const
 {
-    std::string base = displayName(type);
-    for (int n = 1;; ++n) {
-        std::string candidate = base + std::to_string(n);
-        if (!findByName(candidate))
+    const std::string base = displayName(type);
+    // Those that start the same are found once, not for each number: a
+    // script makes thousands of features.
+    std::set<std::string_view> taken;
+    for (const auto &[id, f] : features_)
+        if (f.name.starts_with(base))
+            taken.insert(f.name);
+    for (int n = 1;; ++n)
+        if (std::string candidate = base + std::to_string(n);
+            !taken.contains(candidate))
             return candidate;
-    }
 }
 
 Id Document::add(Feature f)

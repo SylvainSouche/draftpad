@@ -26,15 +26,33 @@ json newDocument(Session &s, const json &p)
     return json{{"unit", s.document().unit()}};
 }
 
+/// The drawing's file, if it is the one at a path and can be written.
+DrawingFile *ownFile(Session &s, const std::string &path)
+{
+    DrawingFile *f = s.file();
+    return f && !f->readOnly() && f->isAt(path) ? f : nullptr;
+}
+
+// @impl 0f87-6b38-c1c7-34c0
 /// document.open
 json openDocument(Session &s, const json &p)
 {
-    auto file = DrawingFile::open(required(p, "path"),
-                                  p.value("readOnly", false));
-    json content = file->read();
+    const std::string path = required(p, "path");
+    const bool readOnly = p.value("readOnly", false);
+    // The drawing's own file, which is locked already: read beside it.
+    DrawingFile *own = ownFile(s, path);
+    if (readOnly)
+        own = nullptr;
+    auto file = DrawingFile::open(path, readOnly || own);
+    // The drawing there is stays until the other is known to be good.
+    Document opened(s.registry());
+    documentFromJson(opened, file->read());
     s.resetDrawing();
-    documentFromJson(s.document(), content);
-    s.setFile(std::move(file));
+    s.document() = std::move(opened);
+    if (own)
+        own->readAs(*file);
+    else
+        s.setFile(std::move(file));
     s.solve();
     return json{{"path", s.file()->path()},
                 {"readOnly", s.file()->readOnly()},
@@ -45,8 +63,14 @@ json openDocument(Session &s, const json &p)
 json saveDocument(Session &s, const json &p)
 {
     if (p.contains("path")) {
-        auto file = DrawingFile::create(p.at("path"));
-        file->write(documentToJson(s.mainDocument()), true);
+        const std::string path = p.at("path");
+        const json content = documentToJson(s.mainDocument());
+        if (DrawingFile *own = ownFile(s, path)) {
+            own->write(content, true);
+            return json{{"path", own->path()}};
+        }
+        auto file = DrawingFile::create(path);
+        file->write(content, true);
         s.setFile(std::move(file));
     } else {
         if (!s.file())

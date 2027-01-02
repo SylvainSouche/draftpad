@@ -321,6 +321,9 @@ int main(int argc, char **argv)
     } catch (const dp::Error &e) {
         std::cerr << "dpserver: " << e.what() << "\n";
         return e.code() == "usage" ? 2 : 1;
+    } catch (const std::exception &e) {
+        std::cerr << "dpserver: " << e.what() << "\n";
+        return 1;
     }
     return 0;
 }

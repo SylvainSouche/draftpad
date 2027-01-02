@@ -45,18 +45,38 @@ the growth measured. `bmake test` runs them all too.
 
 `test/samples` holds sample drawings, to open or to start from:
 
-| Folder       | Samples |
-|--------------|---------|
-| `building`   | `flat`: rooms by their clear sizes, doors and windows; `house`: two floors, a layer each, the upper one on the corners of the lower; `stair`: a flight in section |
-| `mechanical` | `flange`: front view and section; `connecting_rod`; `bracket`: rounded corners and a slot; `stepped_shaft`: with a keyway |
-| `civil`      | `retaining_wall`: in section, with its main bars; `truss_bridge`: a Pratt truss; `road_junction`: kerbs and footways, at an angle |
+| Sample | What it draws |
+|--------|---------------|
+| `building/house` | a basement and two floors, with kitchen, five bedrooms, bathrooms and toilets; walls, fixtures, electricity, water, drainage and heating of each |
+| `building/flat` | three bedrooms, living room, kitchen, bathroom, toilet and balcony; walls, fixtures, electricity, water, drainage and ventilation |
+| `building/stair` | a concrete flight in section, its bars, treads and railing; the plan below |
+| `mechanical/flange` | two pipe flanges with gasket and bolts: front view and section |
+| `mechanical/connecting_rod` | a rod with split big end, shells, bush and bolts: front view and section |
+| `mechanical/bracket` | a bearing bracket in three views, the side one in section |
+| `mechanical/stepped_shaft` | a shaft with its gear, bearings and keys in section; sections through the keyways |
+| `civil/retaining_wall` | section with bars, drain and ground; elevation of a panel |
+| `civil/truss_bridge` | a Pratt truss on piers and piles: elevation, plan and cross-section |
+| `civil/road_junction` | kerbs, markings, crossings, drains, water, lighting and trees; cross-section |
 
+Their parts, or trades, are on layers: show and hide them in Layers.
 Each is a drawing (`.json`) and the Lua script that makes it, its sizes at
 the top: File > Open the one, or Macro > Run Macro the other in a new
 drawing. All are fully constrained: change a dimension and the rest
 follows. `bmake test` checks that, for every dimension. After changing a
 script, `python3 scripts/make_samples.py build/macos-arm64/bin/dpserver`
 makes the drawings again.
+
+![The ground floor of the sample house: walls, fixtures, electricity,
+water and drainage](docs/images/house.png)
+
+![The sample flange: front view and section](docs/images/flange.png)
+
+![The sample truss bridge: elevation, plan and
+cross-section](docs/images/truss_bridge.png)
+
+A script that makes thousands of features, as `house` does, gives
+`solve = false` to feature.create and feature.set: the drawing is then
+solved once, at its end, or when a command that solves is run.
 
 Build without `-j`: a clean parallel build fails in bmake-it.
 

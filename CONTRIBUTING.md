@@ -66,6 +66,7 @@ A command is a tool of the MCP server the moment it is registered:
 | `Model/libdpmodel.m/tests/model_test` | the core with no plugin: undo, leases, files, the protocols |
 | `Plugins/libdpp_basic.m/tests/basic_test` | features, constraints and operations, through commands |
 | `Plugins/libdpp_basic.m/tests/api_test` | the API at its edges: wrong arguments, odd values, macros |
+| `Plugins/libdpp_basic.m/tests/keep_test` | that no drawing is lost: failed opens and saves, values no file can hold |
 | `Plugins/libdpp_basic.m/tests/samples` | the sample drawings |
 | `solver_compare`, `solver_scale` | the sparse solver against the dense one, and how it grows |
 | `draftpad --selftest` (`SelfTest*.cpp`) | the window, driven as a user would |

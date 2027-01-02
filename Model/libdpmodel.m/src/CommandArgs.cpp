@@ -8,6 +8,8 @@
 #include <dp/Geometry.h>
 
 #include <algorithm>
+#include <cmath>
+
 #include <map>
 #include <optional>
 
@@ -200,10 +202,14 @@ std::vector<Ref> inputsArg(Document &doc, const nlohmann::json &arg)
 double valueArg(const nlohmann::json &arg, ValueKind kind,
                 const std::string &drawingUnit)
 {
-    if (arg.is_number())
-        return arg.get<double>();
-    if (arg.is_string())
-        return parseValue(arg.get<std::string>(), kind, drawingUnit);
+    if (arg.is_number() || arg.is_string()) {
+        const double v =
+            arg.is_number()
+                ? arg.get<double>()
+                : parseValue(arg.get<std::string>(), kind, drawingUnit);
+        if (std::isfinite(v))
+            return v;
+    }
     throw Error("bad-value", "not a value: " + arg.dump());
 }
 

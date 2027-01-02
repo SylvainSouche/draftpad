@@ -12,6 +12,7 @@
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
+#include <map>
 #include <set>
 #include <sstream>
 
@@ -21,6 +22,8 @@ namespace fs = std::filesystem;
 namespace {
 
 const fs::path kSamples = SAMPLES_DIR;
+/// In seconds: the house has hundreds of dimensions to change.
+const char *const kTimeout = "1200";
 
 bool near(double a, double b)
 {
@@ -47,7 +50,7 @@ bool alike(const json &a, const json &b)
 /// Solved, nothing free, nothing redundant, nothing that does not fit.
 void requireSound(Session &s, const std::string &when)
 {
-    const SolveReport r = s.solve();
+    const SolveReport &r = s.lastSolve(); // of the command just run
     std::string wrong;
     if (!r.converged)
         wrong = "does not solve";
@@ -80,6 +83,7 @@ void sample(const std::string &name)
     saved.execute("document.open",
                   {{"path", (kSamples / (name + ".json")).string()},
                    {"readOnly", true}});
+    saved.solve();
     requireSound(saved, "as saved");
     const json a = made.execute("feature.list", json::object());
     const json b = saved.execute("feature.list", json::object());
@@ -138,9 +142,103 @@ void sample(const std::string &name)
     X(civil, road_junction)
 
 #define CASE(field, name)                                                  \
-    ATF_TEST_CASE_WITHOUT_HEAD(name);                                      \
+    ATF_TEST_CASE(name);                                                   \
+    ATF_TEST_CASE_HEAD(name) { set_md_var("timeout", kTimeout); }          \
     ATF_TEST_CASE_BODY(name) { sample(#field "/" #name); }
 SAMPLES(CASE)
+
+// The parts or trades of each sample, a layer each, but for the house.
+const std::map<std::string, std::set<std::string>> kParts = {
+    {"building/flat",
+     {"Flat: walls", "Flat: fixtures", "Flat: electricity", "Flat: water",
+      "Flat: drainage", "Flat: ventilation"}},
+    {"building/stair",
+     {"Concrete", "Walls", "Reinforcement", "Finishes", "Railing", "Plan",
+      "Hatching"}},
+    {"mechanical/flange",
+     {"Flanges", "Bolts", "Pipes", "Gasket", "Centre lines", "Hatching"}},
+    {"mechanical/connecting_rod",
+     {"Rod", "Shells and bush", "Bolts", "Oil ways", "Centre lines",
+      "Hatching"}},
+    {"mechanical/bracket",
+     {"Bracket", "Bush", "Hidden lines", "Centre lines", "Hatching"}},
+    {"mechanical/stepped_shaft",
+     {"Shaft", "Bearings", "Gear", "Keys", "Sections", "View from above",
+      "Centre lines", "Hatching"}},
+    {"civil/retaining_wall",
+     {"Concrete", "Blinding", "Reinforcement", "Drainage", "Ground",
+      "Guard rail", "Elevation", "Hatching"}},
+    {"civil/truss_bridge",
+     {"Truss", "Gussets", "Deck", "Bearings", "Piers", "Piles", "River",
+      "Plan", "Cross-section", "Hatching"}},
+    {"civil/road_junction",
+     {"Center lines", "Kerbs and footways", "Markings", "Drains", "Houses",
+      "Water", "Lighting", "Trees", "Cross-section"}},
+};
+
+/// What a saved sample shows.
+struct Content {
+    std::map<std::string, int> on;    ///< geometry shown, by layer name
+    std::map<std::string, int> rooms; ///< notes, by their first word
+    std::size_t layers = 0;
+};
+
+Content contentOf(const std::string &name)
+{
+    Registry registry;
+    load(registry);
+    Session s(registry);
+    s.execute("document.open",
+              {{"path", (kSamples / (name + ".json")).string()},
+               {"readOnly", true}});
+    Content c;
+    std::map<std::string, std::string> layers; // name by id
+    const json tabs = s.execute("tab.list", json::object());
+    for (const json &l : tabs["tabs"][0]["layers"])
+        layers[l["id"]] = l["name"];
+    c.layers = layers.size();
+    for (const json &f : s.execute("feature.list", json::object())) {
+        if (f["role"] == "geometry" && !f.value("hidden", false))
+            ++c.on[layers.at(f["layer"])];
+        if (f["type"] == "text") {
+            const std::string text = f["props"]["text"];
+            ++c.rooms[text.substr(0, text.find(' '))];
+        }
+    }
+    return c;
+}
+
+ATF_TEST_CASE_WITHOUT_HEAD(sample_parts);
+ATF_TEST_CASE_BODY(sample_parts)
+{
+    for (const auto &[name, parts] : kParts) {
+        Content c = contentOf(name);
+        for (const std::string &part : parts)
+            if (c.on[part] < 3)
+                ATF_FAIL(name + ": nothing much on " + part);
+    }
+#define KNOWN(field, name)                                                 \
+    ATF_REQUIRE(kParts.count(#field "/" #name) ||                          \
+                std::string(#name) == "house");
+    SAMPLES(KNOWN)
+}
+
+// The house is a whole one: three floors, all there is on each, a layer a
+// trade, and the rooms of a family.
+ATF_TEST_CASE_WITHOUT_HEAD(house_layers);
+ATF_TEST_CASE_BODY(house_layers)
+{
+    Content c = contentOf("building/house");
+    ATF_REQUIRE_EQ(c.layers, 18u);
+    for (const char *floor : {"Basement", "Ground floor", "Upper floor"})
+        for (const char *trade : {"walls", "fixtures", "electricity",
+                                  "water", "drainage", "heating"})
+            ATF_REQUIRE(c.on[std::string(floor) + ": " + trade] >= 10);
+    ATF_REQUIRE_EQ(c.rooms["Kitchen"], 1);
+    ATF_REQUIRE_EQ(c.rooms["Bedroom"], 5);
+    ATF_REQUIRE_EQ(c.rooms["Bathroom"], 2);
+    ATF_REQUIRE_EQ(c.rooms["Toilet"], 2);
+}
 
 // No sample without a case above.
 ATF_TEST_CASE_WITHOUT_HEAD(all_tested);
@@ -163,5 +261,7 @@ ATF_INIT_TEST_CASES(tcs)
 {
 #define ADD(field, name) ATF_ADD_TEST_CASE(tcs, name);
     SAMPLES(ADD)
+    ATF_ADD_TEST_CASE(tcs, sample_parts);
+    ATF_ADD_TEST_CASE(tcs, house_layers);
     ATF_ADD_TEST_CASE(tcs, all_tested);
 }
