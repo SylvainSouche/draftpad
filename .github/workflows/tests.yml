@@ -47,7 +47,7 @@ jobs:
           sudo locale-gen fr_FR.UTF-8
       - name: Build and test
         run: |
-          export MAKESYSPATH="$PWD/build/bmake-it/mk"
+          export MAKESYSPATH="$PWD/build/bmake-it/mk:/usr/share/mk"
           [ '${{ matrix.target }}' = sanitize ] || bmake -j4
           bmake '${{ matrix.target }}'
       - name: Keep the logs
@@ -77,7 +77,8 @@ jobs:
           sh scripts/build_lua.sh "$RUNNER_TEMP/lua"
       - name: Build and test
         run: |
-          export MAKESYSPATH="$PWD/build/bmake-it/mk"
+          rules=$(brew --prefix)/share/mk
+          export MAKESYSPATH="$PWD/build/bmake-it/mk:$rules"
           PKG_CONFIG_PATH="$RUNNER_TEMP/lua/lib/pkgconfig"
           for package in eigen@3 openssl@3; do
             there=$(brew --prefix "$package")

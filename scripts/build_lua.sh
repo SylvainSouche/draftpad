@@ -43,6 +43,9 @@ cp lua.h luaconf.h lualib.h lauxlib.h "$include"
 rm -f "$prefix/lib/liblua5.4-c++.a"
 ar rcs "$prefix/lib/liblua5.4-c++.a" ./*.o
 cat > "$prefix/lib/pkgconfig/lua5.4-c++.pc" << END
+prefix=$prefix
+libdir=$prefix/lib
+includedir=$include
 Name: Lua
 Description: Lua $version built as C++
 Version: $version
